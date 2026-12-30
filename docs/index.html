@@ -159,25 +159,44 @@ cargo install --locked --path packages/core/aslan-cli</pre><button data-copy-tar
         <p class="note">For provider filters and revocation commands, open the <a href="./cli.txt">CLI reference</a> or run <code>aslan --help</code>.</p>
       </div>
       <div id="developers" hidden>
-        <p>From the repository root, build the TypeScript SDK with <code>pnpm --filter @aslan/consumer build</code>. Import it in your Node app and attach it to the same server that handles your routes.</p>
+        <h3>Your server receives the connection</h3>
+        <p>Suppose you run a notes app at <code>https://notes.example.com</code>. Install the SDK on your backend. The user’s browser talks to your app as usual. It never needs to contact the user’s localhost or install a Chrome extension.</p>
+        <div class="connection-map">
+          <div><strong>User’s computer</strong><code>Aslan CLI</code></div>
+          <div class="outbound">Opens a secure WebSocket <span aria-hidden="true">→</span></div>
+          <div><strong>Your backend</strong><code>notes.example.com</code></div>
+        </div>
+        <h3>1. Connect your Node server</h3>
+        <p>With access to the repository, run <code>pnpm install --frozen-lockfile</code> and <code>pnpm --filter @aslan/consumer build</code>. Add the local <code>packages/consumer</code> package to your app. Replace the example origin with your public HTTPS address.</p>
         <div class="snippet"><pre id="sdk">import { createServer } from "node:http";
 import { createAslanConsumer } from "@aslan/consumer";
 
 const aslan = createAslanConsumer({
   appId: "notes",
   appName: "Notes",
-  origin: "http://127.0.0.1:4320",
+  origin: "https://notes.example.com",
   maxIsolationTier: "tools_only",
 });
 
 const server = createServer(async (req, res) =&gt; {
   if (await aslan.handleHttp(req, res)) return;
-  // Handle your app routes here, including /pair.
+  // Route other requests to your app, including /pair.
   res.writeHead(404).end();
 });
 aslan.attachWebSocketServer(server);
-server.listen(4320, "127.0.0.1");</pre><button data-copy-target="sdk">Copy</button></div>
-        <p>This starts discovery and WebSockets. Add a signed-in pairing page that calls <code>aslan.approvePairing(userCode, accountSubject)</code> on the server. Derive the account from the session. Use HTTPS and WSS for remote sites.</p>
+server.listen(3000);</pre><button data-copy-target="sdk">Copy</button></div>
+        <p>Port 3000 is on <strong>your server</strong>. Put it behind your HTTPS proxy and forward WebSocket upgrades on <code>/aslan/ws</code>. This snippet serves discovery and protocol requests. Your app still needs a pairing page.</p>
+        <h3>2. Add a signed-in pairing page</h3>
+        <p>At <code>/pair</code>, let a signed-in user review the request and enter their code. On approval, call <code>aslan.approvePairing(userCode, accountSubject)</code> on the backend. Get the account ID from the authenticated session. Check that account owns the connection before starting a thread or sending a message.</p>
+        <h3>3. Pair from the user’s computer</h3>
+        <p>Show the user this command with your domain. They choose a provider, enter the code on your site and confirm the grant in their terminal.</p>
+        <div class="snippet"><pre id="site-pair">aslan add https://notes.example.com</pre><button data-copy-target="site-pair">Copy</button></div>
+        <p>When the user runs <code>aslan up</code>, their bridge connects to <code>wss://notes.example.com/aslan/ws</code>. Your server can now send requests and receive replies over that same connection.</p>
+        <details>
+          <summary>Test on one computer</summary>
+          <p>Run <code>aslan --demo</code> for a working example with pairing and chat. Here the demo website and agent happen to run on the same computer, so the site’s address is <code>http://127.0.0.1:4310</code>. A hosted app uses its own domain.</p>
+          <p>To try the snippet locally, set its origin to <code>http://127.0.0.1:3000</code> and bind with <code>server.listen(3000, "127.0.0.1")</code>. Open <code>http://127.0.0.1:3000/.well-known/aslan.json</code> to check discovery.</p>
+        </details>
       </div>
     </section>
 

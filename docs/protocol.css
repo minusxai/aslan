@@ -165,3 +165,16 @@ figure img { width: 100%; height: auto; display: block; border: 1px solid #bcc8e
   .setup-step, #extension { grid-template-columns: minmax(0,1fr); gap: 18px }
   figure { width: min(100%, 440px); justify-self: center }
 }
+
+#developers h3 + p { margin-top: 12px }
+#developers p + h3, #developers details { margin-top: 32px }
+.connection-map { display: flex; align-items: center; justify-content: center; gap: 4%; margin: 24px 0 36px; background: var(--sky); border-radius: 16px; padding: 32px 20px }
+.connection-map div:not(.outbound) { display: grid; text-align: center; padding: 16px 20px; gap: 4px; background: white; border: 1px solid #bcc8e4; border-radius: 10px }
+.outbound { color: var(--blue); font-weight: 650; display: flex; gap: 10px; align-items: center }
+.outbound span { font-size: 26px; line-height: 1 }
+@media (max-width:820px) {
+  .connection-map, .outbound { flex-direction: column; gap: 12px }
+  .connection-map { padding: 20px 10px }
+  .outbound { font-size: 14px; gap: 4px }
+  .outbound span { transform: rotate(90deg) }
+}
