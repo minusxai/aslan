@@ -109,11 +109,9 @@
         </div>
       </div>
       <div id="users">
-        <p>The walkthrough above works in your browser. The live playground requires the Aslan CLI, Node.js 22 or later and a configured agent.</p>
-        <p>On macOS or Linux, install Rust and pnpm, then build the CLI from <a href="https://github.com/minusxai/aslan">source on GitHub</a>.</p>
-        <div class="snippet"><pre id="install">git clone https://github.com/minusxai/aslan.git
-cd aslan
-pnpm install --frozen-lockfile
+        <p>The walkthrough above works in your browser. The live playground requires the Aslan CLI, Node.js 22 or later and a configured agent. The source repository is currently private.</p>
+        <p>If you have source access, run these commands from the repository root on macOS or Linux with Rust and pnpm installed.</p>
+        <div class="snippet"><pre id="install">pnpm install --frozen-lockfile
 cargo install --locked --path packages/core/aslan-cli</pre><button data-copy-target="install">Copy</button></div>
         <p>Start the playground and leave this terminal open. The CLI opens a page on your computer.</p>
         <div class="snippet"><pre id="demo">aslan --demo</pre><button data-copy-target="demo">Copy</button></div>
@@ -124,7 +122,7 @@ aslan --web</pre><button data-copy-target="pair">Copy</button></div>
         <p>Try “Switch to a forest theme” in the playground. Review the tool call in the inspector. Press Ctrl+C in the first terminal to stop the demo.</p>
       </div>
       <div id="developers" hidden>
-        <p>From the repository root, build the <a href="https://github.com/minusxai/aslan/tree/main/packages/consumer">TypeScript SDK</a> with <code>pnpm --filter @aslan/consumer build</code>. Import it in your Node app and attach it to the same server that handles your routes.</p>
+        <p>From the repository root, build the TypeScript SDK with <code>pnpm --filter @aslan/consumer build</code>. Import it in your Node app and attach it to the same server that handles your routes.</p>
         <div class="snippet"><pre id="sdk">import { createServer } from "node:http";
 import { createAslanConsumer } from "@aslan/consumer";
 
@@ -164,6 +162,6 @@ server.listen(4320, "127.0.0.1");</pre><button data-copy-target="sdk">Copy</butt
       </details>
     </section>
   </main>
-  <footer><a class="brand" href="./"><img src="./aslan.svg" alt="" width="30" height="30">Aslan</a><a href="https://github.com/minusxai/aslan">Aslan on GitHub ↗</a></footer>
+  <footer><a class="brand" href="./"><img src="./aslan.svg" alt="" width="30" height="30">Aslan</a><a href="#how-it-works">Walk through pairing →</a></footer>
 </body>
 </html>
