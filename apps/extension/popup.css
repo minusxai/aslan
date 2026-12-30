@@ -2,28 +2,28 @@
   --font-sans: "Inter", "SF Pro Display", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   --font-mono: "JetBrains Mono", "SF Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 
-  --accent: #6366f1;
-  --accent-hover: #7577f6;
-  --accent-soft: rgba(99, 102, 241, 0.16);
-  --accent-border: rgba(99, 102, 241, 0.42);
+  --accent: #364dea;
+  --accent-hover: #243ad5;
+  --accent-soft: rgba(54, 77, 234, 0.16);
+  --accent-border: rgba(54, 77, 234, 0.42);
 
-  --bg: #090d16;
-  --bg-elevated: #111827;
-  --bg-card: #151e2f;
-  --bg-card-hover: #1a253a;
-  --bg-input: #0b111e;
-  --border: rgba(148, 163, 184, 0.16);
-  --border-strong: rgba(148, 163, 184, 0.28);
+  --bg: #f3f6ff;
+  --bg-elevated: #ffffff;
+  --bg-card: #ffffff;
+  --bg-card-hover: #e9edff;
+  --bg-input: #ffffff;
+  --border: #d9deef;
+  --border-strong: #bcc8e4;
 
-  --text: #f1f5f9;
-  --text-secondary: #94a3b8;
-  --text-muted: #64748b;
+  --text: #152044;
+  --text-secondary: #4a5774;
+  --text-muted: #576687;
 
-  --ok: #10b981;
+  --ok: #06765e;
   --ok-soft: rgba(16, 185, 129, 0.16);
-  --warn: #f59e0b;
+  --warn: #875206;
   --warn-soft: rgba(245, 158, 11, 0.16);
-  --danger: #ef4444;
+  --danger: #bc302e;
   --danger-soft: rgba(239, 68, 68, 0.16);
 
   --radius-sm: 6px;
@@ -148,7 +148,7 @@ body {
 }
 
 .status-pill.is-connected {
-  color: #6ee7b7;
+  color: var(--ok);
   background: var(--ok-soft);
   border-color: rgba(16, 185, 129, 0.35);
 }
@@ -159,7 +159,7 @@ body {
 }
 
 .status-pill.is-http-only {
-  color: #fcd34d;
+  color: var(--warn);
   background: var(--warn-soft);
   border-color: rgba(245, 158, 11, 0.35);
 }
@@ -169,7 +169,7 @@ body {
 }
 
 .status-pill.is-error {
-  color: #fca5a5;
+  color: var(--danger);
   background: var(--danger-soft);
   border-color: rgba(239, 68, 68, 0.35);
 }
@@ -181,7 +181,7 @@ body {
 /* Connect Bar */
 .connect-bar {
   padding: 10px 12px;
-  background: #0d1424;
+  background: #f6f8ff;
   border-bottom: 1px solid var(--border);
   display: flex;
   flex-direction: column;
@@ -213,13 +213,13 @@ body {
 
 .inline-feedback.is-error {
   background: var(--danger-soft);
-  color: #fca5a5;
+  color: var(--danger);
   border: 1px solid rgba(239, 68, 68, 0.28);
 }
 
 .inline-feedback.is-ok {
   background: var(--ok-soft);
-  color: #6ee7b7;
+  color: var(--ok);
   border: 1px solid rgba(16, 185, 129, 0.28);
 }
 
@@ -242,12 +242,12 @@ body {
 .alert-title {
   font-size: 11.5px;
   font-weight: 600;
-  color: #fcd34d;
+  color: var(--warn);
 }
 
 .alert-body {
   font-size: 10.5px;
-  color: #fde68a;
+  color: var(--warn);
   opacity: 0.85;
   margin-top: 2px;
 }
@@ -299,13 +299,13 @@ body {
 
 .tab-count.is-pending {
   background: var(--warn-soft);
-  color: #fcd34d;
+  color: var(--warn);
   border: 1px solid rgba(245, 158, 11, 0.35);
 }
 
 .tab-count.is-live {
   background: var(--ok-soft);
-  color: #6ee7b7;
+  color: var(--ok);
   border: 1px solid rgba(16, 185, 129, 0.35);
 }
 
@@ -466,7 +466,7 @@ body {
 
 .btn-ok {
   background: var(--ok-soft);
-  color: #6ee7b7;
+  color: var(--ok);
   border-color: rgba(16, 185, 129, 0.35);
 }
 
@@ -476,7 +476,7 @@ body {
 
 .btn-warn {
   background: var(--warn-soft);
-  color: #fcd34d;
+  color: var(--warn);
   border-color: rgba(245, 158, 11, 0.4);
 }
 
@@ -486,7 +486,7 @@ body {
 
 .btn-danger-soft {
   background: transparent;
-  color: #fca5a5;
+  color: var(--danger);
   border-color: rgba(239, 68, 68, 0.25);
 }
 
@@ -503,7 +503,7 @@ body {
 .btn-link-danger {
   border: none;
   background: transparent;
-  color: #fca5a5;
+  color: var(--danger);
   font-family: inherit;
   font-size: 11px;
   cursor: pointer;
@@ -567,7 +567,7 @@ body {
 
 .card.is-selected {
   border-color: var(--accent);
-  background: rgba(99, 102, 241, 0.11);
+  background: rgba(54, 77, 234, 0.11);
 }
 
 .card-top {
@@ -620,19 +620,19 @@ body {
 
 .pill-accent {
   background: var(--accent-soft);
-  color: #c7d2fe;
+  color: var(--accent);
   border-color: var(--accent-border);
 }
 
 .pill-pending {
   background: var(--warn-soft);
-  color: #fcd34d;
+  color: var(--warn);
   border-color: rgba(245, 158, 11, 0.35);
 }
 
 .pill-sent {
   background: var(--ok-soft);
-  color: #6ee7b7;
+  color: var(--ok);
   border-color: rgba(16, 185, 129, 0.35);
 }
 
@@ -644,7 +644,7 @@ body {
 
 .pill-failed {
   background: var(--danger-soft);
-  color: #fca5a5;
+  color: var(--danger);
   border-color: rgba(239, 68, 68, 0.35);
 }
 
@@ -723,7 +723,7 @@ body {
   margin: 0 12px 8px;
   padding: 7px 9px;
   border-radius: var(--radius-sm);
-  background: #0d1628;
+  background: #f6f8ff;
   border: 1px solid var(--accent-border);
   flex-shrink: 0;
 }
@@ -746,7 +746,7 @@ body {
 .reply-meta {
   font-size: 10.5px;
   font-weight: 600;
-  color: #c7d2fe;
+  color: var(--accent);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -768,7 +768,7 @@ body {
 .script-form {
   padding: 10px 12px;
   border-bottom: 1px solid var(--border);
-  background: #0d1424;
+  background: #f6f8ff;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -848,7 +848,7 @@ body {
 /* Event Details */
 .event-link {
   font-size: 10.5px;
-  color: #a5b4fc;
+  color: var(--accent);
   text-decoration: none;
   white-space: nowrap;
   overflow: hidden;
@@ -884,7 +884,7 @@ body {
   border: 1px solid var(--border);
   font-family: var(--font-mono);
   font-size: 10.5px;
-  color: #cbd5e1;
+  color: #4a5774;
   white-space: pre-wrap;
   word-break: break-word;
   max-height: 140px;
@@ -898,7 +898,7 @@ body {
   background: rgba(16, 185, 129, 0.08);
   border: 1px solid rgba(16, 185, 129, 0.25);
   font-size: 11px;
-  color: #d1fae5;
+  color: var(--ok);
   white-space: pre-wrap;
   word-break: break-word;
 }
@@ -910,7 +910,7 @@ body {
   background: var(--danger-soft);
   border: 1px solid rgba(239, 68, 68, 0.3);
   font-size: 11px;
-  color: #fecaca;
+  color: var(--danger);
   word-break: break-word;
 }
 
@@ -942,7 +942,7 @@ body {
 .empty-state code {
   font-family: var(--font-mono);
   font-size: 11px;
-  color: #c7d2fe;
+  color: var(--accent);
   background: var(--accent-soft);
   padding: 1px 5px;
   border-radius: 4px;

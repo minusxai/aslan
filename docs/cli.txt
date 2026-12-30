@@ -1,0 +1,26 @@
+Try the local playground
+  aslan init                  Find installed agents. Look for a ready provider.
+  aslan --demo                Start the playground and leave it running (Node.js 22+).
+
+In another terminal
+  aslan add http://127.0.0.1:4310
+  Choose provider IDs and models. Enter the code on the pairing page, click
+  Approve Bridge, then check the grant in your terminal before accepting.
+  aslan --web                 Start the bridge and control panel if needed.
+  aslan status                Check the connection from a free terminal.
+  aslan revoke <connection>   Disconnect using the ID from aslan consumers.
+
+Share an agent with another site
+  aslan providers             List IDs, available models and isolation levels.
+  aslan add <site-url> --providers <id> --models <id>/<model>
+  tools_only limits the agent to site tools. A controls_host provider can
+  use local tools, including files and shell commands. Only trust known sites.
+
+Use the Chrome companion
+  Load apps/extension unpacked in chrome://extensions with Developer mode on.
+  aslan ext install-host --ext-id <extension-id>
+  Reload the extension with aslan --web running. Existing threads are private.
+  aslan ext threads                     Find a thread ID.
+  aslan ext allow-thread <thread-id>    Share one thread with the companion.
+  aslan ext allowed-threads             Check what is shared.
+  aslan ext disallow-thread <thread-id> Stop sharing that thread.

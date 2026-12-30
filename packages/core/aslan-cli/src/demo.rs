@@ -28,8 +28,13 @@ pub fn run(home: &Path) -> Result<()> {
             };
         }
         asset!("demo.html");
+        asset!("theme.css");
         asset!("styles.css");
         asset!("app.js");
+        asset!("copy.js");
+        asset!("aslan.svg");
+        asset!("dm-sans.woff2");
+        asset!("dm-sans-license.txt");
 
         // Preserve terminal signals and process identity. Node owns cleanup on success.
         let error = Command::new("node")

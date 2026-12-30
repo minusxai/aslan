@@ -26,8 +26,11 @@ use crate::platform::{
 };
 use crate::store::{now_ms, StateStore, StoredExtScript};
 
+const QUICK_START: &str = include_str!("../../../../docs/cli.txt");
+
 #[derive(Parser)]
-#[command(name = "aslan", version, about = "Lightweight local-agent bridge CLI & daemon")]
+#[command(name = "aslan", version, about = "Lightweight local-agent bridge CLI & daemon",
+    after_long_help = QUICK_START)]
 struct Cli {
     /// Open the live local playground in your browser (requires Node.js 22+)
     #[arg(long, exclusive = true)]
@@ -312,9 +315,7 @@ async fn cmd_init(home: &std::path::Path, name: Option<String>) -> Result<()> {
     println!("Initialized Aslan at {}", home.display());
     println!("Bridge name: {bridge_name}\n");
     cmd_providers().await?;
-    println!("\nNext steps:");
-    println!("  1. Connect a web consumer:  aslan add http://127.0.0.1:4310");
-    println!("  2. Start daemon + Web UI:   aslan --web");
+    println!("\n{QUICK_START}");
     Ok(())
 }
 

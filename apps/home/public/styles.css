@@ -4,7 +4,7 @@
    ========================================================================== */
 
 :root {
-  --font-sans: "SF Pro Display", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-sans: "DM Sans", "SF Pro Display", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   --font-mono: "JetBrains Mono", "SF Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 
   --accent: #364dea;
@@ -40,15 +40,15 @@
 }
 
 html[data-theme="slate"] {
-  --bg: #f3f6ff;
+  --bg: var(--sky);
   --bg-elevated: #fff;
   --bg-card: #fff;
   --bg-subtle: #f6f8ff;
   --bg-input: #fff;
-  --border: #d9deef;
+  --border: var(--line);
   --border-strong: #bcc8e4;
-  --text: #152044;
-  --text-secondary: #4a5774;
+  --text: var(--ink);
+  --text-secondary: var(--body);
   --text-muted: #576687;
   --topbar-bg: rgba(255,255,255,.94);
   --shadow-lg: 0 8px 22px #23398508;

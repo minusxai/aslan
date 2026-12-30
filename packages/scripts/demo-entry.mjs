@@ -15,8 +15,9 @@ const handle = await startHomeServer({ host: "127.0.0.1" }).catch((error) => {
 });
 const url = `${handle.origin}/demo`;
 console.log(`Aslan playground: ${url}
-Pair from another terminal with aslan add ${handle.origin}
-Then run aslan up if the daemon isn't already running. Press Ctrl+C to stop the playground.`);
+In another terminal, run aslan providers to find a ready provider.
+Pair with aslan add ${handle.origin} and approve the code in the browser.
+Confirm the grant in the terminal, then run aslan --web if the bridge is stopped. Press Ctrl+C to stop the playground.`);
 if (process.env.ASLAN_NO_OPEN === undefined) {
   const opener = spawn(process.platform === "darwin" ? "open" : "xdg-open", [url], { stdio: "ignore" });
   opener.on("error", () => console.error(`Open ${url} in your browser.`));

@@ -1,0 +1,15 @@
+@font-face {
+  font-family: "DM Sans";
+  src: url("./dm-sans.woff2") format("woff2");
+  font-weight: 100 1000;
+  font-display: swap;
+}
+:root {
+  --ink: #152044;
+  --body: #4a5774;
+  --blue: #364dea;
+  --line: #d9deef;
+  --sky: #f3f6ff;
+  --mint: #097b67;
+  --mono: ui-monospace, Menlo, Consolas, monospace;
+}

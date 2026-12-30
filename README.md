@@ -52,43 +52,26 @@ pnpm install --frozen-lockfile
 cargo install --locked --path packages/core/aslan-cli
 ```
 
-### 2. Open the playground
+### 2. Try the live playground
 
-```bash
-aslan --demo
-```
+Run `aslan init` and look for a ready provider. Run `aslan --demo` and leave that terminal open.
+The CLI opens http://127.0.0.1:4310/demo. The single-user demo needs Node.js 22+ on PATH.
+All other demo dependencies are bundled. Pairings expire after one hour by default.
 
-Leave this terminal open. The CLI opens http://127.0.0.1:4310/demo in your browser.
-The single-user demo requires Node.js 22+ on your PATH. All other demo dependencies are bundled.
-Pairings expire after one hour by default. Press Ctrl+C to stop the server.
+In a second terminal, run `aslan add http://127.0.0.1:4310`. Choose a provider and model.
+Enter the code in the playground, click **Approve Bridge** and confirm in the terminal.
+Run `aslan --web` if the bridge is stopped. Wait for **Ready to chat** and ask the agent to
+switch to a forest theme. Press Ctrl+C in the first terminal to stop the demo.
 
-### 3. Connect in a second terminal
-```bash
-# Discover installed local providers (Codex, Claude Code, Ollama, Pi, T3)
-aslan init
+See the [illustrated walkthrough](https://minusxai.github.io/aslan/#quick-start)
+or run `aslan --help` for the [CLI reference](docs/cli.txt).
 
-# Pair with the local playground (defaults to safe `tools_only` providers)
-aslan add http://127.0.0.1:4310
+### 3. Connect the Chrome extension
 
-# Start the daemon + local Control Panel (http://127.0.0.1:4311)
-aslan --web
-```
+Follow the [Chrome setup guide](https://minusxai.github.io/aslan/#extension) or the
+[extension README](apps/extension/README.md). The extension works independently of the playground.
 
-### 4. Set Up the Chrome Extension Locally (`apps/extension`)
-Since the extension is not yet published on the Chrome Web Store, load it unpacked in 60 seconds — see [apps/extension/README.md](apps/extension/README.md) for full setup and example prompts:
-
-```bash
-# 1. Start `aslan --web` (above)
-# 2. Load `apps/extension/` unpacked at chrome://extensions (Developer mode + Allow User Scripts)
-# 3. Register Chrome Native Messaging once for zero-click auto-connect:
-aslan ext install-host --ext-id <your-extension-id>
-
-# 4. (Optional) Explicitly expose an existing local thread (default-deny):
-aslan ext threads
-aslan ext allow-thread <thread-id>
-```
-
-### 5. Run Full Verification
+### 4. Run Full Verification
 ```bash
 # Rust tests + Charon/Aeneas drift check + Lean 4 proofs & strict axiom audit +
 # TS consumer/home tests + Chrome extension checks + cross-language Rust CLI <-> TS Consumer E2E:

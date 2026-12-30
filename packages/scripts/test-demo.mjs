@@ -43,7 +43,7 @@ test("installed aslan --demo opens a live loopback playground", { timeout: 20000
     if (url) break;
   }
   assert.ok(url, output);
-  for (const path of ["/demo", "/pair", "/app.js", "/styles.css"]) {
+  for (const path of ["/demo", "/pair", "/app.js", "/styles.css", "/theme.css", "/copy.js", "/aslan.svg", "/dm-sans.woff2"]) {
     const response = await fetch(new URL(path, url));
     assert.equal(response.status, 200, path);
     const body = await response.text();

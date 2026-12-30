@@ -1,6 +1,5 @@
 // Aslan Home & Live Playground client.
 
-
 const ALLOWED_THEMES = new Set(["slate", "amber", "forest", "paper", "midnight"]);
 const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
 
@@ -1133,11 +1132,14 @@ function renderChat() {
   const pendingMatchesThread = Boolean(pending && (!pending.threadId || (thread && pending.threadId === thread.threadId)));
 
   if (!thread) {
-    titleEl.textContent = pending ? `${pending.providerName} · ${pending.modelLabel}` : "Ready to chat";
     const { conn, provider, model } = getSelectedProviderAndModel();
+    const ready = conn?.online && provider && model;
+    titleEl.textContent = pending ? `${pending.providerName} · ${pending.modelLabel}`
+      : ready ? "Ready to chat" : conn ? "Waiting for your agent" : "Connect your agent";
     metaEl.textContent =
-      conn && conn.online && provider && model
+      ready
         ? `Connected to ${conn.bridgeName} · ${provider.displayName || provider.id} / ${model.label || model.id}`
+        : conn ? "Confirm the grant in your terminal, then run aslan --web."
         : "Select Connect agent to pair your local bridge.";
     cancelBtn.classList.add("hidden");
 
@@ -1821,19 +1823,6 @@ function wireUpLiveUi() {
 }
 
 async function bootstrap() {
-  for (const button of document.querySelectorAll("[data-copy-target]")) {
-    button.onclick = async () => {
-      const command = $(button.dataset.copyTarget);
-      try {
-        await navigator.clipboard.writeText(command.textContent);
-        button.textContent = "Copied";
-      } catch {
-        window.getSelection().selectAllChildren(command);
-        button.textContent = "Selected";
-      }
-      setTimeout(() => { button.textContent = "Copy"; }, 1800);
-    };
-  }
   renderStarterChips();
   wireUpInspector(handleResetPage);
   wireUpLiveUi();
