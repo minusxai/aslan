@@ -12,71 +12,46 @@ document.addEventListener("keydown", (event) => {
 });
 
 const steps = [
-  {
-    title: byId("story-title").textContent, text: byId("story-text").textContent,
-    command: "aslan init", label: "Finds", local: "Your computer",
-  },
-  {
-    title: "Choose a website",
-    text: "With aslan --demo running in another terminal, pair its local website. Aslan reads its list of tools and asks which providers and models to share.",
-    command: "aslan add http://127.0.0.1:4310", label: "Discover tools", local: "Aslan CLI", remote: "Playground",
-  },
-  {
-    title: "Check the pairing code",
-    text: "Enter the six characters from your terminal on the site’s pairing page. Check the site, account and permissions in the terminal before confirming.",
-    action: "Approve and confirm", label: "Enter code", local: "Terminal", remote: "Pairing page",
-  },
-  {
-    title: "Start the local bridge",
-    text: "Your computer opens the connection to the website and proves its identity with a signed challenge. The local control panel lets you pause or revoke access.",
-    command: "aslan --web", label: "Connect out", local: "Local bridge", remote: "Playground",
-  },
-  {
-    title: "Ask for a change",
-    text: "Ask the playground to switch to a forest theme. Your agent requests the page_set_theme tool. Aslan checks permission before the website applies the change.",
-    action: "Restart walkthrough", label: "Tool call", local: "Your agent", remote: "Forest theme",
-  },
+  ["Aslan CLI", "Install", "Your computer"],
+  ["Your computer", "Opens", "Playground"],
+  ["Terminal", "Enter code", "Playground"],
+  ["Aslan CLI", "Manage", "Site access"],
+  ["Your agent", "Change theme", "Playground"],
 ];
-let current = 0;
 const buttons = document.querySelectorAll(".steps button");
-const diagram = byId("diagram");
+let current = 0;
 function selectStep(index) {
   current = index;
-  const step = steps[index];
   buttons.forEach((button, i) => {
+    byId(button.getAttribute("aria-controls")).hidden = i !== index;
     if (i === index) button.setAttribute("aria-current", "step");
     else button.removeAttribute("aria-current");
   });
-  byId("story-title").textContent = step.title;
-  byId("story-text").textContent = step.text;
-  const action = byId("action");
-  if (step.command) {
-    const command = document.createElement("code");
-    command.textContent = step.command;
-    action.replaceChildren("You run ", command);
-  } else {
-    action.textContent = step.action;
-  }
-  byId("agents").hidden = index !== 0;
-  byId("remote").hidden = index === 0;
-  byId("local-label").textContent = step.local;
-  byId("remote-label").textContent = step.remote ?? "";
-  byId("code-sample").hidden = index !== 2;
+  byId("back").disabled = index === 0;
+  byId("next").textContent = index === steps.length - 1 ? "Start over" : "Next →";
+  const [local, label, remote] = steps[index];
+  byId("local-label").textContent = local;
+  byId("edge-label").textContent = label;
+  byId("remote-label").textContent = remote;
+  byId("mark").hidden = index !== 0;
+  byId("local").querySelector("svg").toggleAttribute("hidden", index === 0);
   byId("remote").querySelector("svg").toggleAttribute("hidden", index === 2);
+  byId("code-sample").hidden = index !== 2;
   byId("remote").classList.toggle("forest", index === 4);
-  byId("edge-label").textContent = step.label;
-  const motion = !matchMedia("(prefers-reduced-motion: reduce)").matches;
-  if (diagram.getBoundingClientRect().bottom > window.innerHeight && index !== 0) {
-    diagram.scrollIntoView({ block: "nearest", behavior: motion ? "smooth" : "instant" });
-  }
-  if (motion) {
-    diagram.animate([{ opacity: 0.3, transform: "scale(.96)" }, { opacity: 1, transform: "scale(1)" }],
-      { duration: 290, easing: "ease-out" });
-  }
 }
 buttons.forEach((button, i) => button.onclick = () => selectStep(i));
 byId("next").onclick = () => selectStep((current + 1) % steps.length);
+byId("back").onclick = () => selectStep(current - 1);
 selectStep(0);
+
+function openChromeGuide() {
+  if (location.hash === "#extension") byId("chrome-guide").open = true;
+}
+window.addEventListener("hashchange", openChromeGuide);
+document.querySelectorAll('a[href="#extension"]').forEach(link => {
+  link.onclick = () => { byId("chrome-guide").open = true; };
+});
+openChromeGuide();
 
 function bindSwitch(section, onChange) {
   const choices = document.querySelectorAll(`#${section} .switch button`);
@@ -98,7 +73,10 @@ bindSwitch("permissions", (full) => {
     " provider lets a site ask the agent to use its local tools. This can include editing files or running commands. Only grant it to a site you trust.");
   else byId("tier-text").replaceChildren(...safeText);
 });
-bindSwitch("quick-start", (developer) => {
-  byId("users").hidden = developer;
-  byId("developers").hidden = !developer;
+bindSwitch("how-it-works", (technical) => {
+  for (const stage of document.querySelectorAll(".flow > div")) {
+    const [simple, protocol] = stage.querySelectorAll("p");
+    simple.hidden = technical;
+    protocol.hidden = !technical;
+  }
 });

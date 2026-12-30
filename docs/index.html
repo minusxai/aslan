@@ -16,11 +16,10 @@
     <nav aria-label="Main">
       <a class="brand" href="./"><img src="./aslan.svg" alt="" width="36" height="36">Aslan</a>
       <div id="links">
-        <a href="#how-it-works">How it works</a>
-        <a href="#permissions">Permissions</a>
         <a href="#quick-start">Quick start</a>
-        <a href="#extension">Chrome extension</a>
-        <a href="#engineering">Under the hood</a>
+        <a href="#extension">Use in Chrome</a>
+        <a href="#websites">For websites</a>
+        <a href="#how-it-works">How it works</a>
       </div>
       <a class="github" href="../">All projects</a>
       <button id="menu" aria-expanded="false" aria-controls="links" aria-label="Navigation menu">☰</button>
@@ -31,10 +30,10 @@
       <div class="intro">
         <div>
           <h1>Your AI, on<br>any website.</h1>
-          <p>Use the AI accounts and local agents you already have in web apps and browser tabs. Aslan connects a site to your agent, and you choose what it can do.</p>
+          <p>Use your own AI agent in a browser tab or pair it with a web app. You choose which models and tools to share.</p>
           <div class="actions">
-            <a class="primary" href="#how-it-works"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 1L15 8 3 15Z" fill="currentColor"/></svg>See how it works</a>
-            <a class="secondary" href="#quick-start"><span aria-hidden="true">›_</span>Quick start</a>
+            <a class="primary" href="#quick-start"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 1L15 8 3 15Z" fill="currentColor"/></svg>Try the demo</a>
+            <a class="secondary" href="#extension">Use in Chrome</a>
           </div>
           <div class="assurance">
             <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 2l9 4v6q0 6-9 10-9-4-9-10V6zM8 12l3 3 5-6"/></svg>
@@ -45,37 +44,70 @@
       </div>
     </div>
 
-    <section id="how-it-works">
+    <section id="quick-start">
       <div class="section-head">
-        <h2>How it works</h2>
-        <div class="steps" role="group" aria-label="Walkthrough steps">
-          <button aria-current="step"><b>1</b>Discover</button>
-          <button><b>2</b>Pair</button>
-          <button><b>3</b>Approve</button>
-          <button><b>4</b>Connect</button>
-          <button><b>5</b>Try it</button>
+        <h2>Quick start</h2>
+        <div class="steps" role="group" aria-label="Demo steps">
+          <button aria-controls="step-1"><b>1</b>Install</button>
+          <button aria-controls="step-2"><b>2</b>Start</button>
+          <button aria-controls="step-3"><b>3</b>Approve</button>
+          <button aria-controls="step-4"><b>4</b>Configure</button>
+          <button aria-controls="step-5"><b>5</b>Try it</button>
         </div>
       </div>
       <div class="walkthrough">
         <div class="story">
           <div aria-live="polite">
-            <h3 id="story-title">Find your local agents</h3>
-            <p id="story-text">Aslan checks your computer for tools like Codex, Claude Code and Ollama. Nothing is shared with a website yet.</p>
+            <div id="step-1" class="step">
+              <h3>Install Aslan</h3>
+              <p>On macOS or Linux, you’ll need access to the private repo, <a href="https://rustup.rs/">Rust</a>, <a href="https://nodejs.org/en/download">Node.js 22+</a> and <a href="https://pnpm.io/installation">pnpm</a>. Already installed? Choose Next.</p>
+              <div class="command"><span>Run</span><pre id="install">git clone https://github.com/minusxai/aslan.git
+cd aslan
+pnpm install --frozen-lockfile
+cargo install --locked --path packages/core/aslan-cli</pre><button data-copy-target="install">Copy</button></div>
+            </div>
+            <div id="step-2" class="step" hidden>
+              <h3>Open the demo website</h3>
+              <p>In terminal 1, find your agents. Look for a <strong>ready</strong> provider such as Ollama or Codex. Then start the playground and leave this terminal open.</p>
+              <div class="command"><span>Run</span><pre id="init">aslan init</pre><button data-copy-target="init">Copy</button></div>
+              <div class="command"><span>Run</span><pre id="demo">aslan --demo</pre><button data-copy-target="demo">Copy</button></div>
+            </div>
+            <div id="step-3" class="step" hidden>
+              <h3>Pair the playground</h3>
+              <p>In terminal 2, run the command below. Choose a provider and model. Use <code>tools_only</code> to limit the agent to site tools.</p>
+              <div class="command"><span>Run</span><pre id="pair">aslan add http://127.0.0.1:4310</pre><button data-copy-target="pair">Copy</button></div>
+              <p>Click <strong>Approve Code</strong> in the playground. Enter the code from your terminal, click <strong>Approve Bridge</strong>, then confirm the permissions in terminal 2.</p>
+            </div>
+            <div id="step-4" class="step" hidden>
+              <h3>Review what you shared</h3>
+              <p>In terminal 2, start Aslan and open the control panel. If it’s already open, go there directly.</p>
+              <div class="command"><span>Run</span><pre id="bridge">aslan --web</pre><button data-copy-target="bridge">Copy</button></div>
+              <p>Find the playground in your approved sites. Check its providers and models, or pause or revoke access. Leave Aslan running.</p>
+            </div>
+            <div id="step-5" class="step" hidden>
+              <h3>Ask the agent to change the page</h3>
+              <p>Return to the playground. Once it says <strong>Ready to chat</strong>, choose your model and send this prompt.</p>
+              <div class="command"><span>Send</span><pre id="prompt">Switch to a forest theme.</pre><button data-copy-target="prompt">Copy</button></div>
+              <p>Look for a green page and a <code>page_set_theme</code> call in <strong>Wire Inspector</strong>. To stop the demo, press Ctrl+C in terminal 1.</p>
+            </div>
           </div>
-          <button class="primary" id="next"><span id="action">You run <code>aslan init</code></span> <span aria-hidden="true">→</span></button>
+          <div class="navigation">
+            <button id="back" disabled>Back</button>
+            <button class="primary" id="next">Next →</button>
+          </div>
         </div>
         <div id="diagram" aria-label="Connection diagram">
           <div class="node" id="local">
             <svg viewBox="0 0 40 40" aria-hidden="true"><rect x="4" y="5" width="32" height="24" rx="4"/><path d="M16 29v6m8-6v6M11 35h18M12 13l4 4-4 4m8 0h8"/></svg>
+            <img id="mark" src="./aslan.svg" width="44" height="44" alt="">
             <span id="local-label">Your computer</span>
           </div>
           <div class="edge"><span id="edge-label">Finds</span></div>
-          <div class="node" id="remote" hidden>
+          <div class="node" id="remote">
             <svg viewBox="0 0 40 40" aria-hidden="true"><rect x="3" y="5" width="34" height="30" rx="4"/><path d="M3 14h34M9 10h1m4 0h1m-4 11h18m-18 6h9"/></svg>
-            <code id="code-sample" hidden>ABC-123</code>
+            <code id="code-sample" hidden>•••-•••</code>
             <span id="remote-label">Playground</span>
           </div>
-          <div class="node" id="agents">Codex <span>Claude Code</span> Ollama</div>
         </div>
       </div>
     </section>
@@ -102,75 +134,18 @@
       <p class="note">This comparison won’t change your settings. Choose providers when pairing and revoke access locally at any time.</p>
     </section>
 
-    <section id="quick-start">
-      <div class="section-head">
-        <h2>Quick start</h2>
-        <div class="switch" role="group" aria-label="Setup instructions">
-          <button aria-pressed="true">For users</button>
-          <button aria-pressed="false">For web app developers</button>
-        </div>
-      </div>
-      <div id="users">
-        <p class="setup-intro">The walkthrough works here in your browser. For the live demo you need access to the private repository and an agent that supports tool calls. The Chrome extension is optional.</p>
-        <div class="setup-step">
-          <h3>Install the CLI</h3>
-          <div>
-            <p>On macOS or Linux, install <a href="https://rustup.rs/">Rust</a>, <a href="https://nodejs.org/en/download">Node.js 22+</a> and <a href="https://pnpm.io/installation">pnpm</a>. From an authenticated GitHub account, clone the repository. Skip the first two lines if you’re already in its root.</p>
-            <div class="snippet"><pre id="install">git clone https://github.com/minusxai/aslan.git
-cd aslan
-pnpm install --frozen-lockfile
-cargo install --locked --path packages/core/aslan-cli</pre><button data-copy-target="install">Copy</button></div>
-            <p>Run <code>aslan --version</code>. If the shell can’t find it, add <code>$HOME/.cargo/bin</code> to your PATH.</p>
-          </div>
-        </div>
-        <div class="setup-step">
-          <h3>Find your agents</h3>
-          <div>
-            <p>Sign in to an installed agent such as Codex, or start Ollama with a tool-capable model. Initialize Aslan and look for a provider marked <strong>ready</strong>.</p>
-            <div class="snippet"><pre id="init">aslan init</pre><button data-copy-target="init">Copy</button></div>
-            <p>Run <code>aslan providers</code> to check again. Discovery alone shares nothing.</p>
-          </div>
-        </div>
-        <div class="setup-step">
-          <h3>Open the playground</h3>
-          <div>
-            <p>In terminal 1, run the demo and leave it running. It opens <code>http://127.0.0.1:4310/demo</code>. If the browser stays closed, open the address printed in the terminal.</p>
-            <div class="snippet"><pre id="demo">aslan --demo</pre><button data-copy-target="demo">Copy</button></div>
-          </div>
-        </div>
-        <div class="setup-step">
-          <h3>Share one agent</h3>
-          <div>
-            <p>In terminal 2, pair the playground. For another Aslan-enabled website, substitute its URL.</p>
-            <div class="snippet"><pre id="pair">aslan add http://127.0.0.1:4310</pre><button data-copy-target="pair">Copy</button></div>
-            <p>Enter one provider ID, then a model in <code>provider/model</code> format. Pick <code>tools_only</code> for site tools alone. Review the extra warning before allowing local files or commands.</p>
-            <p>Click <strong>Approve Code</strong> in the playground, enter the six characters from the terminal and click <strong>Approve Bridge</strong>. Review the site and permissions back in terminal 2, then confirm.</p>
-          </div>
-        </div>
-        <div class="setup-step">
-          <h3>Test a tool call</h3>
-          <div>
-            <p>In terminal 2, start the bridge and leave it running. Skip this command if it’s already running.</p>
-            <div class="snippet"><pre id="bridge">aslan --web</pre><button data-copy-target="bridge">Copy</button></div>
-            <p>Wait for <strong>Ready to chat</strong> in the playground. Choose a model and send “Switch to a forest theme.” The page should turn green. Open <strong>Wire Inspector</strong> (under <strong>⋯</strong> on mobile) to find <code>page_set_theme</code>.</p>
-            <p>Run <code>aslan status</code> in a free terminal to check the connection. Revoke access in the control panel. Press Ctrl+C in terminal 1 to stop the demo.</p>
-          </div>
-        </div>
-        <p class="note">For provider filters and revocation commands, open the <a href="./cli.txt">CLI reference</a> or run <code>aslan --help</code>.</p>
-      </div>
-      <div id="developers" hidden>
-        <h3>Your server receives the connection</h3>
-        <p>Suppose you run a notes app at <code>https://notes.example.com</code>. Install the SDK on your backend. The user’s browser talks to your app as usual. It never needs to contact the user’s localhost or install a Chrome extension.</p>
-        <div class="connection-map">
-          <div><strong>User’s computer</strong><code>Aslan CLI</code></div>
-          <div class="outbound">Opens a secure WebSocket <span aria-hidden="true">→</span></div>
-          <div><strong>Your backend</strong><code>notes.example.com</code></div>
-        </div>
-        <h3>1. Connect your Node server</h3>
-        <p>With access to the repository, run <code>pnpm install --frozen-lockfile</code> and <code>pnpm --filter @aslan/consumer build</code>. Add the local <code>packages/consumer</code> package to your app. Replace the example origin with your public HTTPS address.</p>
+    <section id="websites">
+      <h2>For websites</h2>
+      <p>Give users one URL, your app’s address. Aslan connects to your backend from their computer. No extension or inbound connection to their laptop is needed.</p>
+      <details>
+        <summary>1. Attach Aslan to your server</summary>
+        <p>Build the SDK in the Aslan checkout and add <code>packages/consumer</code> as a local dependency of your Node app.</p>
+        <div class="command"><span>Run</span><pre id="build-sdk">pnpm install --frozen-lockfile
+pnpm --filter @aslan/consumer build</pre><button data-copy-target="build-sdk">Copy</button></div>
         <div class="snippet"><pre id="sdk">import { createServer } from "node:http";
 import { createAslanConsumer } from "@aslan/consumer";
 
+// Use your public address. Aslan discovers the routes here.
 const aslan = createAslanConsumer({
   appId: "notes",
   appName: "Notes",
@@ -179,30 +154,35 @@ const aslan = createAslanConsumer({
 });
 
 const server = createServer(async (req, res) =&gt; {
+  // Let the SDK handle discovery and pairing requests first.
   if (await aslan.handleHttp(req, res)) return;
-  // Route other requests to your app, including /pair.
+  // Replace this fallback with your app routes, including /pair.
   res.writeHead(404).end();
 });
+
+// Forward HTTPS and WebSocket upgrades from your proxy to this server.
 aslan.attachWebSocketServer(server);
 server.listen(3000);</pre><button data-copy-target="sdk">Copy</button></div>
-        <p>Port 3000 is on <strong>your server</strong>. Put it behind your HTTPS proxy and forward WebSocket upgrades on <code>/aslan/ws</code>. This snippet serves discovery and protocol requests. Your app still needs a pairing page.</p>
-        <h3>2. Add a signed-in pairing page</h3>
-        <p>At <code>/pair</code>, let a signed-in user review the request and enter their code. On approval, call <code>aslan.approvePairing(userCode, accountSubject)</code> on the backend. Get the account ID from the authenticated session. Check that account owns the connection before starting a thread or sending a message.</p>
-        <h3>3. Pair from the user’s computer</h3>
-        <p>Show the user this command with your domain. They choose a provider, enter the code on your site and confirm the grant in their terminal.</p>
-        <div class="snippet"><pre id="site-pair">aslan add https://notes.example.com</pre><button data-copy-target="site-pair">Copy</button></div>
-        <p>When the user runs <code>aslan up</code>, their bridge connects to <code>wss://notes.example.com/aslan/ws</code>. Your server can now send requests and receive replies over that same connection.</p>
-        <details>
-          <summary>Test on one computer</summary>
-          <p>Run <code>aslan --demo</code> for a working example with pairing and chat. Here the demo website and agent happen to run on the same computer, so the site’s address is <code>http://127.0.0.1:4310</code>. A hosted app uses its own domain.</p>
-          <p>To try the snippet locally, set its origin to <code>http://127.0.0.1:3000</code> and bind with <code>server.listen(3000, "127.0.0.1")</code>. Open <code>http://127.0.0.1:3000/.well-known/aslan.json</code> to check discovery.</p>
-        </details>
-      </div>
+        <p>Check <code>https://notes.example.com/.well-known/aslan.json</code> for your app’s name and endpoints. Forward WebSocket upgrades on <code>/aslan/ws</code>.</p>
+      </details>
+      <details>
+        <summary>2. Add a signed-in approval page</summary>
+        <p>At <code>/pair</code>, let the user review the request and enter their code. On approval, call <code>aslan.approvePairing(userCode, accountSubject)</code> on the server. Get the account ID from the signed-in session. Check ownership before using a connection or thread.</p>
+      </details>
+      <details>
+        <summary>3. Give users your website URL</summary>
+        <p>Replace the example domain with yours. Show this command in your app.</p>
+        <div class="command"><span>Run</span><pre id="site-pair">aslan add https://notes.example.com</pre><button data-copy-target="site-pair">Copy</button></div>
+        <p>After approval, the running CLI connects to your server. If Aslan is stopped, the user can start it with the command below.</p>
+        <div class="command"><span>Run</span><pre id="site-up">aslan up</pre><button data-copy-target="site-up">Copy</button></div>
+      </details>
     </section>
 
     <section id="extension">
-      <div>
-        <h2>Aslan for Chrome</h2>
+      <details id="chrome-guide">
+        <summary>Use in Chrome</summary>
+        <div class="chrome-content">
+        <div>
         <p>Chat with an agent from a browser tab. The companion connects to your local bridge, independently of the playground.</p>
         <h3>Load the extension</h3>
         <p>Start <code>aslan --web</code> if needed. In <code>chrome://extensions</code>, enable <strong>Developer mode</strong>, click <strong>Load unpacked</strong> and choose <code>apps/extension</code> in your checkout.</p>
@@ -222,26 +202,32 @@ server.listen(3000);</pre><button data-copy-target="sdk">Copy</button></div>
         </details>
       </div>
       <figure><img src="./extension.png" loading="lazy" width="840" height="1160" alt="Connected Aslan popup with the provider, model and title fields for a new thread."></figure>
+        </div>
+      </details>
     </section>
 
-    <section id="engineering">
-      <h2>Under the hood</h2>
-      <details>
-        <summary>Security &amp; outbound WebSockets</summary>
-        <p>Each pairing creates a fresh Ed25519 key pair. The website gets the public key. Your local daemon opens an outbound WSS connection and signs the site’s challenge with the private key. Plain HTTP and WS are reserved for loopback.</p>
-        <p>The website receives conversation and tool data for its connection. Provider credentials stay out of the website. A cloud model can still process prompts through your chosen provider. Either side can revoke the connection.</p>
-      </details>
+    <section id="how-it-works">
+      <div class="section-head">
+        <h2>How it works</h2>
+        <div class="switch" role="group" aria-label="Explanation depth">
+          <button aria-pressed="true">Simple</button>
+          <button aria-pressed="false">Protocol</button>
+        </div>
+      </div>
+      <div class="flow" aria-live="polite">
+        <div><h3>Discover</h3><p>You give Aslan a website address. It shows you which tools the site offers.</p><p hidden>The CLI fetches <code>/.well-known/aslan.json</code> and checks that the origin and endpoints match the site.</p></div>
+        <div><h3>Approve</h3><p>You choose agents and models, enter a code on the site and confirm on your computer.</p><p hidden>The CLI registers a new Ed25519 public key at <code>/aslan/pair/start</code> and polls <code>/aslan/pair/poll</code>. Local confirmation saves the grant.</p></div>
+        <div><h3>Connect</h3><p>Aslan opens a secure connection from your computer to the website. The site never needs to reach your localhost.</p><p hidden>The bridge opens <code>wss://notes.example.com/aslan/ws</code> and signs the <code>auth.challenge</code> nonce for <code>auth.verify</code>. The demo uses loopback instead.</p></div>
+        <div><h3>Use a tool</h3><p>The site sends your prompt to the agent. Aslan checks permissions before the agent can ask the site to make a change.</p><p hidden>The site calls <code>thread.create</code> and <code>turn.start</code>. The agent requests a tool via <code>consumer.tool.call</code>. Ordered <code>turn.event</code> messages stream back.</p></div>
+      </div>
+      <p class="note">The site receives messages and tool results for its connection. Cloud models may process prompts. Either side can revoke access.</p>
       <details>
         <summary>The formally verified policy kernel</summary>
         <p>Aslan checks each action against a local grant. The Rust <code>policy-kernel</code> issues a permit tied to the action, connection and grant generation. Charon and Aeneas translate the kernel into Lean 4, where 13 theorems cover properties including revocation, thread isolation and permission narrowing.</p>
         <p>The proofs cover the kernel’s decisions given its inputs. Runtime enforcement, authentication and adapter isolation are tested separately.</p>
       </details>
-      <details>
-        <summary>Wire specification &amp; SDK reference</summary>
-        <p>Discovery at <code>/.well-known/aslan.json</code> advertises pairing endpoints and tools. After <code>auth.challenge</code> and <code>auth.verify</code>, the app uses JSON-RPC 2.0 to call <code>thread.create</code> and <code>turn.start</code>. Replies stream as ordered <code>turn.event</code> notifications. The agent requests a typed site tool with <code>consumer.tool.call</code>.</p>
-      </details>
     </section>
   </main>
-  <footer><a class="brand" href="./"><img src="./aslan.svg" alt="" width="30" height="30">Aslan</a><a href="#how-it-works">Walk through pairing →</a></footer>
+  <footer><a class="brand" href="./"><img src="./aslan.svg" alt="" width="30" height="30">Aslan</a><a href="./cli.txt">CLI reference</a></footer>
 </body>
 </html>
