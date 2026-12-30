@@ -54,9 +54,9 @@ Unauthenticated JSON document. Clients MUST enforce:
 {
   "protocolVersion": "0.1",
   "app": {
-    "id": "aslan-home",
-    "name": "Aslan Playground",
-    "origin": "https://aslan.example"
+    "id": "notes",
+    "name": "Notes",
+    "origin": "https://notes.example.com"
   },
   "endpoints": {
     "pairStart": "/aslan/pair/start",
@@ -109,7 +109,7 @@ Unauthenticated JSON document. Clients MUST enforce:
    - Pending: `{ "status": "authorization_pending" }`
    - Denied: `{ "status": "access_denied" }`
    - Expired: `{ "status": "expired_token" }`
-   - Approved: `{ "status": "approved", "connectionId": "conn_...", "accountSubject": "alice@example.com", "origin": "https://aslan.example", "expiresAt": 1798503600000 }` (`expiresAt` is OPTIONAL, Unix epoch ms, included when the consumer enforces a session TTL)
+   - Approved: `{ "status": "approved", "connectionId": "conn_...", "accountSubject": "alice@example.com", "origin": "https://notes.example.com", "expiresAt": 1798503600000 }` (`expiresAt` is OPTIONAL, Unix epoch ms, included when the consumer enforces a session TTL)
 4. **Local Confirmation:** Bridge prints `accountSubject`, `origin`, selected providers, isolation tier, and any consumer-declared expiry policy (`maxSessionTtlSeconds` / `expiresAt`), requiring explicit local confirmation before persisting the grant and private key (`0600`).
 
 ---
@@ -122,7 +122,7 @@ Unauthenticated JSON document. Clients MUST enforce:
    {
      "jsonrpc": "2.0",
      "method": "auth.challenge",
-     "params": { "nonce": "<random-hex-32B>", "protocolVersion": "0.1", "origin": "https://aslan.example" }
+     "params": { "nonce": "<random-hex-32B>", "protocolVersion": "0.1", "origin": "https://notes.example.com" }
    }
    ```
 2. Bridge computes canonical transcript:

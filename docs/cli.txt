@@ -1,6 +1,6 @@
-Try the local playground
+Try the local Notes example
   aslan init                  Find installed agents. Look for a ready provider.
-  aslan --demo                Start the playground and leave it running (Node.js 22+).
+  aslan --demo                Start the Notes example and leave it running (Node.js 22+).
 
 In another terminal
   aslan add http://127.0.0.1:4310
@@ -20,6 +20,7 @@ Use the Chrome companion
   Load apps/extension unpacked in chrome://extensions with Developer mode on.
   aslan ext install-host --ext-id <extension-id>
   Reload the extension with aslan --web running. Existing threads are private.
+  Open Connection for site access or tab listing. Review scripts in Scripts before running.
   aslan ext threads                     Find a thread ID.
   aslan ext allow-thread <thread-id>    Share one thread with the companion.
   aslan ext allowed-threads             Check what is shared.

@@ -7,11 +7,12 @@
     "node": ">=22.0.0"
   },
   "scripts": {
-    "dev:home": "pnpm --filter @aslan/home dev",
+    "dev:home": "pnpm --filter @aslan/consumer build && node docs/notes.mjs",
     "test:ts": "pnpm -r test",
     "verify": "bash packages/scripts/verify.sh --check"
   },
   "devDependencies": {
+    "@aslan/consumer": "workspace:*",
     "esbuild": "^0.28.2"
   }
 }

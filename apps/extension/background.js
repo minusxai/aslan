@@ -7,6 +7,7 @@
  * pages to the local Aslan daemon, and maintains the pending-events action badge & toasts.
  */
 
+import { approveScript, approvedScripts, createReviewQueue } from "./lib/script-review.js";
 import { AslanRpcClient } from "./lib/aslan-ws.js";
 import {
   DEFAULT_BASE_URL,
@@ -18,10 +19,12 @@ import {
   normalizeBaseUrl,
   parseConnectionInput,
   parseScriptDirectives,
-  prepareTabScriptCode,
   validateLoopbackWsUrl,
 } from "./lib/shim.js";
 
+const reviews = createReviewQueue();
+// The daemon stops waiting after 45s. Reserve time for execution and the reply.
+const REVIEW_MS = 35_000;
 const ALARM_NAME = "aslan-sync-poll";
 const NATIVE_HOST_NAME = "dev.aslan.bridge";
 const ACTIVE_POLL_MS = 3000;
@@ -89,7 +92,7 @@ const BROWSER_TOOLS = [
   {
     name: "browser_run_script",
     description:
-      "Run a JavaScript snippet inside a browser tab via chrome.userScripts.execute in USER_SCRIPT (default) or MAIN world and return per-frame results.",
+      "Ask the user to review, edit and run a script once in a browser tab. Returns per-frame results only after approval. Do not retry a declined request.",
     access: "write",
     inputSchema: {
       type: "object",
@@ -204,6 +207,7 @@ async function clearConfig() {
 }
 
 function closeRpcClient() {
+  reviews.cancelIf(() => true, "disconnected");
   if (rpcClient) {
     try {
       rpcClient.close();
@@ -255,10 +259,13 @@ async function resolveTargetTab(rawTabId) {
  * @param {string} name
  * @param {Record<string, unknown>} [args]
  */
-async function handleBrowserToolCall(name, args = {}) {
+async function handleBrowserToolCall(name, args = {}, {turnId} = {}) {
   const safeArgs = args && typeof args === "object" ? args : {};
 
   if (name === "browser_list_tabs") {
+    if (!await chrome.permissions.contains({ permissions: ["tabs"] })) {
+      return { ok: false, error: "Allow tab listing in Aslan’s Connection panel first." };
+    }
     const rawTabs = await chrome.tabs.query({});
     const filter =
       typeof safeArgs.urlIncludes === "string" && safeArgs.urlIncludes.trim()
@@ -289,8 +296,11 @@ async function handleBrowserToolCall(name, args = {}) {
     if (isRestrictedTabUrl(tab.url)) {
       return { ok: false, error: "restricted_tab_url" };
     }
-    if (!chrome?.userScripts || typeof chrome.userScripts.execute !== "function") {
-      return { ok: false, error: "user_scripts_unavailable" };
+    if (!tab.url) return { ok: false, error: "site_access_required" };
+    const site = new URL(tab.url);
+    if (!["https:", "http:"].includes(site.protocol) ||
+        !await chrome.permissions.contains({ origins: [site.protocol + "//" + site.hostname + "/*"] })) {
+      return { ok: false, error: "Allow this site in Aslan’s Connection panel first." };
     }
 
     const rawMax = Number(safeArgs.maxChars);
@@ -299,30 +309,18 @@ async function handleBrowserToolCall(name, args = {}) {
         ? Math.min(Math.floor(rawMax), MAX_READ_PAGE_CHARS)
         : DEFAULT_READ_PAGE_MAX_CHARS;
 
-    const readScript = [
-      "(() => {",
-      `  const maxChars = ${maxChars};`,
-      "  const root = document.body || document.documentElement;",
-      '  const raw = root ? String(root.innerText || root.textContent || "") : "";',
-      '  const normalized = raw.replace(/\\r\\n/g, "\\n").trim();',
-      "  const truncated = normalized.length > maxChars;",
-      "  return {",
-      '    title: String(document.title || ""),',
-      '    url: String(location.href || ""),',
-      "    text: truncated ? normalized.slice(0, maxChars) : normalized,",
-      "    truncated,",
-      "    totalChars: normalized.length,",
-      "  };",
-      "})()",
-    ].join("\n");
-
-    const frames = await chrome.userScripts.execute({
-      target: { tabId: tab.id, allFrames: false },
-      world: "USER_SCRIPT",
-      injectImmediately: true,
-      js: [{ code: readScript }],
+    const frames = await chrome.scripting.executeScript({
+      target: { tabId: tab.id },
+      args: [maxChars, tab.url],
+      func: (limit, expectedUrl) => {
+        if (location.href !== expectedUrl) return null;
+        const root = document.body || document.documentElement;
+        const text = (root?.innerText || root?.textContent || "").replace(/\r\n/g, "\n").trim();
+        return { title: document.title, url: location.href, text: text.slice(0, limit),
+          truncated: text.length > limit, totalChars: text.length };
+      },
     });
-
+    if (!frames[0]?.result) return { ok: false, error: "page_unavailable" };
     const first = Array.isArray(frames) ? frames[0] : null;
     if (first?.error !== undefined) {
       return { ok: false, error: String(first.error) };
@@ -341,6 +339,11 @@ async function handleBrowserToolCall(name, args = {}) {
   }
 
   if (name === "browser_run_script") {
+    const deadline = Date.now() + REVIEW_MS;
+    const client = rpcClient;
+    const session = client?.getAuthInfo();
+    const isCurrent = () => client && client === rpcClient && client.isConnected() && client.getAuthInfo() === session;
+    if (!isCurrent()) return {ok:false, error:"disconnected"};
     const code = typeof safeArgs.code === "string" ? safeArgs.code : "";
     if (!code.trim()) {
       return { ok: false, error: "missing_code" };
@@ -366,14 +369,11 @@ async function handleBrowserToolCall(name, args = {}) {
       return { ok: false, error: "user_scripts_unavailable" };
     }
 
-    const allFrames = Boolean(safeArgs.allFrames);
-    const wrappedCode = prepareTabScriptCode(code);
-    const rawResults = await chrome.userScripts.execute({
-      target: { tabId: tab.id, allFrames },
-      world,
-      injectImmediately: true,
-      js: [{ code: wrappedCode }],
+    const reviewed = await reviews.request({
+      tab, code, world, allFrames: safeArgs.allFrames === true, turnId, isCurrent, deadline,
     });
+    if (!reviewed.ok) return reviewed;
+    const rawResults = reviewed.results;
 
     const results = Array.isArray(rawResults)
       ? rawResults.map((entry) => {
@@ -431,8 +431,14 @@ async function ensureRpcClient(cfgOverride = null) {
       tools: BROWSER_TOOLS,
       onToolCall: handleBrowserToolCall,
     });
+    client.onStateChange(({connected}) => {
+      if (!connected && client === rpcClient) reviews.cancelIf(() => true, "disconnected");
+    });
     client.onNotification(({ method, params }) => {
       if (method === "turn.event") {
+        if (["turn.cancelled", "turn.completed", "turn.failed", "turn.interrupted"].includes(params.type)) {
+          reviews.cancelIf(item => item.turnId === params.turnId, "turn_ended");
+        }
         chrome.runtime
           .sendMessage({ type: "aslan:turnEvent", event: params })
           .catch(() => {});
@@ -622,7 +628,7 @@ async function syncScriptsFromDaemon(options = {}) {
       const res = await apiFetch("/api/ext/scripts", { config: cfg });
       const revision = typeof res.revision === "number" ? res.revision : null;
       const scripts = Array.isArray(res.scripts) ? res.scripts : [];
-      const enabledScripts = scripts.filter(
+      const enabledScripts = (await approvedScripts(cfg, scripts)).filter(
         (s) => s && s.enabled && Array.isArray(s.matches) && s.matches.length > 0,
       );
 
@@ -882,8 +888,19 @@ if (chrome?.runtime?.onUserScriptConnect) {
   });
 }
 
+function invalidateTab(tabId) {
+  reviews.cancelIf(item => item.reviewTab === tabId || item.tab.id === tabId, "review_closed_or_target_changed");
+}
+chrome.tabs?.onReplaced?.addListener((_added, removed) => invalidateTab(removed));
+chrome.tabs?.onUpdated?.addListener((tabId, delta) => {
+  if (delta.url || delta.status === "loading") {
+    reviews.cancelIf(item => item.tab.id === tabId || (item.reviewer && item.reviewTab === tabId), "navigation");
+  }
+});
+
 if (chrome?.tabs?.onRemoved) {
   chrome.tabs.onRemoved.addListener((tabId) => {
+    invalidateTab(tabId);
     pipePortsByTab.delete(tabId);
     pipeRecentByTab.delete(tabId);
     if (pipeStatesByTab.has(tabId)) {
@@ -1005,6 +1022,31 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   (async () => {
     try {
       switch (msg.type) {
+        case "review:get":
+        case "review:run":
+        case "review:reject":
+          sendResponse(await reviews.message(msg, _sender));
+          return;
+
+        case "scriptApprovals":
+        case "approveScript": {
+          if (_sender?.id !== chrome.runtime.id || _sender.url !== chrome.runtime.getURL("popup.html")) {
+            throw new Error("Open the Aslan popup to review a script.");
+          }
+          const cfg = await getConfig();
+          if (msg.type === "scriptApprovals") {
+            const allowed = await approvedScripts(cfg, msg.scripts);
+            sendResponse({ok:true, approvedIds:allowed.map(script => script.id)});
+            return;
+          }
+          const { scripts } = await apiFetch("/api/ext/scripts", { config: cfg });
+          await approveScript(cfg, msg.script, scripts.find(s => s.id === msg.script.id));
+          if (syncInFlight) await syncInFlight;
+          await syncScriptsFromDaemon({ force: true });
+          sendResponse({ok:true});
+          return;
+        }
+
         case "pipeGetState": {
           const tabId = typeof msg.tabId === "number" ? msg.tabId : null;
           const stored = await chrome.storage.local.get(STORAGE_KEYS.lastPipeWsUrl);
@@ -1070,6 +1112,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
             return;
           }
           const params = msg.params && typeof msg.params === "object" ? msg.params : {};
+          if (method === "turn.cancel") reviews.cancelIf(item => item.turnId === params.turnId, "turn_cancelled");
           try {
             const client = await ensureRpcClient();
             const result = await client.call(method, params);
@@ -1144,6 +1187,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         }
 
         case "disconnect": {
+          reviews.cancelIf(() => true, "disconnected");
           await chrome.storage.local.set({ [STORAGE_KEYS.manualDisconnect]: true });
           closeRpcClient();
           await unregisterAllAslanScripts();
@@ -1265,7 +1309,7 @@ if (chrome?.notifications?.onClicked) {
   });
 }
 
-// Active poll while service worker is alive so `aslan ext add` syncs within seconds.
+// Poll for daemon changes. New and materially changed scripts await popup approval.
 ensurePollAlarm();
 bootstrapViaNativeMessaging()
   .then(() => syncScriptsFromDaemon())

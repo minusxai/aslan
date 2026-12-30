@@ -27,6 +27,7 @@
       </header>
 
       <section id="connect-bar" class="connect-bar" hidden>
+        <div class="muted-text">Aslan sends messages and shared page data to your local agent, which may use a cloud provider. <a href="https://minusxai.github.io/aslan/privacy.html" target="_blank" rel="noopener">Privacy</a></div>
         <form id="connect-form" class="connect-form">
           <label class="sr-only" for="connect-input">Aslan URL or token</label>
           <input
@@ -42,6 +43,11 @@
         <div class="connect-meta">
           <span id="connect-hint" class="muted-text">Default: http://127.0.0.1:4311</span>
           <button id="btn-disconnect" class="btn-link-danger" type="button" hidden>Disconnect</button>
+        </div>
+        <div class="muted-text">Allow agents to read page text on this site, or list all open tab titles and URLs. Access lasts until removed.</div>
+        <div class="connect-meta">
+          <button id="site-access" class="btn btn-ghost btn-xs" hidden type="button"></button>
+          <button id="tab-access" class="btn btn-ghost btn-xs" hidden type="button"></button>
         </div>
         <div id="connect-feedback" class="inline-feedback" hidden></div>
       </section>
@@ -229,11 +235,13 @@
               ></textarea>
             </div>
 
+            <div class="muted-text">Enabled scripts run on matching pages until disabled. They can read, change or send page data. Auto-send forwards events to the agent without asking.</div>
+            <div id="script-destination" class="muted-text"></div>
             <div id="script-form-error" class="inline-feedback is-error" hidden></div>
 
             <div class="form-actions">
               <button id="btn-cancel-script-footer" class="btn btn-ghost btn-xs" type="button">Cancel</button>
-              <button id="btn-save-script" class="btn btn-primary btn-xs" type="submit">Save Script</button>
+              <button id="btn-save-script" class="btn btn-primary btn-xs" type="submit">Approve &amp; save</button>
             </div>
           </form>
 
@@ -273,14 +281,15 @@
                 </div>
                 <div class="pipe-checks">
                   <label class="checkbox-label">
-                    <input id="pipe-capture-audio" type="checkbox" checked />
+                    <input id="pipe-capture-audio" type="checkbox" />
                     <span>Stream tab audio (16 kHz PCM)</span>
                   </label>
                   <label class="checkbox-label">
-                    <input id="pipe-include-mic" type="checkbox" />
+                    <input id="pipe-include-mic" type="checkbox" disabled />
                     <span>Include microphone</span>
                   </label>
                 </div>
+                <div class="muted-text">Start Pipe shares this tab’s ID, title, URL, script messages and any selected audio with the local server until you stop it. The server may forward them.</div>
                 <div id="pipe-feedback" class="inline-feedback" hidden></div>
                 <div class="form-actions">
                   <button id="btn-pipe-stop" class="btn btn-danger-soft btn-xs" type="button" hidden>Stop Pipe</button>

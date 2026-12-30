@@ -48,7 +48,7 @@ jobs:
         working-directory: packages/core
         run: cargo build --release --bin aslan
 
-      - name: Test installed CLI playground outside the checkout
+      - name: Test installed CLI Notes example outside the checkout
         run: node packages/scripts/test-demo.mjs packages/core/target/release/aslan
 
       - name: Upload Linux aslan binary for cross-language E2E
@@ -80,12 +80,13 @@ jobs:
       - name: Install workspace dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Verify clean-checkout Home startup
+      - name: Verify clean-checkout Notes startup
         run: |
           set -euo pipefail
           STATE_DIR="$(mktemp -d)"
           STATE_FILE="$STATE_DIR/state.json"
-          PORT=14310 ASLAN_HOME_STATE_FILE="$STATE_FILE" pnpm --filter @aslan/home start &
+          pnpm --filter @aslan/consumer build
+          PORT=14310 ASLAN_HOME_STATE_FILE="$STATE_FILE" node docs/notes.mjs &
           HOME_PID=$!
           trap 'kill "$HOME_PID" 2>/dev/null || true; rm -rf "$STATE_DIR"' EXIT
           for _ in $(seq 1 60); do

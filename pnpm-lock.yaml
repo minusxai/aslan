@@ -8,15 +8,12 @@ importers:
 
   .:
     devDependencies:
+      '@aslan/consumer':
+        specifier: workspace:*
+        version: link:packages/consumer
       esbuild:
         specifier: ^0.28.2
         version: 0.28.2
-
-  apps/home:
-    dependencies:
-      '@aslan/consumer':
-        specifier: workspace:*
-        version: link:../../packages/consumer
 
   packages/consumer:
     dependencies:

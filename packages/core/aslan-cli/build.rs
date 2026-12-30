@@ -1,4 +1,4 @@
-// Bundle the same server and consumer SDK used by the development playground.
+// Bundle the same server and consumer SDK used by the Notes example.
 use std::{env, process::Command};
 
 fn main() {
@@ -7,7 +7,7 @@ fn main() {
         "../../scripts/bundle-demo.mjs",
         "../../scripts/demo-entry.mjs",
         "../../consumer/src",
-        "../../../apps/home/src",
+        "../../../docs/notes.mjs",
         "../../../pnpm-lock.yaml",
     ] {
         println!("cargo:rerun-if-changed={input}");

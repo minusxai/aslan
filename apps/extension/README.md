@@ -2,7 +2,9 @@
 
 First-party browser companion for [Aslan](../../README.md) (Manifest V3, zero build step, unpacked-ready).
 
-Speaks the standard **Aslan JSON-RPC 2.0 WebSocket protocol** (`ws://127.0.0.1:<port>/aslan/ws`), governed by Aslan's policy kernel. Create or message local AI agent threads with live streaming replies, run generic user scripts on any site, and stream tab audio to loopback tools — with zero site-specific code baked into the extension.
+Speaks the standard **Aslan JSON-RPC 2.0 WebSocket protocol** (`ws://127.0.0.1:<port>/aslan/ws`), governed by Aslan's policy kernel. Create or message local AI agent threads with live streaming replies, run approved user scripts on permitted sites, and stream tab audio to loopback tools — with zero site-specific code baked into the extension.
+
+Read the [extension privacy notice](../../docs/privacy.html). Your local agent may send messages, page text and tool results to a cloud model. Use **Connection** to allow or remove access to an HTTPS host or the list of open tabs. The extension has access to HTTP loopback by default.
 
 ## Install Unpacked in Chrome
 
@@ -57,11 +59,11 @@ The extension is not yet listed on the Chrome Web Store, so load it directly fro
    });
    observer.observe(document.documentElement, { subtree: true, childList: true });
    ```
-4. Click **Save Script**. When the page updates, Aslan queues a pending event in the **Events** tab where you can inspect the JSON payload and click **Approve & Send** (or enable **Auto-send** on the script).
+4. Review the code, matches and destination, click **Approve & save**, then reload the page. When the page updates, Aslan queues a pending event in the **Events** tab where you can inspect the JSON payload and click **Approve & Send** (or enable **Auto-send** on the script).
 
 ### 3. Stream tab audio & bidirectional messages to a local WebSocket (`localPipe`)
 1. Run any local WebSocket server on loopback (for example, `ws://127.0.0.1:8765`) that accepts binary 16 kHz mono Int16 PCM audio frames and sends back JSON messages.
-2. Open a web tab, click the Aslan popup → **Pipe** tab, enter `ws://127.0.0.1:8765`, and click **Start Pipe**.
+2. Open a web tab, click the Aslan popup → **Pipe** tab, enter `ws://127.0.0.1:8765`, select **Stream tab audio**, and click **Start Pipe**.
 3. The extension streams captured tab audio (while keeping the tab audible) directly to your loopback server — bypassing `aslan-cli` completely.
 4. Any user script on that tab can listen to server messages and reply back:
    ```js
@@ -92,16 +94,18 @@ Optional leading `// @directive` comments (any order at the top of a script):
 - `// @openTabs true` (also execute immediately on matching already-open tabs)
 
 ### Generic Browser Tools (Zero-CDP `consumer.tool.call`)
-When connected to `ws://127.0.0.1:<port>/aslan/ws`, the extension advertises three generic tools to authorized local providers (including strict `tools_only` harnesses like Direct Codex and Direct Claude Code with zero CDP or shell access), gated by the **Allow consumer tools** toggle in the Control Panel (`policy-kernel`):
-- `browser_list_tabs` — list open Chrome tabs (`tabId`, `windowId`, `active`, `title`, `url`, `status`) with optional `urlIncludes` filter.
-- `browser_read_page` — read a tab's title, URL, and visible text content (defaults to the active tab).
-- `browser_run_script` — run a JavaScript snippet inside a tab via `chrome.userScripts.execute` (`tabId`, optional `world: "USER_SCRIPT" | "MAIN"`, optional `allFrames: true`), blocking restricted internal browser URLs (`chrome://`, `chrome-extension://`, `about:`, etc.).
+When connected to `ws://127.0.0.1:<port>/aslan/ws`, the extension advertises three generic tools to authorized local providers, gated by the **Allow consumer tools** toggle in the Control Panel (`policy-kernel`):
+- `browser_list_tabs` — with tab list permission, list open Chrome tabs (`tabId`, `windowId`, `active`, `title`, `url`, `status`) with optional `urlIncludes` filter.
+- `browser_read_page` — on a permitted host, read a tab's title, URL, and visible text content (defaults to the active tab).
+- `browser_run_script` — review the target and code, edit or reject it, or click **Run once** to run a JavaScript snippet inside a tab via `chrome.userScripts.execute` (`tabId`, optional `world: "USER_SCRIPT" | "MAIN"`, optional `allFrames: true`), blocking restricted internal browser URLs (`chrome://`, `chrome-extension://`, `about:`, etc.).
+
+Scripts added or changed by the CLI need **Scripts → Review → Approve & save**. Reload tabs after disabling a script to stop already-running code.
 
 Run `aslan ext add --help` from any terminal for a concise inline reference of the CLI flags, injected globals, directives, and browser tools.
 
 ## Requirements & Troubleshooting
 
-- **Minimum tested Chrome version:** **Chrome 135+** is required for `chrome.userScripts.execute` (used by `browser_read_page`, `browser_run_script`, and `// @openTabs true`).
+- **Minimum tested Chrome version:** **Chrome 135+** is required for `chrome.userScripts.execute` (used by `browser_run_script`, and `// @openTabs true`).
 - **Execution world support per API:**
   - `aslan.*` (`aslan.scriptId`, `aslan.notify`, `aslan.buffer`) is available in **`USER_SCRIPT`** world only, so page scripts never gain access to `chrome.runtime` messaging.
   - `localPipe.*` (`localPipe.onMessage`, `localPipe.send`, `localPipe.status`) works in **both `USER_SCRIPT` and `MAIN`** worlds. In `USER_SCRIPT` world it communicates directly with the background service worker; in `MAIN` world it routes through an auto-registered `USER_SCRIPT` relay bridge using DOM `CustomEvent` messages.

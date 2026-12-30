@@ -351,7 +351,36 @@ function setConnectFeedback(text, kind = "") {
   dom.connectFeedback.className = `inline-feedback${kind ? ` is-${kind}` : ""}`;
 }
 
+async function showPermissions() {
+  if (!chrome.permissions) return;
+  const tab = await getActiveTab();
+  const site = tab?.url?.startsWith("https://") ? new URL(tab.url).hostname : "";
+  const siteButton = document.getElementById("site-access");
+  siteButton.hidden = !site;
+  async function bind(button, label, permission) {
+    const granted = await chrome.permissions.contains(permission);
+    button.textContent = (granted ? "Remove " : "Allow ") + label;
+    button.hidden = false;
+    button.onclick = async () => {
+      try {
+        const changed = granted ? await chrome.permissions.remove(permission)
+          : await chrome.permissions.request(permission);
+        setConnectFeedback(changed ? "" : "Permission unchanged.");
+        await showPermissions();
+      } catch (error) { setConnectFeedback(error.message, "error"); }
+    };
+  }
+  if (site) await bind(siteButton, site, { origins: ["https://" + site + "/*"] });
+  await bind(document.getElementById("tab-access"), "tab list", { permissions: ["tabs"] });
+}
+
+dom.pipeCaptureAudio.addEventListener("change", () => {
+  dom.pipeIncludeMic.disabled = !dom.pipeCaptureAudio.checked;
+  if (dom.pipeIncludeMic.disabled) dom.pipeIncludeMic.checked = false;
+});
+
 function setConnectBarOpen(open) {
+  if (open) showPermissions().catch(error => setConnectFeedback(error.message, "error"));
   state.connectOpen = Boolean(open);
   dom.connectBar.hidden = !state.connectOpen;
   dom.btnToggleConnect.textContent = state.connectOpen
@@ -811,6 +840,9 @@ function openScriptForm(script = null, prefillThread = null) {
   state.scriptThreadQuery = "";
   dom.scriptThreadFilter.value = "";
 
+  state.reviewedScript = script;
+  document.getElementById("script-destination").textContent =
+    script && !script.threadId ? [script.providerId, script.model].filter(Boolean).join(" · ") : "";
   if (script) {
     state.editingScriptId = script.id;
     dom.scriptFormTitle.textContent = `Edit Script · ${script.name}`;
@@ -851,7 +883,7 @@ function openNewScriptFormForThread(thread) {
 
 function renderScripts() {
   const total = state.scripts.length;
-  const enabledCount = state.scripts.filter((s) => s.enabled).length;
+  const enabledCount = state.scripts.filter((s) => s.enabled && state.approvedIds?.includes(s.id)).length;
   dom.countScripts.textContent = String(total);
   dom.countScripts.hidden = total === 0;
   dom.scriptsSummary.textContent =
@@ -922,7 +954,7 @@ function renderScripts() {
         type: "checkbox",
         checked: Boolean(script.autoSend),
         disabled: busy,
-        onChange: () => toggleScriptFlag(script, { autoSend: !script.autoSend }),
+        onChange: () => { openScriptForm(script); dom.scriptAutoSend.checked = !script.autoSend; },
       }),
       el("span", { text: "Auto-send" }),
     );
@@ -930,7 +962,7 @@ function renderScripts() {
     const editBtn = el("button", {
       type: "button",
       className: "btn btn-ghost btn-2xs",
-      text: "View / Edit",
+      text: state.approvedIds?.includes(script.id) ? "View / Edit" : "Review",
       disabled: busy,
       onClick: () => openScriptForm(script),
     });
@@ -1160,6 +1192,8 @@ async function refreshAllData({ silent = false } = {}) {
       .filter(Boolean);
     state.providers = Array.isArray(providersRes.providers) ? providersRes.providers : [];
     state.scripts = Array.isArray(scriptsRes.scripts) ? scriptsRes.scripts : [];
+    state.approvedIds = state.scripts.length
+      ? (await sendBgMessage({ type: "scriptApprovals", scripts: state.scripts }))?.approvedIds || [] : [];
     state.events = Array.isArray(eventsRes.events) ? eventsRes.events : [];
 
     // Keep events sorted newest first.
@@ -1587,7 +1621,7 @@ dom.scriptForm.addEventListener("submit", async (ev) => {
   }
 
   const existingScript = state.editingScriptId
-    ? state.scripts.find((s) => s.id === state.editingScriptId) || null
+    ? state.reviewedScript
     : null;
 
   const targetKind = isAslanDefault
@@ -1619,8 +1653,14 @@ dom.scriptForm.addEventListener("submit", async (ev) => {
   dom.btnSaveScript.disabled = true;
   dom.btnSaveScript.textContent = "Saving…";
   try {
-    await daemonFetch("/api/ext/scripts", { method: "POST", body: payload });
-    await sendBgMessage({ type: "syncNow" });
+    const origins = [...new Set(matches.filter(m => m.startsWith("https://"))
+      .map(m => "https://" + m.split("/")[2] + "/*"))];
+    if (origins.length && !await chrome.permissions.request({ origins })) {
+      throw new Error("Site access is required for these matches.");
+    }
+    const { script } = await daemonFetch("/api/ext/scripts", { method: "POST", body: payload });
+    const review = await sendBgMessage({ type: "approveScript", script: { ...payload, id: script.id } });
+    if (!review?.ok) throw new Error(review?.error || "Review required.");
     closeScriptForm();
     await refreshAllData({ silent: true });
   } catch (err) {
@@ -1628,7 +1668,7 @@ dom.scriptForm.addEventListener("submit", async (ev) => {
     dom.scriptFormError.hidden = false;
   } finally {
     dom.btnSaveScript.disabled = false;
-    dom.btnSaveScript.textContent = "Save Script";
+    dom.btnSaveScript.textContent = "Approve & save";
   }
 });
 

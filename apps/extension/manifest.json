@@ -10,12 +10,16 @@
     "offscreen",
     "storage",
     "alarms",
-    "tabs",
+    "activeTab",
+    "scripting",
     "notifications"
   ],
   "host_permissions": [
     "http://127.0.0.1/*",
-    "http://localhost/*",
+    "http://localhost/*"
+  ],
+  "optional_permissions": ["tabs"],
+  "optional_host_permissions": [
     "https://*/*"
   ],
   "background": {

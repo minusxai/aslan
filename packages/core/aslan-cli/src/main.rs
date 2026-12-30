@@ -32,7 +32,7 @@ const QUICK_START: &str = include_str!("../../../../docs/cli.txt");
 #[command(name = "aslan", version, about = "Lightweight local-agent bridge CLI & daemon",
     after_long_help = QUICK_START)]
 struct Cli {
-    /// Open the live local playground in your browser (requires Node.js 22+)
+    /// Open the local Notes example in your browser (requires Node.js 22+)
     #[arg(long, exclusive = true)]
     demo: bool,
     /// Start the daemon with the local loopback Control Panel UI (`http://127.0.0.1:4311`)
@@ -120,6 +120,9 @@ enum Commands {
 }
 
 const EXT_ADD_LONG_HELP: &str = "\
+In Chrome, open Aslan > Scripts > Review. Check the code, destination and sites,
+then choose Approve & save. Changed scripts require a fresh review.
+
 Script Runtime Globals (injected automatically into USER_SCRIPT world):
   aslan.scriptId                Unique ID of this script
   aslan.notify(event, payload)  Send a structured event to Aslan (returns Promise<{ok, eventRecord}>)
@@ -136,9 +139,9 @@ Optional Leading Header Directives (any order at top of script):
   // @openTabs true             Also execute immediately on already-open matching tabs
 
 Consumer Tools Exposed to Triggered Agents (when Allow consumer tools is enabled):
-  browser_list_tabs             List open Chrome tabs (tabId, title, url, active)
-  browser_read_page             Read title, URL, and visible text of a tab
-  browser_run_script            Execute JS in a tab (supports tabId, world, allFrames)
+  browser_list_tabs             List open tabs after you allow tab listing
+  browser_read_page             Read title, URL, and visible text on allowed sites
+  browser_run_script            Review, edit and run JS once in a tab
 
 Example:
   aslan ext add \\

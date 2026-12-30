@@ -5,7 +5,7 @@ set -euo pipefail
 #   1. Rust workspace unit tests + `aslan` CLI binary build
 #   2. Charon + Aeneas Rust -> Lean 4 translation drift check + SHA-256 manifest
 #   3. Lean 4 proof compilation (`lake build`) + strict `#print axioms` audit
-#   4. TypeScript `@aslan/consumer` build + `@aslan/consumer` and `@aslan/home` tests
+#   4. TypeScript `@aslan/consumer` build + `@aslan/consumer` and Notes tests
 #   5. Chrome extension unit & generic checks
 #   6. Cross-language Rust CLI <-> TypeScript Consumer E2E test
 
@@ -66,7 +66,7 @@ AXIOM_OUT="$(env -C "$PROOFS_DIR" lake env lean scripts/check_axioms.lean 2>&1)"
 echo "$AXIOM_OUT"
 printf '%s\n' "$AXIOM_OUT" | python3 "$PROOFS_DIR/scripts/audit_axioms.py"
 
-echo "==> [4/6] Building @aslan/consumer & running TypeScript consumer & home page tests..."
+echo "==> [4/6] Building @aslan/consumer & running TypeScript consumer tests..."
 env -C "$ROOT" pnpm --filter @aslan/consumer build
 env -C "$ROOT" pnpm -r test
 

@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Review JavaScript · Aslan</title>
+  <link rel="stylesheet" href="review.css">
+  <script src="review.js" defer></script>
+</head>
+<body>
+  <header><img src="icons/icon48.png" width="28" height="28" alt=""> Aslan</header>
+  <h1>Run this script once?</h1>
+  <p>An agent wants to run JavaScript in your browser. It can read or change this page, act as you and send data elsewhere. The agent receives the results and any errors.</p>
+  <section aria-label="Target">
+    <strong id="scope"></strong>
+    <div id="urls"></div>
+    <div id="world"></div>
+  </section>
+  <label for="code">Review or edit the JavaScript</label>
+  <textarea id="code" autocomplete="off" autocapitalize="off" spellcheck="false" disabled></textarea>
+  <footer>
+    <span id="timer" role="status">Checking request…</span>
+    <button id="reject">Reject</button>
+    <button id="run" disabled>Run once</button>
+  </footer>
+</body>
+</html>

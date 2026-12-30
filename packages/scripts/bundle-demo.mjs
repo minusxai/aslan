@@ -1,4 +1,4 @@
-// Compile the local playground directly from workspace sources, including ws.
+// Compile the Notes example directly from workspace sources, including ws.
 import { build } from "esbuild";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";

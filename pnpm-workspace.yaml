@@ -1,5 +1,4 @@
 packages:
   - "packages/consumer"
-  - "apps/home"
 allowBuilds:
   esbuild: false

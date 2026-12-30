@@ -180,6 +180,8 @@ body {
 
 /* Connect Bar */
 .connect-bar {
+  max-height: 245px;
+  overflow: auto;
   padding: 10px 12px;
   background: #f6f8ff;
   border-bottom: 1px solid var(--border);
@@ -979,3 +981,6 @@ body {
   padding: 4px 6px;
   word-break: break-word;
 }
+
+#site-access { overflow-wrap: anywhere; white-space: normal; min-width: 0 }
+#tab-access { flex-shrink: 0 }

@@ -13,10 +13,10 @@ document.addEventListener("keydown", (event) => {
 
 const steps = [
   ["Aslan CLI", "Install", "Your computer"],
-  ["Your computer", "Opens", "Playground"],
-  ["Terminal", "Enter code", "Playground"],
-  ["Aslan CLI", "Manage", "Site access"],
-  ["Your agent", "Change theme", "Playground"],
+  ["Aslan CLI", "Starts", "Control panel"],
+  ["Aslan folder", "Load into", "Chrome"],
+  ["Aslan CLI", "Connect", "Extension"],
+  ["Your agent", "Reply", "Chrome"],
 ];
 const buttons = document.querySelectorAll(".steps button");
 let current = 0;
@@ -44,14 +44,32 @@ byId("next").onclick = () => selectStep((current + 1) % steps.length);
 byId("back").onclick = () => selectStep(current - 1);
 selectStep(0);
 
-function openChromeGuide() {
-  if (location.hash === "#extension") byId("chrome-guide").open = true;
+function showAudience() {
+  const developer = ["#websites", "#example", "#permissions", "#how-it-works"].includes(location.hash);
+  document.querySelectorAll("[data-chrome]").forEach(el => el.hidden = developer);
+  document.querySelectorAll("[data-dev]").forEach(el => el.hidden = !developer);
+  for (const link of document.querySelectorAll("#links a")) {
+    if ((link.hash === "#websites") === developer) link.setAttribute("aria-current", "page");
+    else link.removeAttribute("aria-current");
+  }
+  if (["#websites", "#extension"].includes(location.hash)) window.scrollTo(0, 0);
+  else if (location.hash) byId(location.hash.slice(1))?.scrollIntoView();
 }
-window.addEventListener("hashchange", openChromeGuide);
-document.querySelectorAll('a[href="#extension"]').forEach(link => {
-  link.onclick = () => { byId("chrome-guide").open = true; };
+window.addEventListener("hashchange", showAudience);
+showAudience();
+
+byId("sdk").closest("details").addEventListener("toggle", async function () {
+  const button = this.querySelector('[data-copy-target="sdk"]');
+  if (!this.open || !button.disabled) return;
+  try {
+    const response = await fetch("./notes.mjs");
+    if (!response.ok) throw Error();
+    byId("sdk").textContent = await response.text();
+    button.disabled = false;
+  } catch {
+    byId("sdk").textContent = "Use the download link above to open the source.";
+  }
 });
-openChromeGuide();
 
 function bindSwitch(section, onChange) {
   const choices = document.querySelectorAll(`#${section} .switch button`);

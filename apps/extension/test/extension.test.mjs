@@ -6,6 +6,7 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 
+import { approveScript, approvedScripts, createReviewQueue } from "../lib/script-review.js";
 import { AslanRpcClient, AslanRpcError, toAslanWsUrl } from "../lib/aslan-ws.js";
 import {
   DEFAULT_BASE_URL,
@@ -33,10 +34,14 @@ test("manifest.json has valid MV3 structure, permissions, and existing assets", 
   assert.equal(manifest.version, "0.1.0");
   assert.ok(manifest.description && manifest.description.length > 10);
 
-  for (const perm of ["nativeMessaging", "userScripts", "tabCapture", "offscreen", "storage", "alarms", "tabs", "notifications"]) {
+  for (const perm of ["nativeMessaging", "userScripts", "tabCapture", "offscreen", "storage", "alarms", "activeTab", "scripting", "notifications"]) {
     assert.ok(manifest.permissions.includes(perm), `missing permission: ${perm}`);
   }
-  for (const host of ["http://127.0.0.1/*", "http://localhost/*", "https://*/*"]) {
+  assert.deepEqual(manifest.optional_permissions, ["tabs"]);
+  assert.ok(!manifest.permissions.includes("tabs"));
+  assert.deepEqual(manifest.optional_host_permissions, ["https://*/*"]);
+  assert.ok(!manifest.host_permissions.includes("https://*/*"));
+  for (const host of ["http://127.0.0.1/*", "http://localhost/*"]) {
     assert.ok(manifest.host_permissions.includes(host), `missing host_permission: ${host}`);
   }
 
@@ -80,6 +85,8 @@ test("all extension files pass `node --check`, stay generic, have zero innerHTML
   const jsFiles = [
     "lib/shim.js",
     "lib/aslan-ws.js",
+    "lib/script-review.js",
+    "review.js",
     "background.js",
     "popup.js",
     "offscreen.js",
@@ -103,7 +110,7 @@ test("all extension files pass `node --check`, stay generic, have zero innerHTML
     );
   }
 
-  for (const rel of ["popup.html", "popup.css", "README.md", "manifest.json"]) {
+  for (const rel of ["popup.html", "popup.css", "review.html", "review.css", "README.md", "manifest.json"]) {
     const source = fs.readFileSync(path.join(EXT_DIR, rel), "utf8");
     assert.equal(
       /\b(watermelon|google\s*meet|meet\.google\.com|slack\.com|t3)\b/i.test(source),
@@ -1771,3 +1778,104 @@ test("popup reconciles saved 'running' reply via thread.subscribe, handles turn.
   assert.equal(failedSubRun.store.get("aslan_ui_last_reply")?.status, "stale");
   assert.equal(failedSubRun.dom.getEl("btn-send-thread").disabled, false, "composer must NOT stay permanently disabled when thread.subscribe fails");
 });
+
+test("saved script approval binds code, site access, world, auto-send, target and daemon", async t => {
+  const previous = globalThis.chrome;
+  t.after(() => { globalThis.chrome = previous; });
+  const stored = {};
+  let access = true;
+  globalThis.chrome = {
+    storage: {local: {get: async () => stored, set: async data => Object.assign(stored, data)}},
+    permissions: {contains: async ({origins}) => {
+      assert.deepEqual(origins, ["https://example.org/*"]);
+      return access;
+    }},
+  };
+  const cfg = {connected: true, baseUrl:"http://127.0.0.1", token:"test"};
+  const script = {
+    id:"s", code:"document.title", world:"USER_SCRIPT", matches:["https://example.org:8080/docs/*"],
+    autoSend:false, targetKind:"aslan", threadId:"a",
+  };
+  const allowed = (patch = {}) => approvedScripts(cfg, [{...script, ...patch}]);
+  assert.deepEqual(await allowed(), []);
+  await assert.rejects(approveScript(cfg, script, {...script, code:"1"}), /changed/);
+  await approveScript(cfg, script, script);
+  assert.deepEqual(await allowed(), [script]);
+  for (const patch of [{code:"2"}, {world:"MAIN"}, {autoSend:true}, {threadId:"b"}, {matches:["https://example.org/*"]}]) {
+    assert.deepEqual(await allowed(patch), []);
+  }
+  assert.deepEqual(await approvedScripts({...cfg, token:"other"}, [script]), []);
+  access = false;
+  assert.deepEqual(await allowed(), []);
+  await assert.rejects(approveScript(cfg, script, script), /Grant access/);
+});
+
+async function scriptReview(t, overrides = {}) {
+  const previous = globalThis.chrome;
+  const tab = {id:12, url:"https://example.org/page"};
+  const state = {runs:[], current:true, documentId:"original", reviewOpen:true};
+  const opened = Promise.withResolvers();
+  globalThis.chrome = {
+    runtime: {
+      id:"extension", getURL:path => "chrome-extension://extension/" + path,
+      getContexts:async () => state.reviewOpen ? [{}] : [],
+    },
+    permissions:{contains:async () => true},
+    tabs:{get:async () => tab, remove:async () => {}},
+    windows:{create:async ({url}) => {
+      opened.resolve(url);
+      return {tabs:[{id:44}]};
+    }},
+    scripting:{executeScript:async () => [{frameId:0, documentId:state.documentId, result:tab.url}]},
+    userScripts:{execute:async options => {
+      state.runs.push(options);
+      return [{frameId:0, result:"edited"}];
+    }},
+  };
+  const queue = createReviewQueue();
+  t.after(() => {
+    queue.cancelIf(() => true, "cleanup");
+    globalThis.chrome = previous;
+  });
+  const result = queue.request({tab, code:"document.title", world:"MAIN", allFrames:false,
+    isCurrent:() => state.current, deadline:Date.now()+35000, ...overrides});
+  const url = await opened.promise;
+  const id = url.split("#")[1];
+  const sender = {url, id:"extension", documentId:"review", frameId:0, tab:{id:44}};
+  const message = (type, patch = {}) => queue.message({type, id, code:"'edited'"}, {...sender, ...patch});
+  return {state, result, message, queue};
+}
+
+test("only the bound review document may submit edited JavaScript, once", async t => {
+  const {state, result, message} = await scriptReview(t);
+  assert.equal((await message("review:get", {tab:{id:45}})).ok, false);
+  assert.equal((await message("review:run")).ok, false);
+  const view = await message("review:get");
+  assert.equal(view.code, "document.title");
+  assert.equal(view.world, "MAIN");
+  assert.deepEqual(view.urls, ["https://example.org/page"]);
+  assert.equal((await message("review:run", {documentId:"other"})).ok, false);
+  assert.deepEqual(state.runs, []);
+  await Promise.all([message("review:run"), message("review:run")]);
+  assert.equal((await result).ok, true);
+  assert.deepEqual(state.runs, [{
+    target:{tabId:12, documentIds:["original"]}, world:"MAIN", injectImmediately:true, js:[{code:"'edited'"}],
+  }]);
+  assert.equal((await message("review:run")).ok, false);
+});
+
+for (const reason of ["reject", "navigation", "disconnect", "close", "expiry", "cancel"]) {
+  test("script review fails closed on " + reason, async t => {
+    const {state, result, message, queue} = await scriptReview(t, reason === "expiry" ? {deadline:Date.now()} : {});
+    await message("review:get");
+    if (reason === "navigation") state.documentId = "same-url-new-document";
+    if (reason === "disconnect") state.current = false;
+    if (reason === "close") state.reviewOpen = false;
+    if (reason === "cancel") queue.cancelIf(() => true, "turn_ended");
+    if (reason === "reject") await message("review:reject");
+    assert.equal((await message("review:run")).ok, false);
+    if (reason === "disconnect") queue.cancelIf(() => true, "disconnected");
+    assert.equal((await result).ok, false);
+    assert.deepEqual(state.runs, []);
+  });
+}

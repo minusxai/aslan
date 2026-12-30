@@ -65,7 +65,7 @@ export class AslanRpcClient {
    *   baseUrl: string,
    *   token: string,
    *   tools?: Array<{ name: string, description: string, access?: string, inputSchema: Record<string, unknown> }>,
-   *   onToolCall?: (name: string, args: Record<string, unknown>) => Promise<any> | any,
+   *   onToolCall?: (name: string, args: Record<string, unknown>, context: {turnId?: string}) => Promise<any> | any,
    *   fetchImpl?: typeof fetch,
    *   probeBeforeConnect?: boolean,
    *   WebSocketImpl?: typeof WebSocket,
@@ -302,7 +302,7 @@ export class AslanRpcClient {
     } else {
       const runPromise = (async () => {
         try {
-          const out = await this._onToolCall(name, args);
+          const out = await this._onToolCall(name, args, {turnId: params.turnId});
           return out !== undefined ? out : { ok: true };
         } catch (err) {
           return { ok: false, error: String(err?.message || err) };

@@ -149,9 +149,6 @@ footer { padding-block: 30px }
 .command button:hover { background: #34436e }
 .command + p { margin-top: 16px }
 #websites h2 + p { margin-bottom: 22px }
-#extension { padding-block: 12px }
-#chrome-guide { border: 0 }
-#chrome-guide > summary { font-size: 25px; letter-spacing: -.02em }
 .chrome-content { display: grid; grid-template-columns: minmax(0,1.4fr) minmax(0,1fr); align-items: start; gap: 5% }
 .chrome-content p { margin-top: 12px }
 .chrome-content h3 { margin-top: 24px; font-size: 21px }
@@ -185,4 +182,16 @@ figure img { width: 100%; height: auto; display: block; border: 1px solid #bcc8e
   .steps button { font-size: 12px }
   #diagram { padding: 10px }
   #edge-label { font-size: 11px }
+}
+#links [aria-current] { color: var(--blue); box-shadow: 0 3px var(--blue); padding-block: 6px }
+#websites h3 { margin: 30px 0 12px }
+#websites p + p, #websites details { margin-top: 16px }
+#websites details { max-width: 760px }
+#websites .snippet { max-height: 420px; overflow: auto }
+#websites .snippet button { position: sticky; top: 0 }
+#websites .snippet button:disabled { opacity: .45 }
+.chrome-content details:last-of-type { border-bottom: 1px solid var(--line) }
+@media(max-width: 620px) {
+  .actions { flex-wrap: wrap }
+  #websites .snippet { padding: 14px; font-size: 14px }
 }
