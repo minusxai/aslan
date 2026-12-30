@@ -1,0 +1,115 @@
+# Aslan Chrome Extension
+
+First-party browser companion for [Aslan](../../README.md) (Manifest V3, zero build step, unpacked-ready).
+
+Speaks the standard **Aslan JSON-RPC 2.0 WebSocket protocol** (`ws://127.0.0.1:<port>/aslan/ws`), governed by Aslan's policy kernel. Create or message local AI agent threads with live streaming replies, run generic user scripts on any site, and stream tab audio to loopback tools — with zero site-specific code baked into the extension.
+
+## Install Unpacked in Chrome
+
+The extension is not yet listed on the Chrome Web Store, so load it directly from this directory:
+
+1. **Start your local Aslan daemon:**
+   ```bash
+   aslan --web
+   ```
+   Keep the terminal running and note the printed `http://127.0.0.1:<port>/?token=...` URL.
+2. **Load the unpacked extension in Chrome:**
+   - Open `chrome://extensions` in Chrome.
+   - Toggle **Developer mode** on (top-right corner).
+   - Click **Load unpacked** and select this folder (`apps/extension`).
+   - Copy the generated **Extension ID** shown on the Aslan card.
+3. **Allow User Scripts (required for the Scripts tab):**
+   - Click **Details** on the **Aslan** extension in `chrome://extensions`.
+   - Turn on **Allow User Scripts**.
+4. **Connect to Aslan (choose either option):**
+   - **Auto-connect (recommended):** register the Chrome Native Messaging host once:
+     ```bash
+     aslan ext install-host --ext-id <extension-id>
+     ```
+     Reload the extension once — it will automatically discover and connect to `aslan --web`.
+   - **Manual connect:** click the Aslan toolbar icon, click **Connect**, and paste the `aslan --web` URL (or token).
+
+## Three Workflows You Can Try Right Away
+
+### 1. Summarize or ask questions about the current page
+1. Open any article, documentation page, or pull request in Chrome.
+2. Open the Aslan popup → **Threads** tab → click **+ New Thread**.
+3. Pick an allowed provider and model, optionally add a title (for example, `Page summary`), and click **Create Thread**.
+4. Click **+ Page URL** in the composer, add a prompt such as:
+   > Summarize the key takeaways from this page in 5 bullet points and list any open questions.
+5. Press **⌘/Ctrl+Enter** (or click **Send**) and watch the reply stream live into the popup.
+
+### 2. Watch any page for updates with a generic user script
+1. Open the **Scripts** tab and click **+ New Script**.
+2. Give it a name (for example, `Heading watcher`), click **+ Current tab** to add the site's URL match pattern, and choose a target thread (or leave as **Aslan default**).
+3. Paste a small generic watcher script:
+   ```js
+   let lastTitle = document.title;
+   const observer = new MutationObserver(() => {
+     if (document.title !== lastTitle) {
+       lastTitle = document.title;
+       aslan.buffer.push({ title: lastTitle, at: Date.now() }, 20);
+       aslan.notify("title_changed", {
+         title: lastTitle,
+         recent: aslan.buffer.get(5),
+       });
+     }
+   });
+   observer.observe(document.documentElement, { subtree: true, childList: true });
+   ```
+4. Click **Save Script**. When the page updates, Aslan queues a pending event in the **Events** tab where you can inspect the JSON payload and click **Approve & Send** (or enable **Auto-send** on the script).
+
+### 3. Stream tab audio & bidirectional messages to a local WebSocket (`localPipe`)
+1. Run any local WebSocket server on loopback (for example, `ws://127.0.0.1:8765`) that accepts binary 16 kHz mono Int16 PCM audio frames and sends back JSON messages.
+2. Open a web tab, click the Aslan popup → **Pipe** tab, enter `ws://127.0.0.1:8765`, and click **Start Pipe**.
+3. The extension streams captured tab audio (while keeping the tab audible) directly to your loopback server — bypassing `aslan-cli` completely.
+4. Any user script on that tab can listen to server messages and reply back:
+   ```js
+   // @runAt document_start
+   const unsubscribe = localPipe.onMessage((data) => {
+     console.log("[localPipe]", data);
+   });
+   localPipe.send({ type: "client_ready", href: location.href });
+   ```
+
+## Generic User Script API
+
+### `aslan.*` (Agent Bridge)
+- `aslan.scriptId` — string identifier of the running script.
+- `aslan.notify(event, payload)` — sends a structured event to your local Aslan daemon (`POST /api/ext/notify`).
+- `aslan.buffer.{push, get, clear}` — per-script rolling `sessionStorage` buffer (zero daemon cost).
+
+### `localPipe.*` (Direct Tab ↔ `127.0.0.1` Loopback Pipe)
+Streams user-approved tab audio (16 kHz mono Int16 PCM) directly to a loopback WebSocket (`ws://127.0.0.1:<port>`) and relays JSON/binary messages back to scripts on that tab (works in both `USER_SCRIPT` and `MAIN` worlds):
+- `localPipe.onMessage(fn)` — subscribe to JSON or `{ type: "binary", dataBase64, byteLength }` messages from the local WebSocket (returns unsubscribe function).
+- `localPipe.send(data)` — send JSON/text messages up to the local WebSocket (bypasses page CSP).
+- `localPipe.status()` — inspect the current tab's pipe state.
+
+### Script Injection Header Directives
+Optional leading `// @directive` comments (any order at the top of a script):
+- `// @runAt document_start | document_end | document_idle` (default: `document_idle`)
+- `// @allFrames true` (also inject into iframes)
+- `// @openTabs true` (also execute immediately on matching already-open tabs)
+
+### Generic Browser Tools (Zero-CDP `consumer.tool.call`)
+When connected to `ws://127.0.0.1:<port>/aslan/ws`, the extension advertises three generic tools to authorized local providers (including strict `tools_only` harnesses like Direct Codex and Direct Claude Code with zero CDP or shell access), gated by the **Allow consumer tools** toggle in the Control Panel (`policy-kernel`):
+- `browser_list_tabs` — list open Chrome tabs (`tabId`, `windowId`, `active`, `title`, `url`, `status`) with optional `urlIncludes` filter.
+- `browser_read_page` — read a tab's title, URL, and visible text content (defaults to the active tab).
+- `browser_run_script` — run a JavaScript snippet inside a tab via `chrome.userScripts.execute` (`tabId`, optional `world: "USER_SCRIPT" | "MAIN"`, optional `allFrames: true`), blocking restricted internal browser URLs (`chrome://`, `chrome-extension://`, `about:`, etc.).
+
+Run `aslan ext add --help` from any terminal for a concise inline reference of the CLI flags, injected globals, directives, and browser tools.
+
+## Requirements & Troubleshooting
+
+- **Minimum tested Chrome version:** **Chrome 135+** is required for `chrome.userScripts.execute` (used by `browser_read_page`, `browser_run_script`, and `// @openTabs true`).
+- **Execution world support per API:**
+  - `aslan.*` (`aslan.scriptId`, `aslan.notify`, `aslan.buffer`) is available in **`USER_SCRIPT`** world only, so page scripts never gain access to `chrome.runtime` messaging.
+  - `localPipe.*` (`localPipe.onMessage`, `localPipe.send`, `localPipe.status`) works in **both `USER_SCRIPT` and `MAIN`** worlds. In `USER_SCRIPT` world it communicates directly with the background service worker; in `MAIN` world it routes through an auto-registered `USER_SCRIPT` relay bridge using DOM `CustomEvent` messages.
+- **Trust boundary for `MAIN`-world `localPipe`:** Because `MAIN`-world scripts share the page's JavaScript context and `window` event bus, other scripts running on that page can observe or dispatch the DOM `CustomEvent` messages exchanged with the `localPipe` relay bridge. Prefer `USER_SCRIPT` world whenever direct page-JS access is not needed, and enable `MAIN`-world `localPipe` scripts only on pages you trust.
+- **Troubleshooting Native Messaging auto-connect:**
+  - Run `aslan ext install-host --ext-id <extension-id>` with the exact Extension ID shown on `chrome://extensions`, then click **Reload** on the extension card.
+  - Ensure `aslan --web` is running before opening the popup.
+  - If you previously clicked **Disconnect** in the popup, the extension intentionally remembers that choice and skips Native Messaging auto-reconnect until you click **Connect** again.
+- **Troubleshooting "Allow User Scripts":**
+  - Open `chrome://extensions` → **Details** on **Aslan** → enable **Allow User Scripts** (in newer Chrome releases, Developer Mode alone does not enable `chrome.userScripts`).
+  - If scripts still report registration errors after toggling it on, reload the extension once and click the refresh (`↻`) icon in the popup.

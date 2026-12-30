@@ -1,0 +1,15 @@
+import AslanProofs.PolicyProofs
+
+#print axioms AslanProofs.PolicyProofs.profile_contained_trans
+#print axioms AslanProofs.PolicyProofs.authorize_allowed_iff
+#print axioms AslanProofs.PolicyProofs.forbidden_remote_actions_always_denied
+#print axioms AslanProofs.PolicyProofs.revoked_grant_never_allowed
+#print axioms AslanProofs.PolicyProofs.revoked_socket_always_disconnects
+#print axioms AslanProofs.PolicyProofs.stale_generation_never_allowed
+#print axioms AslanProofs.PolicyProofs.stale_generation_socket_disconnects
+#print axioms AslanProofs.PolicyProofs.connection_isolation_caller
+#print axioms AslanProofs.PolicyProofs.connection_isolation_thread_owner
+#print axioms AslanProofs.PolicyProofs.existing_thread_default_deny
+#print axioms AslanProofs.PolicyProofs.permit_soundness
+#print axioms AslanProofs.PolicyProofs.capability_monotonicity
+#print axioms AslanProofs.PolicyProofs.terminal_turn_absorption

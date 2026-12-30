@@ -1,0 +1,1285 @@
+/**
+ * Aslan Chrome Extension — Manifest V3 Background Service Worker.
+ *
+ * Manages local daemon connectivity (standard Aslan JSON-RPC 2.0 WebSocket at
+ * `/aslan/ws` plus script/event HTTP endpoints), syncs generic user scripts into
+ * Chrome via `chrome.userScripts`, relays `aslan.notify(...)` messages from matched
+ * pages to the local Aslan daemon, and maintains the pending-events action badge & toasts.
+ */
+
+import { AslanRpcClient } from "./lib/aslan-ws.js";
+import {
+  DEFAULT_BASE_URL,
+  DEFAULT_PIPE_WS_URL,
+  LOCAL_PIPE_PORT_NAME,
+  buildMainWorldPipeBridgeCode,
+  buildUserScriptCode,
+  isRestrictedTabUrl,
+  normalizeBaseUrl,
+  parseConnectionInput,
+  parseScriptDirectives,
+  prepareTabScriptCode,
+  validateLoopbackWsUrl,
+} from "./lib/shim.js";
+
+const ALARM_NAME = "aslan-sync-poll";
+const NATIVE_HOST_NAME = "dev.aslan.bridge";
+const ACTIVE_POLL_MS = 3000;
+const SCRIPT_ID_PREFIX = "aslan:";
+const MAIN_PIPE_BRIDGE_ID = "aslan:__lp_bridge";
+const MAX_NOTIFIED_IDS = 100;
+const MAX_PIPE_RECENT_MESSAGES = 15;
+const OFFSCREEN_URL = "offscreen.html";
+const RPC_ERR_STALE_GENERATION = -32006;
+
+const ALLOWED_POPUP_RPC_METHODS = new Set([
+  "bridge.providers",
+  "thread.list",
+  "thread.create",
+  "turn.start",
+  "turn.cancel",
+  "thread.subscribe",
+]);
+
+const DEFAULT_READ_PAGE_MAX_CHARS = 8000;
+const MAX_READ_PAGE_CHARS = 100000;
+
+/**
+ * Generic browser consumer tools advertised during `auth.verify` and executed
+ * on demand via standard Aslan JSON-RPC `consumer.tool.call` (gated by the local
+ * owner's `allow_consumer_tools` policy in `policy-kernel`).
+ */
+const BROWSER_TOOLS = [
+  {
+    name: "browser_list_tabs",
+    description:
+      "List open browser tabs (tabId, windowId, active, title, url, status). Optionally filter tabs whose URL contains urlIncludes.",
+    access: "read",
+    inputSchema: {
+      type: "object",
+      properties: {
+        urlIncludes: {
+          type: "string",
+          description: "Optional case-insensitive substring to filter tabs by URL.",
+        },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "browser_read_page",
+    description:
+      "Read the title, URL, and visible text content of a browser tab (truncated to maxChars, default 8000). Defaults to the active tab in the last focused window.",
+    access: "read",
+    inputSchema: {
+      type: "object",
+      properties: {
+        tabId: {
+          type: "integer",
+          description: "Optional Chrome tab ID. Omit to read the active tab in the last focused window.",
+        },
+        maxChars: {
+          type: "integer",
+          description: "Maximum visible text characters to return (default 8000).",
+        },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "browser_run_script",
+    description:
+      "Run a JavaScript snippet inside a browser tab via chrome.userScripts.execute in USER_SCRIPT (default) or MAIN world and return per-frame results.",
+    access: "write",
+    inputSchema: {
+      type: "object",
+      properties: {
+        code: {
+          type: "string",
+          description: "JavaScript code snippet to execute inside the target tab.",
+        },
+        tabId: {
+          type: "integer",
+          description: "Optional Chrome tab ID. Omit to target the active tab in the last focused window.",
+        },
+        world: {
+          type: "string",
+          enum: ["USER_SCRIPT", "MAIN"],
+          description: "Execution world: USER_SCRIPT (default) or MAIN.",
+        },
+        allFrames: {
+          type: "boolean",
+          description: "When true, run in all frames of the target tab (default false).",
+        },
+      },
+      required: ["code"],
+      additionalProperties: false,
+    },
+  },
+];
+
+const STORAGE_KEYS = {
+  connected: "aslan_connected",
+  manualDisconnect: "aslan_manual_disconnect",
+  baseUrl: "aslan_baseUrl",
+  token: "aslan_token",
+  lastRevision: "aslan_lastRevision",
+  lastSyncAt: "aslan_lastSyncAt",
+  lastSyncError: "aslan_lastSyncError",
+  scriptErrors: "aslan_scriptErrors",
+  notifiedEventIds: "aslan_notifiedEventIds",
+  lastPipeWsUrl: "aslan_lastPipeWsUrl",
+};
+
+let syncInFlight = null;
+let cachedOverview = null;
+let cachedPendingCount = 0;
+let offscreenCreateInFlight = null;
+/** @type {AslanRpcClient | null} */
+let rpcClient = null;
+let rpcClientKey = "";
+
+/** @type {Map<number, any>} */
+const pipeStatesByTab = new Map();
+/** @type {Map<number, Array<{ data: any, meta: any }>>} */
+const pipeRecentByTab = new Map();
+/** @type {Map<number, Set<chrome.runtime.Port>>} */
+const pipePortsByTab = new Map();
+
+/**
+ * Returns true when Chrome's `userScripts` API is enabled for this extension.
+ * Chrome requires the user to enable "Allow User Scripts" in extension details.
+ */
+function isUserScriptsAvailable() {
+  try {
+    return Boolean(chrome?.userScripts && typeof chrome.userScripts.register === "function");
+  } catch {
+    return false;
+  }
+}
+
+async function getConfig() {
+  const data = await chrome.storage.local.get([
+    STORAGE_KEYS.connected,
+    STORAGE_KEYS.baseUrl,
+    STORAGE_KEYS.token,
+    STORAGE_KEYS.lastRevision,
+    STORAGE_KEYS.lastSyncAt,
+    STORAGE_KEYS.lastSyncError,
+    STORAGE_KEYS.scriptErrors,
+  ]);
+  return {
+    connected: Boolean(data[STORAGE_KEYS.connected]),
+    baseUrl: data[STORAGE_KEYS.baseUrl] || DEFAULT_BASE_URL,
+    token: data[STORAGE_KEYS.token] || "",
+    lastRevision: typeof data[STORAGE_KEYS.lastRevision] === "number" ? data[STORAGE_KEYS.lastRevision] : null,
+    lastSyncAt: data[STORAGE_KEYS.lastSyncAt] || null,
+    lastSyncError: data[STORAGE_KEYS.lastSyncError] || "",
+    scriptErrors: data[STORAGE_KEYS.scriptErrors] || {},
+  };
+}
+
+async function saveConfig({ connected, baseUrl, token }) {
+  await chrome.storage.local.set({
+    [STORAGE_KEYS.connected]: Boolean(connected),
+    [STORAGE_KEYS.baseUrl]: normalizeBaseUrl(baseUrl),
+    [STORAGE_KEYS.token]: String(token || ""),
+  });
+}
+
+async function clearConfig() {
+  closeRpcClient();
+  cachedOverview = null;
+  cachedPendingCount = 0;
+  await chrome.storage.local.remove([
+    STORAGE_KEYS.connected,
+    STORAGE_KEYS.baseUrl,
+    STORAGE_KEYS.token,
+    STORAGE_KEYS.lastRevision,
+    STORAGE_KEYS.lastSyncAt,
+    STORAGE_KEYS.lastSyncError,
+    STORAGE_KEYS.scriptErrors,
+    STORAGE_KEYS.notifiedEventIds,
+  ]);
+}
+
+function closeRpcClient() {
+  if (rpcClient) {
+    try {
+      rpcClient.close();
+    } catch {}
+    rpcClient = null;
+  }
+  rpcClientKey = "";
+}
+
+/**
+ * Resolve an optional tabId to a Chrome tab object, defaulting to the active tab
+ * in the last focused window.
+ *
+ * @param {unknown} rawTabId
+ * @returns {Promise<{ ok: true, tab: chrome.tabs.Tab } | { ok: false, error: string }>}
+ */
+async function resolveTargetTab(rawTabId) {
+  if (rawTabId !== undefined && rawTabId !== null && rawTabId !== "") {
+    const tabId = Number(rawTabId);
+    if (!Number.isInteger(tabId) || tabId < 0) {
+      return { ok: false, error: "invalid_tab_id" };
+    }
+    try {
+      const tab = await chrome.tabs.get(tabId);
+      if (!tab || typeof tab.id !== "number") {
+        return { ok: false, error: "tab_not_found" };
+      }
+      return { ok: true, tab };
+    } catch {
+      return { ok: false, error: "tab_not_found" };
+    }
+  }
+
+  let tabs = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+  if (!Array.isArray(tabs) || tabs.length === 0) {
+    tabs = await chrome.tabs.query({ active: true });
+  }
+  const active = Array.isArray(tabs) ? tabs.find((t) => t && typeof t.id === "number") : null;
+  if (!active) {
+    return { ok: false, error: "no_active_tab" };
+  }
+  return { ok: true, tab: active };
+}
+
+/**
+ * Execute one of the advertised generic `BROWSER_TOOLS` on behalf of an
+ * authenticated Aslan `consumer.tool.call` request.
+ *
+ * @param {string} name
+ * @param {Record<string, unknown>} [args]
+ */
+async function handleBrowserToolCall(name, args = {}) {
+  const safeArgs = args && typeof args === "object" ? args : {};
+
+  if (name === "browser_list_tabs") {
+    const rawTabs = await chrome.tabs.query({});
+    const filter =
+      typeof safeArgs.urlIncludes === "string" && safeArgs.urlIncludes.trim()
+        ? safeArgs.urlIncludes.trim().toLowerCase()
+        : "";
+    const tabs = [];
+    for (const tab of rawTabs) {
+      if (!tab || typeof tab.id !== "number") continue;
+      const url = String(tab.url || "");
+      if (filter && !url.toLowerCase().includes(filter)) continue;
+      tabs.push({
+        tabId: tab.id,
+        windowId: typeof tab.windowId === "number" ? tab.windowId : null,
+        active: Boolean(tab.active),
+        title: String(tab.title || ""),
+        url,
+        status: String(tab.status || ""),
+      });
+    }
+    return { ok: true, tabs, count: tabs.length };
+  }
+
+  if (name === "browser_read_page") {
+    const resolved = await resolveTargetTab(safeArgs.tabId);
+    if (!resolved.ok) return resolved;
+    const { tab } = resolved;
+
+    if (isRestrictedTabUrl(tab.url)) {
+      return { ok: false, error: "restricted_tab_url" };
+    }
+    if (!chrome?.userScripts || typeof chrome.userScripts.execute !== "function") {
+      return { ok: false, error: "user_scripts_unavailable" };
+    }
+
+    const rawMax = Number(safeArgs.maxChars);
+    const maxChars =
+      Number.isFinite(rawMax) && rawMax > 0
+        ? Math.min(Math.floor(rawMax), MAX_READ_PAGE_CHARS)
+        : DEFAULT_READ_PAGE_MAX_CHARS;
+
+    const readScript = [
+      "(() => {",
+      `  const maxChars = ${maxChars};`,
+      "  const root = document.body || document.documentElement;",
+      '  const raw = root ? String(root.innerText || root.textContent || "") : "";',
+      '  const normalized = raw.replace(/\\r\\n/g, "\\n").trim();',
+      "  const truncated = normalized.length > maxChars;",
+      "  return {",
+      '    title: String(document.title || ""),',
+      '    url: String(location.href || ""),',
+      "    text: truncated ? normalized.slice(0, maxChars) : normalized,",
+      "    truncated,",
+      "    totalChars: normalized.length,",
+      "  };",
+      "})()",
+    ].join("\n");
+
+    const frames = await chrome.userScripts.execute({
+      target: { tabId: tab.id, allFrames: false },
+      world: "USER_SCRIPT",
+      injectImmediately: true,
+      js: [{ code: readScript }],
+    });
+
+    const first = Array.isArray(frames) ? frames[0] : null;
+    if (first?.error !== undefined) {
+      return { ok: false, error: String(first.error) };
+    }
+    const payload = first?.result && typeof first.result === "object" ? first.result : {};
+    const text = String(payload.text || "");
+    return {
+      ok: true,
+      tabId: tab.id,
+      url: String(payload.url || tab.url || ""),
+      title: String(payload.title || tab.title || ""),
+      text,
+      truncated: Boolean(payload.truncated),
+      totalChars: typeof payload.totalChars === "number" ? payload.totalChars : text.length,
+    };
+  }
+
+  if (name === "browser_run_script") {
+    const code = typeof safeArgs.code === "string" ? safeArgs.code : "";
+    if (!code.trim()) {
+      return { ok: false, error: "missing_code" };
+    }
+
+    const rawWorld = safeArgs.world;
+    let world = "USER_SCRIPT";
+    if (rawWorld !== undefined && rawWorld !== null && rawWorld !== "") {
+      if (rawWorld !== "USER_SCRIPT" && rawWorld !== "MAIN") {
+        return { ok: false, error: "invalid_world" };
+      }
+      world = rawWorld;
+    }
+
+    const resolved = await resolveTargetTab(safeArgs.tabId);
+    if (!resolved.ok) return resolved;
+    const { tab } = resolved;
+
+    if (isRestrictedTabUrl(tab.url)) {
+      return { ok: false, error: "restricted_tab_url" };
+    }
+    if (!chrome?.userScripts || typeof chrome.userScripts.execute !== "function") {
+      return { ok: false, error: "user_scripts_unavailable" };
+    }
+
+    const allFrames = Boolean(safeArgs.allFrames);
+    const wrappedCode = prepareTabScriptCode(code);
+    const rawResults = await chrome.userScripts.execute({
+      target: { tabId: tab.id, allFrames },
+      world,
+      injectImmediately: true,
+      js: [{ code: wrappedCode }],
+    });
+
+    const results = Array.isArray(rawResults)
+      ? rawResults.map((entry) => {
+          const item = {
+            frameId: typeof entry?.frameId === "number" ? entry.frameId : 0,
+          };
+          if (entry?.result !== undefined) {
+            item.result = entry.result;
+          }
+          if (entry?.error !== undefined) {
+            item.error = String(entry.error);
+          }
+          return item;
+        })
+      : [];
+
+    return {
+      ok: true,
+      tabId: tab.id,
+      url: String(tab.url || ""),
+      title: String(tab.title || ""),
+      results,
+    };
+  }
+
+  return { ok: false, error: `unknown_tool: ${String(name || "")}` };
+}
+
+/**
+ * Ensure the background worker holds an authenticated standard Aslan JSON-RPC 2.0
+ * WebSocket connection (`ws://<baseUrl>/aslan/ws`) for the current configuration.
+ *
+ * @param {{ connected?: boolean, baseUrl?: string, token?: string } | null} [cfgOverride]
+ * @returns {Promise<AslanRpcClient>}
+ */
+async function ensureRpcClient(cfgOverride = null) {
+  const cfg = cfgOverride || (await getConfig());
+  if (!cfg.connected) {
+    closeRpcClient();
+    throw new Error("Aslan extension is not connected.");
+  }
+
+  const baseUrl = normalizeBaseUrl(cfg.baseUrl || DEFAULT_BASE_URL);
+  const token = String(cfg.token || "");
+  const key = `${baseUrl}|${token}`;
+
+  if (rpcClient && rpcClientKey !== key) {
+    closeRpcClient();
+  }
+
+  if (!rpcClient) {
+    const client = new AslanRpcClient({
+      baseUrl,
+      token,
+      tools: BROWSER_TOOLS,
+      onToolCall: handleBrowserToolCall,
+    });
+    client.onNotification(({ method, params }) => {
+      if (method === "turn.event") {
+        chrome.runtime
+          .sendMessage({ type: "aslan:turnEvent", event: params })
+          .catch(() => {});
+      } else if (method === "bridge.status") {
+        chrome.runtime
+          .sendMessage({ type: "aslan:bridgeStatus", status: params })
+          .catch(() => {});
+      }
+    });
+    rpcClient = client;
+    rpcClientKey = key;
+  }
+
+  await rpcClient.connect();
+  return rpcClient;
+}
+
+/**
+ * Call the local Aslan daemon HTTP API.
+ *
+ * @param {string} path
+ * @param {{ method?: string, body?: unknown, config?: { baseUrl: string, token: string } }} [options]
+ */
+async function apiFetch(path, options = {}) {
+  const cfg = options.config || (await getConfig());
+  const baseUrl = normalizeBaseUrl(cfg.baseUrl || DEFAULT_BASE_URL);
+  const headers = {};
+  if (cfg.token) {
+    headers["X-Aslan-Token"] = cfg.token;
+  }
+  const init = {
+    method: options.method || "GET",
+    headers,
+  };
+  if (options.body !== undefined) {
+    headers["Content-Type"] = "application/json";
+    init.body = JSON.stringify(options.body);
+  }
+
+  let response;
+  try {
+    response = await fetch(`${baseUrl}${path}`, init);
+  } catch (err) {
+    throw new Error(`Cannot reach Aslan daemon at ${baseUrl}: ${err?.message || err}`);
+  }
+
+  let data = null;
+  const text = await response.text();
+  if (text) {
+    try {
+      data = JSON.parse(text);
+    } catch {
+      data = null;
+    }
+  }
+
+  if (!response.ok) {
+    const detail = data?.error || data?.message || `${response.status} ${response.statusText}`;
+    if (response.status === 401 || response.status === 403) {
+      throw new Error(`Unauthorized (${response.status}) — check your Aslan token.`);
+    }
+    throw new Error(detail);
+  }
+
+  if (data && data.ok === false) {
+    throw new Error(data.error || "Daemon request failed.");
+  }
+
+  return data ?? { ok: true };
+}
+
+async function ensureUserScriptsWorld() {
+  if (!isUserScriptsAvailable()) return false;
+  if (typeof chrome.userScripts.configureWorld === "function") {
+    try {
+      await chrome.userScripts.configureWorld({ messaging: true });
+    } catch {
+      // Older Chrome builds may reject optional fields; continue cleanly.
+    }
+  }
+  return true;
+}
+
+async function getRegisteredAslanScripts() {
+  if (!isUserScriptsAvailable()) return [];
+  try {
+    const existing = await chrome.userScripts.getScripts();
+    return existing.filter((item) => typeof item.id === "string" && item.id.startsWith(SCRIPT_ID_PREFIX));
+  } catch {
+    return [];
+  }
+}
+
+async function unregisterAllAslanScripts() {
+  if (!isUserScriptsAvailable()) return;
+  try {
+    const existing = await getRegisteredAslanScripts();
+    if (existing.length > 0) {
+      await chrome.userScripts.unregister({ ids: existing.map((item) => item.id) });
+    }
+  } catch {
+    // Ignore errors when permission is disabled or no scripts exist.
+  }
+}
+
+async function setBadgeCount(count) {
+  cachedPendingCount = Math.max(0, Number(count) || 0);
+  try {
+    await chrome.action.setBadgeBackgroundColor({ color: "#6366f1" });
+    await chrome.action.setBadgeText({
+      text: cachedPendingCount > 0 ? String(cachedPendingCount > 99 ? "99+" : cachedPendingCount) : "",
+    });
+  } catch {
+    // Ignore badge API errors.
+  }
+}
+
+async function markAndCheckNotified(eventId) {
+  if (!eventId) return false;
+  const data = await chrome.storage.local.get(STORAGE_KEYS.notifiedEventIds);
+  const existing = Array.isArray(data[STORAGE_KEYS.notifiedEventIds])
+    ? data[STORAGE_KEYS.notifiedEventIds]
+    : [];
+  if (existing.includes(eventId)) return true;
+  const next = [...existing, eventId].slice(-MAX_NOTIFIED_IDS);
+  await chrome.storage.local.set({ [STORAGE_KEYS.notifiedEventIds]: next });
+  return false;
+}
+
+async function showPendingEventToast(eventRecord) {
+  if (!eventRecord || eventRecord.status !== "pending") return;
+  const alreadyNotified = await markAndCheckNotified(eventRecord.id);
+  if (alreadyNotified) return;
+
+  try {
+    const scriptLabel = eventRecord.scriptName || eventRecord.scriptId || "Script";
+    const eventLabel = eventRecord.event || "event";
+    const context = eventRecord.title || eventRecord.url || "";
+    const message = context ? `${eventLabel} — ${context}` : `${eventLabel} awaiting approval`;
+    await chrome.notifications.create(`aslan-event:${eventRecord.id || Date.now()}`, {
+      type: "basic",
+      iconUrl: chrome.runtime.getURL("icons/icon128.png"),
+      title: `Aslan · ${scriptLabel}`,
+      message,
+      priority: 0,
+    });
+  } catch {
+    // Notifications permission or OS toast may be suppressed.
+  }
+}
+
+async function refreshEventsAndBadge(cfgOverride = null) {
+  const cfg = cfgOverride || (await getConfig());
+  if (!cfg.connected) {
+    await setBadgeCount(0);
+    return 0;
+  }
+  try {
+    const res = await apiFetch("/api/ext/events", { config: cfg });
+    const events = Array.isArray(res.events) ? res.events : [];
+    const pending = events.filter((ev) => ev && ev.status === "pending");
+    await setBadgeCount(pending.length);
+    return pending.length;
+  } catch {
+    return cachedPendingCount;
+  }
+}
+
+/**
+ * Sync enabled user scripts from the local Aslan daemon into Chrome's `userScripts` registry.
+ *
+ * @param {{ force?: boolean }} [options]
+ */
+async function syncScriptsFromDaemon(options = {}) {
+  const force = Boolean(options.force);
+  if (syncInFlight) {
+    return syncInFlight;
+  }
+
+  syncInFlight = (async () => {
+    const cfg = await getConfig();
+    if (!cfg.connected) {
+      return { ok: false, skipped: true, reason: "disconnected" };
+    }
+
+    try {
+      const res = await apiFetch("/api/ext/scripts", { config: cfg });
+      const revision = typeof res.revision === "number" ? res.revision : null;
+      const scripts = Array.isArray(res.scripts) ? res.scripts : [];
+      const enabledScripts = scripts.filter(
+        (s) => s && s.enabled && Array.isArray(s.matches) && s.matches.length > 0,
+      );
+
+      if (!isUserScriptsAvailable()) {
+        await chrome.storage.local.set({
+          [STORAGE_KEYS.lastSyncAt]: new Date().toISOString(),
+          [STORAGE_KEYS.lastSyncError]: "",
+        });
+        await refreshEventsAndBadge(cfg);
+        return {
+          ok: true,
+          revision,
+          registeredCount: 0,
+          userScriptsAvailable: false,
+        };
+      }
+
+      const existing = await getRegisteredAslanScripts();
+      const hasMainScripts = enabledScripts.some((s) => s.world === "MAIN");
+      const expectedIds = enabledScripts.map((s) => `${SCRIPT_ID_PREFIX}${s.id}`);
+      if (hasMainScripts) {
+        expectedIds.push(MAIN_PIPE_BRIDGE_ID);
+      }
+      expectedIds.sort();
+      const existingIds = existing.map((s) => s.id).sort();
+      const idsMatch =
+        expectedIds.length === existingIds.length &&
+        expectedIds.every((id, index) => id === existingIds[index]);
+
+      if (!force && revision !== null && revision === cfg.lastRevision && idsMatch) {
+        await refreshEventsAndBadge(cfg);
+        return {
+          ok: true,
+          unchanged: true,
+          revision,
+          registeredCount: existing.length,
+          userScriptsAvailable: true,
+        };
+      }
+
+      await ensureUserScriptsWorld();
+      await unregisterAllAslanScripts();
+
+      const scriptErrors = {};
+      let registeredCount = 0;
+      const mainBridgeMatches = new Set();
+      let mainBridgeAllFrames = false;
+
+      for (const script of enabledScripts) {
+        const regId = `${SCRIPT_ID_PREFIX}${script.id}`;
+        const directives = parseScriptDirectives(script.code);
+        const world = script.world === "MAIN" ? "MAIN" : "USER_SCRIPT";
+        if (world === "MAIN") {
+          for (const m of script.matches) mainBridgeMatches.add(m);
+          if (directives.allFrames) mainBridgeAllFrames = true;
+        }
+        const registration = {
+          id: regId,
+          matches: script.matches,
+          allFrames: directives.allFrames,
+          world,
+          runAt: directives.runAt,
+          js: [{ code: buildUserScriptCode({ ...script, world }) }],
+        };
+        try {
+          await chrome.userScripts.register([registration]);
+          registeredCount += 1;
+          // Opt-in for idempotent scripts that also need already-open pages.
+          if (directives.openTabs && chrome.userScripts.execute) {
+            const tabs = await chrome.tabs.query({ url: script.matches });
+            for (const tab of tabs) {
+              if (!tab.id || tab.status !== "complete") continue;
+              await chrome.userScripts
+                .execute({
+                  target: { tabId: tab.id, allFrames: directives.allFrames },
+                  world: registration.world,
+                  js: registration.js,
+                })
+                .catch((err) => {
+                  scriptErrors[script.id] = String(err);
+                });
+            }
+          }
+        } catch (err) {
+          scriptErrors[script.id] = String(err?.message || err);
+        }
+      }
+
+      // Auto-register the lightweight USER_SCRIPT localPipe bridge alongside MAIN-world scripts.
+      if (mainBridgeMatches.size > 0) {
+        try {
+          await chrome.userScripts.register([
+            {
+              id: MAIN_PIPE_BRIDGE_ID,
+              matches: Array.from(mainBridgeMatches),
+              allFrames: mainBridgeAllFrames,
+              world: "USER_SCRIPT",
+              runAt: "document_start",
+              js: [{ code: buildMainWorldPipeBridgeCode() }],
+            },
+          ]);
+        } catch {
+          // Non-fatal: MAIN scripts still run even if the optional pipe bridge fails.
+        }
+      }
+
+      await chrome.storage.local.set({
+        [STORAGE_KEYS.lastRevision]: revision,
+        [STORAGE_KEYS.lastSyncAt]: new Date().toISOString(),
+        [STORAGE_KEYS.lastSyncError]: "",
+        [STORAGE_KEYS.scriptErrors]: scriptErrors,
+      });
+
+      await refreshEventsAndBadge(cfg);
+      return {
+        ok: true,
+        revision,
+        registeredCount,
+        scriptErrors,
+        userScriptsAvailable: true,
+      };
+    } catch (err) {
+      const errorMsg = String(err?.message || err);
+      await chrome.storage.local.set({
+        [STORAGE_KEYS.lastSyncError]: errorMsg,
+      });
+      return { ok: false, error: errorMsg };
+    }
+  })();
+
+  try {
+    return await syncInFlight;
+  } finally {
+    syncInFlight = null;
+  }
+}
+
+async function buildStatusPayload({ verifyOverview = false } = {}) {
+  const cfg = await getConfig();
+  const userScriptsAvailable = isUserScriptsAvailable();
+  const registered = await getRegisteredAslanScripts();
+  let overview = cachedOverview;
+  let reachabilityError = "";
+
+  if (cfg.connected && (verifyOverview || !overview)) {
+    try {
+      overview = await apiFetch("/api/overview", { config: cfg });
+      cachedOverview = overview;
+    } catch (err) {
+      reachabilityError = String(err?.message || err);
+      overview = null;
+      cachedOverview = null;
+    }
+  }
+
+  return {
+    ok: true,
+    connected: cfg.connected,
+    reachable: Boolean(cfg.connected && (overview || rpcClient?.isConnected()) && !reachabilityError),
+    wsConnected: Boolean(rpcClient?.isConnected()),
+    baseUrl: cfg.baseUrl,
+    hasToken: Boolean(cfg.token),
+    userScriptsAvailable,
+    overview,
+    lastRevision: cfg.lastRevision,
+    lastSyncAt: cfg.lastSyncAt,
+    lastSyncError: reachabilityError || cfg.lastSyncError || "",
+    registeredCount: registered.length,
+    scriptErrors: cfg.scriptErrors || {},
+    pendingCount: cachedPendingCount,
+  };
+}
+
+function ensurePollAlarm() {
+  try {
+    chrome.alarms.create(ALARM_NAME, { periodInMinutes: 1 });
+  } catch {
+    // Ignore if alarms unavailable.
+  }
+}
+
+// --- Local Pipe (Direct Tab <-> Loopback WebSocket, independent of aslan-cli) ---
+
+async function ensureOffscreenDocument() {
+  if (!chrome?.offscreen || typeof chrome.offscreen.createDocument !== "function") {
+    throw new Error("Chrome Offscreen API is unavailable in this browser.");
+  }
+  const offscreenUrl = chrome.runtime.getURL(OFFSCREEN_URL);
+  if (typeof chrome.runtime.getContexts === "function") {
+    const existing = await chrome.runtime.getContexts({
+      contextTypes: ["OFFSCREEN_DOCUMENT"],
+      documentUrls: [offscreenUrl],
+    });
+    if (existing.length > 0) return;
+  }
+  if (offscreenCreateInFlight) {
+    await offscreenCreateInFlight;
+    return;
+  }
+  offscreenCreateInFlight = chrome.offscreen
+    .createDocument({
+      url: OFFSCREEN_URL,
+      reasons: ["USER_MEDIA"],
+      justification: "Stream captured tab audio to a user-selected localhost WebSocket (localPipe).",
+    })
+    .catch((err) => {
+      if (!String(err?.message || err).includes("single offscreen document")) {
+        throw err;
+      }
+    });
+  try {
+    await offscreenCreateInFlight;
+  } finally {
+    offscreenCreateInFlight = null;
+  }
+}
+
+function broadcastToTabPipePorts(tabId, message) {
+  const ports = pipePortsByTab.get(tabId);
+  if (!ports || ports.size === 0) return;
+  for (const port of Array.from(ports)) {
+    try {
+      port.postMessage(message);
+    } catch {
+      ports.delete(port);
+    }
+  }
+}
+
+function pushPipeRecent(tabId, entry) {
+  const list = pipeRecentByTab.get(tabId) || [];
+  list.push(entry);
+  if (list.length > MAX_PIPE_RECENT_MESSAGES) {
+    list.splice(0, list.length - MAX_PIPE_RECENT_MESSAGES);
+  }
+  pipeRecentByTab.set(tabId, list);
+}
+
+if (chrome?.runtime?.onUserScriptConnect) {
+  chrome.runtime.onUserScriptConnect.addListener((port) => {
+    if (!port || port.name !== LOCAL_PIPE_PORT_NAME) return;
+    const tabId = port.sender?.tab?.id;
+    if (typeof tabId !== "number") return;
+    let ports = pipePortsByTab.get(tabId);
+    if (!ports) {
+      ports = new Set();
+      pipePortsByTab.set(tabId, ports);
+    }
+    ports.add(port);
+    port.onDisconnect.addListener(() => {
+      const current = pipePortsByTab.get(tabId);
+      if (current) {
+        current.delete(port);
+        if (current.size === 0) pipePortsByTab.delete(tabId);
+      }
+    });
+  });
+}
+
+if (chrome?.tabs?.onRemoved) {
+  chrome.tabs.onRemoved.addListener((tabId) => {
+    pipePortsByTab.delete(tabId);
+    pipeRecentByTab.delete(tabId);
+    if (pipeStatesByTab.has(tabId)) {
+      pipeStatesByTab.delete(tabId);
+      chrome.runtime.sendMessage({ type: "lp:offscreen:stop", tabId, reason: "tab_closed" }).catch(() => {});
+    }
+  });
+}
+
+// --- User Script Messaging (`aslan.notify` + `localPipe.send` / `localPipe.status`) ---
+
+if (chrome?.runtime?.onUserScriptMessage) {
+  chrome.runtime.onUserScriptMessage.addListener((msg, sender, sendResponse) => {
+    if (!msg || msg.__aslan !== true) {
+      return false;
+    }
+
+    if (msg.kind === "localPipe:status") {
+      const tabId = sender?.tab?.id;
+      const active = typeof tabId === "number" ? pipeStatesByTab.get(tabId) || null : null;
+      sendResponse(active ? { ok: true, ...active } : { ok: true, active: false, tabId: tabId ?? null });
+      return false;
+    }
+
+    if (msg.kind === "localPipe:send") {
+      const tabId = sender?.tab?.id;
+      if (typeof tabId !== "number") {
+        sendResponse({ ok: false, error: "Cannot determine tabId for localPipe.send." });
+        return false;
+      }
+      if (!pipeStatesByTab.has(tabId)) {
+        sendResponse({ ok: false, error: "No active localPipe on this tab." });
+        return false;
+      }
+      chrome.runtime
+        .sendMessage({ type: "lp:offscreen:send", tabId, data: msg.data })
+        .then((res) => sendResponse(res ?? { ok: true }))
+        .catch((err) => sendResponse({ ok: false, error: String(err?.message || err) }));
+      return true;
+    }
+
+    if (msg.kind !== "notify") {
+      return false;
+    }
+
+    (async () => {
+      const cfg = await getConfig();
+      if (!cfg.connected) {
+        sendResponse({ ok: false, error: "Aslan extension is not connected." });
+        return;
+      }
+
+      const payload = {
+        scriptId: String(msg.scriptId || ""),
+        event: String(msg.event || "event"),
+        url: String(sender?.tab?.url || msg.url || sender?.url || ""),
+        title: String(sender?.tab?.title || msg.title || ""),
+        payload: msg.payload ?? {},
+      };
+
+      try {
+        const res = await apiFetch("/api/ext/notify", {
+          method: "POST",
+          body: payload,
+          config: cfg,
+        });
+        const eventRecord = res.eventRecord || null;
+        if (eventRecord && eventRecord.status === "pending") {
+          await showPendingEventToast(eventRecord);
+        }
+        await refreshEventsAndBadge(cfg);
+        sendResponse({ ok: true, eventRecord });
+      } catch (err) {
+        sendResponse({ ok: false, error: String(err?.message || err) });
+      }
+    })();
+
+    return true;
+  });
+}
+
+// --- Popup & Offscreen RPC Messaging ---
+
+chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+  if (!msg || typeof msg.type !== "string") return false;
+  if (msg.type.startsWith("lp:offscreen:")) return false;
+
+  if (msg.type === "lp:bg:state") {
+    if (typeof msg.tabId === "number" && msg.state) {
+      pipeStatesByTab.set(msg.tabId, msg.state);
+    }
+    return false;
+  }
+
+  if (msg.type === "lp:bg:stopped") {
+    if (typeof msg.tabId === "number") {
+      pipeStatesByTab.delete(msg.tabId);
+      broadcastToTabPipePorts(msg.tabId, {
+        kind: "localPipe:message",
+        data: { type: "pipe_closed", reason: msg.reason || "" },
+        meta: { encoding: "control", ts: Date.now() },
+      });
+    }
+    return false;
+  }
+
+  if (msg.type === "lp:bg:message") {
+    if (typeof msg.tabId === "number") {
+      pushPipeRecent(msg.tabId, { data: msg.data, meta: msg.meta || {} });
+      broadcastToTabPipePorts(msg.tabId, {
+        kind: "localPipe:message",
+        data: msg.data,
+        meta: msg.meta || {},
+      });
+    }
+    return false;
+  }
+
+  (async () => {
+    try {
+      switch (msg.type) {
+        case "pipeGetState": {
+          const tabId = typeof msg.tabId === "number" ? msg.tabId : null;
+          const stored = await chrome.storage.local.get(STORAGE_KEYS.lastPipeWsUrl);
+          sendResponse({
+            ok: true,
+            activePipe: tabId !== null ? pipeStatesByTab.get(tabId) || null : null,
+            allPipes: Array.from(pipeStatesByTab.values()),
+            recentMessages: tabId !== null ? pipeRecentByTab.get(tabId) || [] : [],
+            lastWsUrl: stored[STORAGE_KEYS.lastPipeWsUrl] || DEFAULT_PIPE_WS_URL,
+          });
+          return;
+        }
+
+        case "pipeStart": {
+          const tabId = Number(msg.tabId);
+          if (!Number.isFinite(tabId)) {
+            sendResponse({ ok: false, error: "No active web tab selected." });
+            return;
+          }
+          const check = validateLoopbackWsUrl(msg.wsUrl);
+          if (!check.ok) {
+            sendResponse({ ok: false, error: check.error });
+            return;
+          }
+          await chrome.storage.local.set({ [STORAGE_KEYS.lastPipeWsUrl]: check.url });
+          await ensureOffscreenDocument();
+          const res = await chrome.runtime.sendMessage({
+            type: "lp:offscreen:start",
+            tabId,
+            tabTitle: msg.tabTitle || "",
+            tabUrl: msg.tabUrl || "",
+            wsUrl: check.url,
+            captureAudio: msg.captureAudio !== false,
+            includeMic: Boolean(msg.includeMic),
+            streamId: msg.streamId || "",
+          });
+          if (!res?.ok) {
+            sendResponse({ ok: false, error: res?.error || "Failed to start localPipe." });
+            return;
+          }
+          pipeStatesByTab.set(tabId, res.state);
+          pipeRecentByTab.set(tabId, []);
+          sendResponse({ ok: true, state: res.state });
+          return;
+        }
+
+        case "pipeStop": {
+          const tabId = Number(msg.tabId);
+          if (Number.isFinite(tabId)) {
+            pipeStatesByTab.delete(tabId);
+            await chrome.runtime
+              .sendMessage({ type: "lp:offscreen:stop", tabId, reason: "user_stopped" })
+              .catch(() => {});
+          }
+          sendResponse({ ok: true });
+          return;
+        }
+
+        case "rpcCall": {
+          const method = typeof msg.method === "string" ? msg.method.trim() : "";
+          if (!ALLOWED_POPUP_RPC_METHODS.has(method)) {
+            sendResponse({ ok: false, error: `Unsupported RPC method: ${method}` });
+            return;
+          }
+          const params = msg.params && typeof msg.params === "object" ? msg.params : {};
+          try {
+            const client = await ensureRpcClient();
+            const result = await client.call(method, params);
+            sendResponse({ ok: true, result });
+          } catch (err) {
+            if (err?.code === RPC_ERR_STALE_GENERATION) {
+              closeRpcClient();
+              const client = await ensureRpcClient();
+              const result = await client.call(method, params);
+              sendResponse({ ok: true, result });
+              return;
+            }
+            sendResponse({
+              ok: false,
+              error: String(err?.message || err),
+              code: typeof err?.code === "number" ? err.code : undefined,
+            });
+          }
+          return;
+        }
+
+        case "getStatus": {
+          const cur = await getConfig();
+          if (!cur.connected) {
+            await bootstrapViaNativeMessaging();
+          } else if (!rpcClient || !rpcClient.isConnected()) {
+            if (msg.verify) {
+              await ensureRpcClient(cur).catch(() => {});
+            } else {
+              ensureRpcClient(cur).catch(() => {});
+            }
+          }
+          const status = await buildStatusPayload({ verifyOverview: Boolean(msg.verify) });
+          sendResponse(status);
+          return;
+        }
+
+        case "connect": {
+          const parsed =
+            typeof msg.input === "string"
+              ? parseConnectionInput(msg.input)
+              : {
+                  ok: true,
+                  baseUrl: normalizeBaseUrl(msg.baseUrl || DEFAULT_BASE_URL),
+                  token: String(msg.token || "").trim(),
+                };
+          if (!parsed.ok) {
+            sendResponse({ ok: false, error: parsed.error });
+            return;
+          }
+
+          const testConfig = { baseUrl: parsed.baseUrl, token: parsed.token };
+          const overview = await apiFetch("/api/overview", { config: testConfig });
+          cachedOverview = overview;
+
+          await chrome.storage.local.set({ [STORAGE_KEYS.manualDisconnect]: false });
+          await saveConfig({
+            connected: true,
+            baseUrl: parsed.baseUrl,
+            token: parsed.token,
+          });
+          await ensureRpcClient({
+            connected: true,
+            baseUrl: parsed.baseUrl,
+            token: parsed.token,
+          }).catch(() => {});
+          ensurePollAlarm();
+          await syncScriptsFromDaemon({ force: true });
+          const status = await buildStatusPayload({ verifyOverview: false });
+          sendResponse({ ...status, overview });
+          return;
+        }
+
+        case "disconnect": {
+          await chrome.storage.local.set({ [STORAGE_KEYS.manualDisconnect]: true });
+          closeRpcClient();
+          await unregisterAllAslanScripts();
+          await clearConfig();
+          await setBadgeCount(0);
+          const status = await buildStatusPayload({ verifyOverview: false });
+          sendResponse(status);
+          return;
+        }
+
+        case "syncNow": {
+          const result = await syncScriptsFromDaemon({ force: true });
+          const status = await buildStatusPayload({ verifyOverview: true });
+          sendResponse({ ...status, syncResult: result });
+          return;
+        }
+
+        case "refreshBadge": {
+          const pendingCount = await refreshEventsAndBadge();
+          sendResponse({ ok: true, pendingCount });
+          return;
+        }
+
+        default:
+          sendResponse({ ok: false, error: `Unknown message type: ${msg.type}` });
+      }
+    } catch (err) {
+      sendResponse({ ok: false, error: String(err?.message || err) });
+    }
+  })();
+
+  return true;
+});
+
+// --- Chrome Native Messaging (`dev.aslan.bridge`) Auto-Connect ---
+
+let nativeBootstrapInFlight = null;
+
+async function isManuallyDisconnected() {
+  const stored = await chrome.storage.local.get(STORAGE_KEYS.manualDisconnect);
+  return stored?.[STORAGE_KEYS.manualDisconnect] === true;
+}
+
+/**
+ * Discovers the local `aslan --web` URL & token cleanly via Chrome Native Messaging
+ * (`aslan ext install-host`) without hardcoded ports or manual copy-paste.
+ */
+async function bootstrapViaNativeMessaging() {
+  if (!chrome?.runtime || typeof chrome.runtime.sendNativeMessage !== "function") {
+    return false;
+  }
+  if (await isManuallyDisconnected()) {
+    return false;
+  }
+  if (nativeBootstrapInFlight) {
+    return nativeBootstrapInFlight;
+  }
+  nativeBootstrapInFlight = (async () => {
+    try {
+      const resp = await chrome.runtime.sendNativeMessage(NATIVE_HOST_NAME, { type: "bootstrap" });
+      if (await isManuallyDisconnected()) {
+        return false;
+      }
+      if (!resp || resp.ok !== true || !resp.baseUrl || !resp.token) {
+        return false;
+      }
+      const baseUrl = normalizeBaseUrl(resp.baseUrl);
+      const token = String(resp.token).trim();
+      const overview = await apiFetch("/api/overview", { config: { baseUrl, token } });
+      if (await isManuallyDisconnected()) {
+        return false;
+      }
+      cachedOverview = overview;
+      await saveConfig({ connected: true, baseUrl, token });
+      ensureRpcClient({ connected: true, baseUrl, token }).catch(() => {});
+      ensurePollAlarm();
+      await syncScriptsFromDaemon({ force: true });
+      return true;
+    } catch {
+      return false;
+    }
+  })();
+  try {
+    return await nativeBootstrapInFlight;
+  } finally {
+    nativeBootstrapInFlight = null;
+  }
+}
+
+// --- Lifecycle & Polling ---
+
+chrome.runtime.onInstalled.addListener(() => {
+  ensurePollAlarm();
+  bootstrapViaNativeMessaging()
+    .then(() => syncScriptsFromDaemon({ force: true }))
+    .catch(() => {});
+});
+
+chrome.runtime.onStartup.addListener(() => {
+  ensurePollAlarm();
+  bootstrapViaNativeMessaging()
+    .then(() => syncScriptsFromDaemon({ force: true }))
+    .catch(() => {});
+});
+
+chrome.alarms.onAlarm.addListener((alarm) => {
+  if (alarm?.name === ALARM_NAME) {
+    getConfig()
+      .then((cfg) => (cfg.connected ? syncScriptsFromDaemon() : bootstrapViaNativeMessaging()))
+      .catch(() => {});
+  }
+});
+
+if (chrome?.notifications?.onClicked) {
+  chrome.notifications.onClicked.addListener((notificationId) => {
+    try {
+      chrome.notifications.clear(notificationId);
+    } catch {}
+  });
+}
+
+// Active poll while service worker is alive so `aslan ext add` syncs within seconds.
+ensurePollAlarm();
+bootstrapViaNativeMessaging()
+  .then(() => syncScriptsFromDaemon())
+  .catch(() => {});
+setInterval(() => {
+  getConfig()
+    .then((cfg) => {
+      if (!cfg.connected) {
+        return bootstrapViaNativeMessaging();
+      }
+      if (!rpcClient || !rpcClient.isConnected()) {
+        ensureRpcClient(cfg).catch(() => {});
+      }
+      return syncScriptsFromDaemon();
+    })
+    .catch(() => {});
+}, ACTIVE_POLL_MS);

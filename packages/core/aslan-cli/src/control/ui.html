@@ -1,0 +1,1117 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Aslan — Local Control Panel</title>
+  <style>
+    :root {
+      --bg: #0b0e14;
+      --surface: #121721;
+      --surface-2: #171d2a;
+      --border: rgba(148, 163, 184, 0.14);
+      --border-strong: rgba(148, 163, 184, 0.26);
+      --fg: #eef2f7;
+      --fg-dim: #94a3b8;
+      --fg-muted: #64748b;
+      --accent: #f59e0b;
+      --accent-soft: rgba(245, 158, 11, 0.14);
+      --ok: #22c55e;
+      --ok-soft: rgba(34, 197, 94, 0.13);
+      --danger: #ef4444;
+      --danger-soft: rgba(239, 68, 68, 0.13);
+      --radius: 12px;
+      --radius-sm: 8px;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, monospace;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+      background: var(--bg);
+      color: var(--fg);
+      line-height: 1.45;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* Top Header */
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      backdrop-filter: blur(12px);
+      background: rgba(11, 14, 20, 0.86);
+      border-bottom: 1px solid var(--border);
+    }
+    .header-inner {
+      max-width: 960px;
+      margin: 0 auto;
+      padding: 14px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .brand-mark {
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      background: var(--accent-soft);
+      border: 1px solid rgba(245, 158, 11, 0.35);
+      color: var(--accent);
+      display: grid;
+      place-items: center;
+      font-weight: 700;
+      font-size: 14px;
+    }
+    .brand h1 {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 650;
+      letter-spacing: -0.01em;
+    }
+    .status-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--ok);
+      display: inline-block;
+      box-shadow: 0 0 8px rgba(34, 197, 94, 0.65);
+    }
+    .header-meta {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 12.5px;
+      color: var(--fg-dim);
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+    }
+    .actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    /* Buttons & Inputs */
+    button {
+      background: var(--surface-2);
+      color: var(--fg);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 6px 12px;
+      font-size: 12.5px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: border-color 0.12s, background 0.12s, opacity 0.12s;
+    }
+    button:hover:not(:disabled) { border-color: var(--border-strong); background: #1e2636; }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    button.primary {
+      background: var(--accent);
+      color: #111318;
+      border-color: var(--accent);
+      font-weight: 600;
+    }
+    button.primary:hover:not(:disabled) { background: #fbbf24; border-color: #fbbf24; }
+    button.ghost {
+      background: transparent;
+      border-color: transparent;
+      color: var(--fg-dim);
+    }
+    button.ghost:hover:not(:disabled) { color: var(--fg); background: rgba(148, 163, 184, 0.08); }
+    button.danger {
+      background: transparent;
+      color: #fca5a5;
+      border-color: rgba(239, 68, 68, 0.32);
+    }
+    button.danger:hover:not(:disabled) {
+      background: var(--danger-soft);
+      border-color: rgba(239, 68, 68, 0.6);
+    }
+    button.sm { padding: 4px 9px; font-size: 12px; }
+
+    input[type="text"], input[type="search"], select {
+      background: #0b0f17;
+      color: var(--fg);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 7px 10px;
+      font-size: 13px;
+      width: 100%;
+      outline: none;
+    }
+    input:focus, select:focus { border-color: rgba(245, 158, 11, 0.55); }
+
+    /* Pills */
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 11.5px;
+      font-weight: 550;
+      padding: 2px 8px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      color: var(--fg-dim);
+      background: rgba(148, 163, 184, 0.08);
+      white-space: nowrap;
+    }
+    .pill.ok { color: #86efac; border-color: rgba(34, 197, 94, 0.32); background: var(--ok-soft); }
+    .pill.warn { color: #fcd34d; border-color: rgba(245, 158, 11, 0.32); background: var(--accent-soft); }
+    .pill.danger { color: #fca5a5; border-color: rgba(239, 68, 68, 0.32); background: var(--danger-soft); }
+    .mono { font-family: var(--mono); font-size: 11.5px; }
+
+    /* Main Layout */
+    main {
+      max-width: 960px;
+      margin: 24px auto 64px;
+      padding: 0 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    section.panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px 20px;
+    }
+    .panel-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 14px;
+      flex-wrap: wrap;
+    }
+    .panel-title-group {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .panel-head h2 {
+      margin: 0;
+      font-size: 14.5px;
+      font-weight: 650;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .sub {
+      font-size: 12.5px;
+      color: var(--fg-dim);
+    }
+
+    /* Active Connections List */
+    .list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .conn-item {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: rgba(255, 255, 255, 0.015);
+      overflow: hidden;
+      transition: border-color 0.12s;
+    }
+    .conn-item:hover { border-color: var(--border-strong); }
+    .conn-row {
+      padding: 13px 15px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .conn-info {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      min-width: 240px;
+      flex: 1;
+    }
+    .conn-title {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .conn-title strong { font-size: 14px; font-weight: 600; }
+    .conn-meta {
+      font-size: 12px;
+      color: var(--fg-dim);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    /* Expandable Inline Policy Editor */
+    .editor-drawer {
+      border-top: 1px solid var(--border);
+      background: #0e131c;
+      padding: 14px 15px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .editor-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 12px;
+    }
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .field-label {
+      font-size: 11.5px;
+      font-weight: 550;
+      color: var(--fg-dim);
+    }
+    .checks {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px 12px;
+      padding: 9px 11px;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      background: #0b0f17;
+    }
+    label.chk {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12.5px;
+      cursor: pointer;
+    }
+    .editor-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      padding-top: 4px;
+    }
+
+    /* Revoked Collapsible Strip */
+    .revoked-details {
+      margin-top: 12px;
+      border-top: 1px solid var(--border);
+      padding-top: 10px;
+    }
+    .revoked-summary {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      cursor: pointer;
+      list-style: none;
+      font-size: 12.5px;
+      color: var(--fg-dim);
+      user-select: none;
+      transition: color 0.12s;
+    }
+    .revoked-summary:hover { color: var(--fg); }
+    .revoked-summary::-webkit-details-marker { display: none; }
+    .revoked-toggle {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .revoked-toggle::before {
+      content: "▸";
+      display: inline-block;
+      transition: transform 0.14s ease;
+    }
+    .revoked-details[open] .revoked-toggle::before {
+      transform: rotate(90deg);
+    }
+    .revoked-list {
+      margin-top: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .revoked-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 8px 11px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+      background: rgba(255, 255, 255, 0.01);
+      font-size: 12.5px;
+      color: var(--fg-dim);
+      flex-wrap: wrap;
+    }
+
+    /* Exposed Existing Threads */
+    .exposed-chips {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+    .exposed-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 12px;
+      border-radius: var(--radius-sm);
+      border: 1px solid rgba(34, 197, 94, 0.25);
+      background: rgba(34, 197, 94, 0.05);
+      flex-wrap: wrap;
+    }
+    .thread-picker-box {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .picker-results {
+      max-height: 210px;
+      overflow-y: auto;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      background: #0b0f17;
+      padding: 6px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .picker-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 7px 9px;
+      border-radius: 6px;
+      font-size: 12.5px;
+    }
+    .picker-row:hover { background: rgba(148, 163, 184, 0.08); }
+
+    /* Compact Local Providers */
+    .provider-rows {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .provider-item {
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      background: rgba(255, 255, 255, 0.015);
+      padding: 9px 12px;
+    }
+    .provider-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      cursor: pointer;
+      flex-wrap: wrap;
+    }
+    .provider-models {
+      margin-top: 8px;
+      padding-top: 8px;
+      border-top: 1px solid var(--border);
+      font-size: 12px;
+      color: var(--fg-dim);
+      line-height: 1.55;
+      font-family: var(--mono);
+    }
+
+    /* Pair Drawer */
+    .pair-drawer {
+      background: var(--surface);
+      border: 1px solid rgba(245, 158, 11, 0.35);
+      border-radius: var(--radius);
+      padding: 16px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .pair-row {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+    .cmd-box {
+      padding: 9px 12px;
+      border-radius: var(--radius-sm);
+      background: #0b0f17;
+      border: 1px solid var(--border);
+      font-family: var(--mono);
+      font-size: 12px;
+      color: #fde68a;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    /* Toast */
+    .toast {
+      position: fixed;
+      right: 20px;
+      bottom: 20px;
+      z-index: 50;
+      padding: 10px 14px;
+      border-radius: var(--radius-sm);
+      background: #1c2433;
+      border: 1px solid var(--border-strong);
+      color: var(--fg);
+      font-size: 12.5px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4);
+    }
+    .toast.ok { border-color: rgba(34, 197, 94, 0.45); color: #bbf7d0; }
+    .toast.err { border-color: rgba(239, 68, 68, 0.45); color: #fecaca; }
+
+    .empty {
+      padding: 18px 14px;
+      text-align: center;
+      border: 1px dashed var(--border);
+      border-radius: var(--radius-sm);
+      color: var(--fg-dim);
+      font-size: 13px;
+    }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="header-inner">
+      <div class="brand">
+        <span class="brand-mark">A</span>
+        <h1>Aslan</h1>
+        <span id="meta" class="header-meta"><span class="status-dot"></span><span>Connecting…</span></span>
+      </div>
+      <div class="actions">
+        <button id="pairToggleBtn" class="primary">+ Pair Consumer</button>
+        <button id="pauseAllBtn">Pause Remote</button>
+        <button id="refreshBtn">Refresh</button>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <!-- Quick Pair Consumer Drawer (hidden until clicked) -->
+    <section id="pairDrawer" class="pair-drawer" hidden>
+      <div class="panel-head" style="margin-bottom:0">
+        <div class="panel-title-group">
+          <h2>Connect a Web App</h2>
+          <span class="sub">Inspect any Aslan consumer URL before pairing from your terminal.</span>
+        </div>
+        <button id="pairCloseBtn" class="ghost sm">Close</button>
+      </div>
+      <div class="pair-row">
+        <input id="consumerUrl" type="text" placeholder="https://app.example.com or http://127.0.0.1:4310" value="http://127.0.0.1:4310" />
+        <button id="inspectBtn" class="primary">Inspect</button>
+      </div>
+      <div id="inspectOut" class="sub" hidden></div>
+    </section>
+
+    <!-- 1. ACTIVE CONNECTIONS (Most Actionable — Top of Page) -->
+    <section class="panel">
+      <div class="panel-head">
+        <div class="panel-title-group">
+          <h2>Active Connections <span id="activeCountPill" class="pill">0</span></h2>
+          <span class="sub">Web apps and your local browser companion authorized to reach your models.</span>
+        </div>
+      </div>
+      <div id="activeConnections" class="list"></div>
+      <details id="revokedSection" class="revoked-details" hidden>
+        <summary class="revoked-summary">
+          <span id="revokedLabel" class="revoked-toggle">Revoked &amp; expired (0)</span>
+          <button id="clearRevokedBtn" class="danger sm" type="button">Clear all</button>
+        </summary>
+        <div id="revokedList" class="revoked-list"></div>
+      </details>
+    </section>
+
+    <!-- 2. EXPOSED EXISTING THREADS (Clean Allowlist + Search-to-Add) -->
+    <section class="panel">
+      <div class="panel-head">
+        <div class="panel-title-group">
+          <h2>Exposed Existing Threads <span id="extThreadsSummary" class="pill ok">0 exposed</span></h2>
+          <span class="sub">Default-deny (Lean 4 policy-kernel): your browser companion can only access threads listed here.</span>
+        </div>
+        <button id="browseThreadsBtn" class="sm">Browse all</button>
+      </div>
+      <div id="exposedThreadsList" class="exposed-chips"></div>
+      <div class="thread-picker-box">
+        <input id="threadSearch" type="search" placeholder="Search existing local threads to expose…" autocomplete="off" />
+        <div id="threadPickerResults" class="picker-results" hidden></div>
+      </div>
+    </section>
+
+    <!-- 3. LOCAL PROVIDERS (Compact & Expandable — Out of the Way) -->
+    <section class="panel">
+      <div class="panel-head">
+        <div class="panel-title-group">
+          <h2>Local Providers <span id="providersSummary" class="pill">0 ready</span></h2>
+          <span class="sub">Click any provider to inspect its models.</span>
+        </div>
+        <input id="providerFilter" type="search" placeholder="Filter providers or models…" style="max-width:240px" autocomplete="off" />
+      </div>
+      <div id="providersList" class="provider-rows"></div>
+    </section>
+  </main>
+
+  <div id="toast" class="toast" hidden></div>
+
+  <script>
+    let overviewData = null;
+    let existingThreads = [];
+    let allowedThreadSet = new Set();
+    let openEditorId = null;
+    let expandedProviderIds = new Set();
+    let browseThreadsOpen = false;
+    let toastTimer = null;
+
+    function el(tag, attrs = {}, ...children) {
+      const node = document.createElement(tag);
+      for (const [k, v] of Object.entries(attrs)) {
+        if (v === undefined || v === null || v === false) continue;
+        if (k === "class") node.className = v;
+        else if (k === "checked" || k === "disabled" || k === "selected" || k === "hidden" || k === "open") node[k] = Boolean(v);
+        else if (k.startsWith("on") && typeof v === "function") node.addEventListener(k.slice(2).toLowerCase(), v);
+        else node.setAttribute(k, String(v));
+      }
+      for (const child of children) {
+        if (child === undefined || child === null || child === false) continue;
+        node.append(typeof child === "string" || typeof child === "number" ? document.createTextNode(String(child)) : child);
+      }
+      return node;
+    }
+
+    function showToast(msg, kind = "ok") {
+      const t = document.getElementById("toast");
+      t.textContent = msg;
+      t.className = `toast ${kind}`;
+      t.hidden = false;
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => { t.hidden = true; }, 2600);
+    }
+
+    async function api(path, method = "GET", body) {
+      const res = await fetch(path, {
+        method,
+        credentials: "same-origin",
+        headers: body ? { "Content-Type": "application/json" } : {},
+        ...(body ? { body: JSON.stringify(body) } : {}),
+      });
+      return res.json();
+    }
+
+    function tierPill(tier) {
+      if (tier === "tools_only") return el("span", { class: "pill ok" }, "Safe · tools_only");
+      if (tier === "reads_host") return el("span", { class: "pill warn" }, "Reads host");
+      return el("span", { class: "pill warn" }, "Host access · controls_host");
+    }
+
+    function formatRemainingTtl(expiresAtMs) {
+      if (!expiresAtMs) return null;
+      const remSec = Math.max(0, Math.floor((expiresAtMs - Date.now()) / 1000));
+      if (remSec === 0) return "expiring now";
+      const days = Math.floor(remSec / 86400);
+      const hours = Math.floor((remSec % 86400) / 3600);
+      const mins = Math.ceil((remSec % 3600) / 60);
+      if (days > 0) return `expires in ${days}d ${hours}h`;
+      if (hours > 0) return `expires in ${hours}h ${mins}m`;
+      return `expires in ${Math.max(1, mins)}m`;
+    }
+
+    function renderConnections() {
+      const activeBox = document.getElementById("activeConnections");
+      const revokedSection = document.getElementById("revokedSection");
+      const revokedList = document.getElementById("revokedList");
+      activeBox.replaceChildren();
+      revokedList.replaceChildren();
+
+      const grants = (overviewData && overviewData.grants) || [];
+      const readyProviders = ((overviewData && overviewData.providers) || []).filter((p) => p.ready);
+      const liveById = new Map((((overviewData && overviewData.status && overviewData.status.connections) || [])).map((c) => [c.connectionId, c]));
+      const liveLocalTools = (overviewData && Array.isArray(overviewData.localCompanionTools) && overviewData.localCompanionTools.length)
+        ? overviewData.localCompanionTools
+        : ["browser_list_tabs", "browser_read_page", "browser_run_script"];
+      const hasLiveLocalTools = Boolean(overviewData && Array.isArray(overviewData.localCompanionTools) && overviewData.localCompanionTools.length);
+
+      const activeGrants = grants.filter((g) => g.status !== "revoked" && g.status !== "expired");
+      const revokedGrants = grants.filter((g) => g.status === "revoked" || g.status === "expired");
+
+      document.getElementById("activeCountPill").textContent = String(activeGrants.length);
+
+      const remoteActive = activeGrants.filter((g) => g.connection_id !== "local-browser-companion");
+      const allRemotePaused = remoteActive.length > 0 && remoteActive.every((g) => g.status === "paused");
+      const pauseAllBtn = document.getElementById("pauseAllBtn");
+      pauseAllBtn.hidden = remoteActive.length === 0;
+      pauseAllBtn.textContent = allRemotePaused ? "Resume Remote" : "Pause Remote";
+      pauseAllBtn.onclick = async () => {
+        await api("/api/consumers/pause-all", "POST", { paused: !allRemotePaused });
+        showToast(allRemotePaused ? "Resumed remote consumers" : "Paused remote consumers");
+        await loadOverview();
+      };
+
+      if (!activeGrants.length) {
+        activeBox.append(el("div", { class: "empty" }, "No active connections yet. Click \"+ Pair Consumer\" to connect a web app."));
+      }
+
+      for (const g of activeGrants) {
+        const isLocal = g.connection_id === "local-browser-companion";
+        const live = liveById.get(g.connection_id) || {};
+        const isEditing = openEditorId === g.connection_id;
+        const ttlLabel = formatRemainingTtl(g.expires_at);
+
+        const provCount = (g.allowed_providers || []).includes("*")
+          ? `${readyProviders.length} providers`
+          : `${(g.allowed_providers || []).length} provider${(g.allowed_providers || []).length === 1 ? "" : "s"}`;
+        const modelSummary = (g.allowed_models || []).includes("*")
+          ? "all models"
+          : `${(g.allowed_models || []).length} model rule(s)`;
+
+        const statusBadge = g.status === "paused"
+          ? el("span", { class: "pill warn" }, "Paused")
+          : isLocal
+            ? el("span", { class: "pill ok" }, "Local")
+            : live.connected
+              ? el("span", { class: "pill ok" }, "Online")
+              : el("span", { class: "pill" }, "Offline");
+
+        const subtitleParts = [
+          isLocal ? "Chrome extension (/aslan/ws)" : g.origin,
+          !isLocal && g.account_subject ? g.account_subject : null,
+          `${provCount} · ${modelSummary}`,
+          isLocal ? `${allowedThreadSet.size} exposed thread${allowedThreadSet.size === 1 ? "" : "s"}` : null,
+        ].filter(Boolean);
+
+        const rowActions = el("div", { class: "actions" },
+          el("button", {
+            class: "sm",
+            onClick: () => {
+              openEditorId = isEditing ? null : g.connection_id;
+              renderConnections();
+            },
+          }, isEditing ? "Close" : "Configure"),
+          el("button", {
+            class: "sm",
+            onClick: async () => {
+              await api("/api/consumers/pause", "POST", { connectionId: g.connection_id, paused: g.status !== "paused" });
+              showToast(g.status === "paused" ? `Resumed ${g.app_name}` : `Paused ${g.app_name}`);
+              await loadOverview();
+            },
+          }, g.status === "paused" ? "Resume" : "Pause"),
+          !isLocal && el("button", {
+            class: "danger sm",
+            onClick: async () => {
+              await api("/api/consumers/revoke", "POST", { connectionId: g.connection_id });
+              if (openEditorId === g.connection_id) openEditorId = null;
+              showToast(`Revoked ${g.app_name}`, "ok");
+              await loadOverview();
+            },
+          }, "Revoke"),
+        );
+
+        const item = el("div", { class: "conn-item" },
+          el("div", { class: "conn-row" },
+            el("div", { class: "conn-info" },
+              el("div", { class: "conn-title" },
+                el("strong", {}, g.app_name || g.origin),
+                statusBadge,
+                tierPill(g.max_isolation_tier),
+                ttlLabel && el("span", { class: "pill warn" }, ttlLabel),
+              ),
+              el("div", { class: "conn-meta" }, subtitleParts.join(" · ")),
+              isLocal && g.allow_consumer_tools && el("div", { class: "conn-meta mono" },
+                `${hasLiveLocalTools ? "Live browser tools" : "Browser tools"}: ${liveLocalTools.join(", ")}`,
+              ),
+            ),
+            rowActions,
+          ),
+        );
+
+        if (isEditing) {
+          const checks = el("div", { class: "checks" });
+          const boxById = new Map();
+          const currentAllowed = new Set(g.allowed_providers || []);
+          const tierRank = { tools_only: 0, reads_host: 1, controls_host: 2 };
+          const grantRank = tierRank[g.max_isolation_tier] ?? 0;
+          for (const p of readyProviders) {
+            const pRank = tierRank[p.info.isolationTier] ?? 0;
+            const checked = currentAllowed.has(p.info.id) || (currentAllowed.has("*") && pRank <= grantRank);
+            const cb = el("input", { type: "checkbox", checked });
+            boxById.set(p.info.id, { cb, tier: p.info.isolationTier });
+            const suffix = p.info.isolationTier === "controls_host" ? " [host]" : "";
+            checks.append(el("label", { class: "chk" }, cb, `${p.info.id} (${(p.info.models || []).length})${suffix}`));
+          }
+
+          const modInput = el("input", { type: "text", value: (g.allowed_models || ["*"]).join(",") });
+          const tierSelect = el("select");
+          for (const t of ["tools_only", "reads_host", "controls_host"]) {
+            tierSelect.append(el("option", { value: t, selected: g.max_isolation_tier === t }, t));
+          }
+          const toolsChk = el("input", { type: "checkbox", checked: Boolean(g.allow_consumer_tools) });
+
+          const tierWarning = el("div", {
+            class: "sub",
+            style: "color:#fcd34d; padding:8px 10px; border-radius:8px; border:1px solid rgba(245, 158, 11, 0.35); background:rgba(245, 158, 11, 0.10);",
+            hidden: true,
+          }, "Selecting a host-access provider requires `controls_host` tier — choose `controls_host` in Max isolation tier explicitly to save.");
+
+          const localToolsNote = isLocal
+            ? el("div", {
+                class: "sub mono",
+                style: "padding:6px 9px; border-radius:8px; border:1px solid var(--border); background:#0b0f17;",
+                hidden: !toolsChk.checked,
+              }, `${hasLiveLocalTools ? "Active browser tools" : "Browser tools granted"}: ${liveLocalTools.join(", ")}`)
+            : null;
+          if (localToolsNote) {
+            toolsChk.addEventListener("change", () => {
+              localToolsNote.hidden = !toolsChk.checked;
+            });
+          }
+
+          function hasCheckedHostProvider() {
+            for (const info of boxById.values()) {
+              if (info.cb.checked && info.tier === "controls_host") return true;
+            }
+            return false;
+          }
+
+          const saveBtn = el("button", {
+            class: "primary sm",
+            onClick: async () => {
+              if (hasCheckedHostProvider() && tierSelect.value !== "controls_host") {
+                showToast("Select controls_host tier explicitly before saving host-access providers", "err");
+                return;
+              }
+              const selected = [];
+              for (const [id, info] of boxById.entries()) {
+                if (info.cb.checked) {
+                  selected.push(id);
+                }
+              }
+              const res = await api("/api/consumers/edit", "POST", {
+                connectionId: g.connection_id,
+                allowedProviders: selected,
+                allowedModels: modInput.value.split(",").map((s) => s.trim()).filter(Boolean),
+                allowConsumerTools: toolsChk.checked,
+                maxIsolationTier: tierSelect.value,
+              });
+              if (res.ok) {
+                openEditorId = null;
+                showToast(`Updated policy for ${g.app_name}`);
+                await loadOverview();
+              } else {
+                showToast(res.error || "Failed to update policy", "err");
+              }
+            },
+          }, "Save Policy");
+
+          function syncTierWarning() {
+            const needsHost = hasCheckedHostProvider() && tierSelect.value !== "controls_host";
+            tierWarning.hidden = !needsHost;
+            saveBtn.disabled = needsHost;
+          }
+          for (const info of boxById.values()) {
+            info.cb.addEventListener("change", syncTierWarning);
+          }
+          tierSelect.addEventListener("change", syncTierWarning);
+          syncTierWarning();
+
+          item.append(el("div", { class: "editor-drawer" },
+            el("div", { class: "field" }, el("span", { class: "field-label" }, "Allowed providers"), checks),
+            tierWarning,
+            el("div", { class: "editor-grid" },
+              el("div", { class: "field" }, el("span", { class: "field-label" }, "Allowed models (* for all)"), modInput),
+              el("div", { class: "field" }, el("span", { class: "field-label" }, "Max isolation tier"), tierSelect),
+            ),
+            el("div", { class: "editor-footer" },
+              el("label", { class: "chk" }, toolsChk, "Allow consumer tools"),
+              el("div", { class: "actions" },
+                el("span", { class: "sub mono" }, `${g.connection_id} · gen ${g.grant_generation}`),
+                saveBtn,
+              ),
+            ),
+            localToolsNote,
+          ));
+        }
+
+        activeBox.append(item);
+      }
+
+      // Collapsible Revoked & Expired History with Remove & Clear All
+      revokedSection.hidden = revokedGrants.length === 0;
+      if (revokedGrants.length > 0) {
+        document.getElementById("revokedLabel").textContent = `Revoked & expired (${revokedGrants.length})`;
+        for (const g of revokedGrants) {
+          const isExpired = g.status === "expired";
+          revokedList.append(el("div", { class: "revoked-row" },
+            el("span", { style: "display:inline-flex; align-items:center; gap:7px; flex-wrap:wrap;" },
+              el("strong", { style: "color: var(--fg);" }, g.app_name || g.origin),
+              el("span", { class: isExpired ? "pill warn" : "pill danger" }, isExpired ? "Expired" : "Revoked"),
+              `${g.origin} · ${g.account_subject || "local"} · `,
+              el("span", { class: "mono" }, g.connection_id.slice(0, 14)),
+            ),
+            el("button", {
+              class: "danger sm",
+              onClick: async () => {
+                const res = await api("/api/consumers/delete", "POST", { connectionId: g.connection_id });
+                if (res.ok) {
+                  showToast(`Removed ${g.app_name}`);
+                  await loadOverview();
+                } else {
+                  showToast(res.error || "Failed to remove", "err");
+                }
+              },
+            }, "Remove"),
+          ));
+        }
+      }
+    }
+
+    async function saveAllowedThreads() {
+      const res = await api("/api/control/ext-threads", "POST", { allowedThreads: Array.from(allowedThreadSet) });
+      if (res.ok) {
+        allowedThreadSet = new Set(res.allowedThreads || []);
+        renderExposedThreads();
+        renderConnections();
+      }
+    }
+
+    function renderExposedThreads() {
+      const exposedBox = document.getElementById("exposedThreadsList");
+      const pickerBox = document.getElementById("threadPickerResults");
+      const query = (document.getElementById("threadSearch").value || "").trim().toLowerCase();
+
+      document.getElementById("extThreadsSummary").textContent = `${allowedThreadSet.size} exposed`;
+      exposedBox.replaceChildren();
+      pickerBox.replaceChildren();
+
+      const byId = new Map(existingThreads.map((t) => [t.id, t]));
+      if (allowedThreadSet.size === 0) {
+        exposedBox.append(el("div", { class: "empty" }, "No existing threads exposed (default-deny). Search below to expose one."));
+      } else {
+        for (const id of allowedThreadSet) {
+          const t = byId.get(id);
+          const meta = t ? [t.projectTitle, t.providerId, t.model, id.slice(0, 8)].filter(Boolean).join(" · ") : id;
+          exposedBox.append(el("div", { class: "exposed-row" },
+            el("div", {},
+              el("div", { style: "font-weight:600; font-size:13.5px;" }, t ? (t.title || id) : id),
+              el("div", { class: "sub" }, meta),
+            ),
+            el("button", {
+              class: "danger sm",
+              onClick: async () => {
+                allowedThreadSet.delete(id);
+                await saveAllowedThreads();
+                showToast("Revoked thread access");
+              },
+            }, "Revoke"),
+          ));
+        }
+      }
+
+      const showPicker = browseThreadsOpen || query.length > 0;
+      pickerBox.hidden = !showPicker;
+      if (!showPicker) return;
+
+      const candidates = existingThreads.filter((t) => {
+        if (allowedThreadSet.has(t.id)) return false;
+        if (!query) return true;
+        return `${t.title} ${t.projectTitle || ""} ${t.providerId} ${t.model} ${t.id}`.toLowerCase().includes(query);
+      });
+
+      if (!candidates.length) {
+        pickerBox.append(el("div", { class: "sub", style: "padding:10px; text-align:center;" },
+          existingThreads.length ? "No other matching threads." : "No existing local threads discovered."));
+        return;
+      }
+
+      for (const t of candidates.slice(0, 40)) {
+        const meta = [t.projectTitle, t.providerId, t.model].filter(Boolean).join(" · ");
+        pickerBox.append(el("div", { class: "picker-row" },
+          el("div", { style: "min-width:0; flex:1;" },
+            el("div", { style: "font-weight:550; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" }, t.title || t.id),
+            el("div", { class: "sub" }, meta),
+          ),
+          el("button", {
+            class: "sm",
+            onClick: async () => {
+              allowedThreadSet.add(t.id);
+              document.getElementById("threadSearch").value = "";
+              browseThreadsOpen = false;
+              await saveAllowedThreads();
+              showToast(`Exposed "${t.title || t.id}"`);
+            },
+          }, "Expose"),
+        ));
+      }
+    }
+
+    function renderProviders() {
+      const box = document.getElementById("providersList");
+      const q = (document.getElementById("providerFilter").value || "").trim().toLowerCase();
+      box.replaceChildren();
+
+      const all = (overviewData && overviewData.providers) || [];
+      const ready = all.filter((p) => p.ready);
+      const totalModels = ready.reduce((n, p) => n + (p.info.models || []).length, 0);
+      document.getElementById("providersSummary").textContent = `${ready.length} ready · ${totalModels} models`;
+
+      const filtered = all.filter((p) => {
+        if (!q) return true;
+        const models = (p.info.models || []).map((m) => `${m.id} ${m.label}`).join(" ");
+        return `${p.info.id} ${p.info.displayName} ${p.info.isolationTier} ${models}`.toLowerCase().includes(q);
+      });
+
+      if (!filtered.length) {
+        box.append(el("div", { class: "empty" }, "No matching local providers."));
+        return;
+      }
+
+      for (const p of filtered) {
+        const models = p.info.models || [];
+        const expanded = expandedProviderIds.has(p.info.id) || Boolean(q);
+        const item = el("div", { class: "provider-item" },
+          el("div", {
+            class: "provider-head",
+            onClick: () => {
+              if (expandedProviderIds.has(p.info.id)) expandedProviderIds.delete(p.info.id);
+              else expandedProviderIds.add(p.info.id);
+              renderProviders();
+            },
+          },
+            el("div", { style: "display:flex; align-items:center; gap:8px; flex-wrap:wrap;" },
+              el("strong", { style: "font-size:13.5px;" }, p.info.displayName),
+              el("span", { class: "sub mono" }, p.info.id),
+              p.ready ? tierPill(p.info.isolationTier) : el("span", { class: "pill danger" }, "Needs login"),
+            ),
+            el("span", { class: "sub" }, `${models.length} model${models.length === 1 ? "" : "s"} ${expanded ? "▾" : "▸"}`),
+          ),
+        );
+
+        if (expanded && models.length) {
+          const matching = q
+            ? models.filter((m) => `${m.id} ${m.label}`.toLowerCase().includes(q))
+            : models;
+          const shown = matching.length ? matching : models;
+          item.append(el("div", { class: "provider-models" },
+            shown.map((m) => m.label || m.id).join(" · "),
+          ));
+        }
+        box.append(item);
+      }
+    }
+
+    async function loadOverview() {
+      const data = await api("/api/overview");
+      if (!data || !data.ok) return;
+      overviewData = data;
+      const ready = (data.providers || []).filter((p) => p.ready);
+      const totalModels = ready.reduce((n, p) => n + (p.info.models || []).length, 0);
+      const meta = document.getElementById("meta");
+      meta.replaceChildren(
+        el("span", { class: "status-dot" }),
+        el("span", {}, `${data.bridgeName || "Aslan"} · ${ready.length} providers · ${totalModels} models`),
+      );
+      renderConnections();
+      renderProviders();
+    }
+
+    async function loadExistingThreads() {
+      const r = await api("/api/control/existing-threads");
+      if (r && r.ok) {
+        existingThreads = r.threads || [];
+        allowedThreadSet = new Set(r.allowedThreads || []);
+        renderExposedThreads();
+        renderConnections();
+      }
+    }
+
+    document.getElementById("clearRevokedBtn").addEventListener("click", async (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      const res = await api("/api/consumers/clear-revoked", "POST");
+      if (res.ok) {
+        showToast(`Cleared ${res.removed || 0} revoked/expired connection(s)`);
+        await loadOverview();
+      }
+    });
+
+    document.getElementById("pairToggleBtn").addEventListener("click", () => {
+      const d = document.getElementById("pairDrawer");
+      d.hidden = !d.hidden;
+      if (!d.hidden) document.getElementById("consumerUrl").focus();
+    });
+    document.getElementById("pairCloseBtn").addEventListener("click", () => {
+      document.getElementById("pairDrawer").hidden = true;
+    });
+
+    document.getElementById("inspectBtn").addEventListener("click", async () => {
+      const url = document.getElementById("consumerUrl").value.trim();
+      const out = document.getElementById("inspectOut");
+      out.hidden = false;
+      out.textContent = "Inspecting…";
+      const r = await api("/api/consumers/discover", "POST", { url });
+      out.replaceChildren();
+      if (!r.ok) {
+        out.append(el("span", { style: "color:#fca5a5;" }, `Error: ${r.error}`));
+      } else {
+        const tools = (r.wellKnown.requestedCapabilities.tools || []).map((t) => t.name).join(", ") || "none";
+        const ttlPart = r.maxSessionTtlDisplay ? ` · TTL: auto-expires after ${r.maxSessionTtlDisplay}` : "";
+        const cmd = `aslan add ${r.origin}`;
+        out.append(
+          el("div", { style: "margin-bottom:8px;" }, `Verified ${r.wellKnown.app.name} (${r.origin}) · tools: ${tools}${ttlPart}`),
+          el("div", { class: "cmd-box" },
+            el("span", {}, cmd),
+            el("button", {
+              class: "sm",
+              onClick: async () => {
+                await navigator.clipboard.writeText(cmd);
+                showToast("Copied command");
+              },
+            }, "Copy"),
+          ),
+        );
+      }
+    });
+
+    document.getElementById("browseThreadsBtn").addEventListener("click", () => {
+      browseThreadsOpen = !browseThreadsOpen;
+      document.getElementById("browseThreadsBtn").textContent = browseThreadsOpen ? "Hide list" : "Browse all";
+      renderExposedThreads();
+    });
+    document.getElementById("threadSearch").addEventListener("input", renderExposedThreads);
+    document.getElementById("providerFilter").addEventListener("input", renderProviders);
+
+    document.getElementById("refreshBtn").addEventListener("click", async () => {
+      await api("/api/providers/refresh", "POST");
+      await Promise.all([loadOverview(), loadExistingThreads()]);
+      showToast("Refreshed providers & threads");
+    });
+
+    loadOverview();
+    loadExistingThreads();
+    // Auto-refresh only when not editing a policy drawer so checkboxes never reset mid-edit.
+    setInterval(() => {
+      if (!openEditorId) loadOverview();
+    }, 6000);
+  </script>
+</body>
+</html>

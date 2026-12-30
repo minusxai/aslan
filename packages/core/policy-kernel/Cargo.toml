@@ -1,0 +1,6 @@
+[package]
+name = "policy-kernel"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Pure, zero-dependency Aslan authorization, isolation, and turn-lifecycle kernel verified in Lean 4 via Charon + Aeneas"

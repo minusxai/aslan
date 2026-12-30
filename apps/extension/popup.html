@@ -1,0 +1,315 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Aslan</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <div id="app" class="app-shell">
+      <header class="topbar">
+        <div class="brand">
+          <img class="brand-icon" src="icons/icon48.png" alt="Aslan" width="24" height="24" />
+          <div class="brand-meta">
+            <div class="brand-title">Aslan</div>
+            <div id="brand-subtitle" class="brand-subtitle">Local companion</div>
+          </div>
+        </div>
+        <div class="topbar-actions">
+          <span id="status-pill" class="status-pill is-disconnected">
+            <span class="status-dot"></span>
+            <span id="status-label">Disconnected</span>
+          </span>
+          <button id="btn-sync" class="icon-btn" type="button" title="Sync scripts & refresh">↻</button>
+          <button id="btn-toggle-connect" class="btn btn-ghost btn-xs" type="button">Connect</button>
+        </div>
+      </header>
+
+      <section id="connect-bar" class="connect-bar" hidden>
+        <form id="connect-form" class="connect-form">
+          <label class="sr-only" for="connect-input">Aslan URL or token</label>
+          <input
+            id="connect-input"
+            class="input"
+            type="text"
+            autocomplete="off"
+            spellcheck="false"
+            placeholder="Paste aslan --web URL or token…"
+          />
+          <button id="btn-connect-submit" class="btn btn-primary btn-sm" type="submit">Connect</button>
+        </form>
+        <div class="connect-meta">
+          <span id="connect-hint" class="muted-text">Default: http://127.0.0.1:4311</span>
+          <button id="btn-disconnect" class="btn-link-danger" type="button" hidden>Disconnect</button>
+        </div>
+        <div id="connect-feedback" class="inline-feedback" hidden></div>
+      </section>
+
+      <section id="userscripts-banner" class="alert-banner" hidden>
+        <div class="alert-copy">
+          <div class="alert-title">Enable "Allow User Scripts" for Aslan in Chrome</div>
+          <div class="alert-body">
+            Chrome requires this toggle in extension details before user scripts can run on matched pages.
+          </div>
+        </div>
+        <button id="btn-open-ext-settings" class="btn btn-warn btn-xs" type="button">
+          Open Settings
+        </button>
+      </section>
+
+      <nav class="tabs" role="tablist" aria-label="Aslan sections">
+        <button id="tab-btn-threads" class="tab-btn is-active" type="button" role="tab" aria-selected="true" data-tab="threads">
+          <span>Threads</span>
+          <span id="count-threads" class="tab-count" hidden>0</span>
+        </button>
+        <button id="tab-btn-scripts" class="tab-btn" type="button" role="tab" aria-selected="false" data-tab="scripts">
+          <span>Scripts</span>
+          <span id="count-scripts" class="tab-count" hidden>0</span>
+        </button>
+        <button id="tab-btn-events" class="tab-btn" type="button" role="tab" aria-selected="false" data-tab="events">
+          <span>Events</span>
+          <span id="count-events" class="tab-count is-pending" hidden>0</span>
+        </button>
+        <button id="tab-btn-pipe" class="tab-btn" type="button" role="tab" aria-selected="false" data-tab="pipe">
+          <span>Pipe</span>
+          <span id="count-pipe" class="tab-count is-live" hidden>0</span>
+        </button>
+      </nav>
+
+      <main class="panels">
+        <!-- THREADS TAB -->
+        <section id="panel-threads" class="panel is-active" role="tabpanel">
+          <div class="panel-toolbar panel-toolbar-split">
+            <input
+              id="thread-search"
+              class="input input-sm"
+              type="search"
+              autocomplete="off"
+              placeholder="Filter threads by title, project, or model…"
+            />
+            <button id="btn-new-thread" class="btn btn-primary btn-xs" type="button">+ New Thread</button>
+          </div>
+
+          <form id="new-thread-form" class="script-form new-thread-form" hidden>
+            <div class="form-header">
+              <span class="form-title">New Thread</span>
+              <button id="btn-cancel-new-thread" class="icon-btn icon-btn-xs" type="button" title="Close">×</button>
+            </div>
+            <div class="field-grid">
+              <div class="field">
+                <label class="field-label" for="new-thread-provider">Provider</label>
+                <select id="new-thread-provider" class="select"></select>
+              </div>
+              <div class="field">
+                <label class="field-label" for="new-thread-model">Model</label>
+                <select id="new-thread-model" class="select"></select>
+              </div>
+            </div>
+            <div class="field">
+              <label class="field-label" for="new-thread-title">Title (optional)</label>
+              <input
+                id="new-thread-title"
+                class="input input-sm"
+                type="text"
+                autocomplete="off"
+                placeholder="e.g. Page summary"
+              />
+            </div>
+            <div id="new-thread-error" class="inline-feedback is-error" hidden></div>
+            <div class="form-actions">
+              <button id="btn-cancel-new-thread-footer" class="btn btn-ghost btn-xs" type="button">Cancel</button>
+              <button id="btn-create-thread" class="btn btn-primary btn-xs" type="submit">Create Thread</button>
+            </div>
+          </form>
+
+          <div id="threads-list" class="scroll-list"></div>
+          <div id="thread-reply-box" class="reply-box" hidden>
+            <div class="reply-box-head">
+              <span id="thread-reply-meta" class="reply-meta">Reply</span>
+              <div class="reply-box-actions">
+                <button id="btn-cancel-turn" class="btn btn-danger-soft btn-2xs" type="button" hidden>Stop</button>
+                <button id="btn-close-reply" class="icon-btn icon-btn-xs" type="button" title="Dismiss">×</button>
+              </div>
+            </div>
+            <pre id="thread-reply-body" class="reply-body"></pre>
+          </div>
+          <form id="thread-composer" class="composer">
+            <div class="composer-head">
+              <span id="composer-target" class="composer-target">Select a thread above to message</span>
+              <button id="btn-insert-page" class="btn btn-ghost btn-2xs" type="button" title="Insert current tab title and URL">
+                + Page URL
+              </button>
+            </div>
+            <div class="composer-row">
+              <textarea
+                id="composer-input"
+                class="textarea composer-textarea"
+                rows="2"
+                placeholder="Send a message to the selected thread… (⌘/Ctrl+Enter)"
+              ></textarea>
+              <button id="btn-send-thread" class="btn btn-primary btn-sm" type="submit" disabled>Send</button>
+            </div>
+          </form>
+        </section>
+
+        <!-- SCRIPTS TAB -->
+        <section id="panel-scripts" class="panel" role="tabpanel" hidden>
+          <div class="panel-toolbar panel-toolbar-split">
+            <span id="scripts-summary" class="muted-text">0 scripts</span>
+            <button id="btn-new-script" class="btn btn-primary btn-xs" type="button">+ New Script</button>
+          </div>
+
+          <form id="script-form" class="script-form" hidden>
+            <div class="form-header">
+              <span id="script-form-title" class="form-title">New Script</span>
+              <button id="btn-cancel-script" class="icon-btn icon-btn-xs" type="button" title="Close">×</button>
+            </div>
+
+            <div class="field">
+              <label class="field-label" for="script-name">Name</label>
+              <input id="script-name" class="input input-sm" type="text" required placeholder="e.g. Page watcher" />
+            </div>
+
+            <div class="field">
+              <div class="field-label-row">
+                <label class="field-label" for="script-matches">URL match patterns</label>
+                <button id="btn-add-current-tab" class="btn btn-ghost btn-2xs" type="button">+ Current tab</button>
+              </div>
+              <textarea
+                id="script-matches"
+                class="textarea textarea-mono"
+                rows="2"
+                required
+                placeholder="https://example.com/*"
+              ></textarea>
+            </div>
+
+            <div class="field">
+              <label class="field-label" for="script-thread-filter">Target thread</label>
+              <input
+                id="script-thread-filter"
+                class="input input-xs"
+                type="search"
+                autocomplete="off"
+                placeholder="Search threads…"
+              />
+              <select id="script-thread-select" class="select"></select>
+            </div>
+
+            <div class="field-grid">
+              <div class="field">
+                <label class="field-label" for="script-world">World</label>
+                <select id="script-world" class="select">
+                  <option value="USER_SCRIPT">USER_SCRIPT (aslan API)</option>
+                  <option value="MAIN">MAIN (page context)</option>
+                </select>
+              </div>
+              <div class="field field-checks">
+                <label class="checkbox-label">
+                  <input id="script-autosend" type="checkbox" />
+                  <span>Auto-send events</span>
+                </label>
+                <label class="checkbox-label">
+                  <input id="script-enabled" type="checkbox" checked />
+                  <span>Enabled</span>
+                </label>
+              </div>
+            </div>
+
+            <div class="field">
+              <label class="field-label" for="script-code">JavaScript code</label>
+              <textarea
+                id="script-code"
+                class="textarea textarea-mono textarea-code"
+                rows="6"
+                required
+                spellcheck="false"
+                placeholder="// Buffer context locally (zero daemon cost):&#10;// aslan.buffer.push({ title: document.title, at: Date.now() });&#10;// Trigger an event to your bound thread:&#10;// aslan.notify(&quot;event&quot;, { recent: aslan.buffer.get(10) });"
+              ></textarea>
+            </div>
+
+            <div id="script-form-error" class="inline-feedback is-error" hidden></div>
+
+            <div class="form-actions">
+              <button id="btn-cancel-script-footer" class="btn btn-ghost btn-xs" type="button">Cancel</button>
+              <button id="btn-save-script" class="btn btn-primary btn-xs" type="submit">Save Script</button>
+            </div>
+          </form>
+
+          <div id="scripts-list" class="scroll-list"></div>
+        </section>
+
+        <!-- EVENTS TAB -->
+        <section id="panel-events" class="panel" role="tabpanel" hidden>
+          <div class="panel-toolbar panel-toolbar-split">
+            <span id="events-summary" class="muted-text">0 events</span>
+            <button id="btn-refresh-events" class="btn btn-ghost btn-xs" type="button">Refresh</button>
+          </div>
+          <div id="events-list" class="scroll-list"></div>
+        </section>
+
+        <!-- LOCAL PIPE TAB -->
+        <section id="panel-pipe" class="panel" role="tabpanel" hidden>
+          <div class="panel-toolbar panel-toolbar-split">
+            <span id="pipe-summary" class="muted-text">Direct tab ↔ localhost pipe</span>
+            <span id="pipe-state-pill" class="pill pill-dismissed">Idle</span>
+          </div>
+          <div class="scroll-list">
+            <div class="card">
+              <div class="card-title">Current Tab</div>
+              <div id="pipe-tab-label" class="card-sub">Detecting active tab…</div>
+              <form id="pipe-form" class="pipe-form">
+                <div class="field">
+                  <label class="field-label" for="pipe-ws-url">Loopback WebSocket URL</label>
+                  <input
+                    id="pipe-ws-url"
+                    class="input input-sm textarea-mono"
+                    type="text"
+                    autocomplete="off"
+                    spellcheck="false"
+                    placeholder="ws://127.0.0.1:8765"
+                  />
+                </div>
+                <div class="pipe-checks">
+                  <label class="checkbox-label">
+                    <input id="pipe-capture-audio" type="checkbox" checked />
+                    <span>Stream tab audio (16 kHz PCM)</span>
+                  </label>
+                  <label class="checkbox-label">
+                    <input id="pipe-include-mic" type="checkbox" />
+                    <span>Include microphone</span>
+                  </label>
+                </div>
+                <div id="pipe-feedback" class="inline-feedback" hidden></div>
+                <div class="form-actions">
+                  <button id="btn-pipe-stop" class="btn btn-danger-soft btn-xs" type="button" hidden>Stop Pipe</button>
+                  <button id="btn-pipe-start" class="btn btn-primary btn-xs" type="submit">Start Pipe</button>
+                </div>
+              </form>
+            </div>
+
+            <div id="pipe-stats-card" class="card" hidden>
+              <div class="card-top">
+                <span class="card-title">Live Stream</span>
+                <span id="pipe-stats-meta" class="muted-text">0 frames</span>
+              </div>
+              <div id="pipe-stats-detail" class="card-sub"></div>
+              <div id="pipe-recent-list" class="pipe-recent-list"></div>
+            </div>
+
+            <div class="card">
+              <div class="card-title">Script API</div>
+              <div class="card-sub">
+                Scripts on this tab receive messages via <code>localPipe.onMessage(fn)</code> and send via
+                <code>localPipe.send(data)</code>. Add <code>// @runAt document_start</code> to run before page load.
+              </div>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <script type="module" src="popup.js"></script>
+  </body>
+</html>

@@ -1,0 +1,17 @@
+{
+  "name": "aslan-monorepo",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "scripts": {
+    "dev:home": "pnpm --filter @aslan/home dev",
+    "test:ts": "pnpm -r test",
+    "verify": "bash packages/scripts/verify.sh --check"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2"
+  }
+}

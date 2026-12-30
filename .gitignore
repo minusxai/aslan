@@ -1,0 +1,11 @@
+node_modules/
+dist/
+target/
+.lake/
+*.llbc
+*.log
+.DS_Store
+.aslan-test-*
+packages/core/target/
+packages/proofs/.lake/
+apps/home/.aslan-demo-state.json
