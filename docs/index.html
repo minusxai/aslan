@@ -141,7 +141,7 @@ cargo install --locked --path packages/core/aslan-cli</pre><button data-copy-tar
         <p>Start with a chat. You decide what else your agent can see or do.</p>
         <ul class="defaults">
           <li><strong>You choose the sites.</strong> Give access to one HTTPS site at a time. Sharing your list of open tabs is a separate choice.</li>
-          <li><strong>You review scripts.</strong> Check the code and the page before it runs. Saved scripts can run again on approved pages.</li>
+          <li><strong>Scripts ask first.</strong> Review each agent request by default, or allow automatic runs on trusted sites. Block rules always win.</li>
           <li><strong>Audio starts off.</strong> Tab audio and your microphone each require a separate choice.</li>
           <li><strong>No telemetry.</strong> Aslan sends no usage analytics to us. Your agent may use a cloud provider.</li>
         </ul>
@@ -149,7 +149,10 @@ cargo install --locked --path packages/core/aslan-cli</pre><button data-copy-tar
         <p><a href="./privacy.html">Read the privacy policy →</a></p>
         <details><summary>More Chrome settings</summary>
         <h3>Run a script</h3>
-        <p>Enable <strong>Allow User Scripts</strong> in Chrome’s extension details. Review the target and code, then choose <strong>Run once</strong> or <strong>Reject</strong>. For saved scripts, open <strong>Scripts → Review</strong> and check the matching sites and destination.</p>
+        <p>Enable <strong>Allow User Scripts</strong> in Chrome’s extension details. Review the target and code, then choose <strong>Run once</strong> or <strong>Reject</strong>. Saved scripts still need separate approval.</p>
+        <h3>Choose when agents can act</h3>
+        <p>In <strong>Scripts → Agent browser access</strong>, choose specific sites or all permitted sites. Use <code>example.com</code> for one domain or <code>*.example.com</code> for its subdomains. <strong>Block</strong> overrides automatic approval. Rules cover every port.</p>
+        <p>All connected agents can act as you on approved pages. The <strong>AUTO</strong> badge shows when this is enabled. <strong>Stop auto-approval</strong> restores review for future requests. It leaves Chrome site permissions in place and cannot undo actions already taken.</p>
           <h3>Auto-connect on startup</h3>
           <p>Copy the extension ID from Chrome. Replace <code>EXTENSION_ID</code> below, run the command and reload the extension.</p>
           <div class="snippet"><pre id="host-command">aslan ext install-host --ext-id EXTENSION_ID</pre><button data-copy-target="host-command">Copy</button></div>

@@ -2,7 +2,7 @@
 # Install Aslan for the current user. No sudo or shell profile changes.
 set -eu
 install_aslan() (
-  version=v0.1.1
+  version=v0.1.2
   platform=$(uname -s)-$(uname -m)
   case "$platform" in
     Darwin-arm64|Darwin-x86_64|Linux-x86_64|Linux-aarch64) ;;

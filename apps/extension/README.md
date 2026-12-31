@@ -82,6 +82,17 @@ Optional leading `// @directive` comments (any order at the top of a script):
 - `// @allFrames true` (also inject into iframes)
 - `// @openTabs true` (also execute immediately on matching already-open tabs)
 
+### Agent browser access
+
+Open **Scripts → Agent browser access**. Chrome’s **Allow User Scripts** and site permissions are still required.
+
+- **Ask every time** is the default. Allow rules are paused.
+- **Always allow on specific sites** skips review for matching domains. Enter a host and click **Allow**. Other sites still ask.
+- **Always allow on all permitted sites** covers every host Chrome permits, including HTTP loopback. **Grant access to all HTTPS sites** requests broad Chrome access, including page reads. You can remove that permission separately.
+- **Block** wins in every mode. Use `example.com` for the exact host and `*.example.com` for its subdomains. Rules cover all ports. A blocked target frame cancels the entire call.
+
+All connected agents share these permissions. They can use signed-in accounts and transmit page data. The **AUTO** badge signals automatic approval. **Stop auto-approval** returns to manual review for future calls. It cannot interrupt already injected code. Disconnecting clears the domain rules. These settings govern `browser_run_script` only. Page reads, tab listing and saved script approvals remain separate.
+
 ### Generic Browser Tools (Zero-CDP `consumer.tool.call`)
 When connected to `ws://127.0.0.1:<port>/aslan/ws`, the extension advertises three generic tools to authorized local providers, gated by the **Allow consumer tools** toggle in the Control Panel (`policy-kernel`):
 - `browser_list_tabs` — with tab list permission, list open Chrome tabs (`tabId`, `windowId`, `active`, `title`, `url`, `status`) with optional `urlIncludes` filter.
