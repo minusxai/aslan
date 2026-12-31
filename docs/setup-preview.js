@@ -13,7 +13,7 @@
     "T3 Code": ["t3-code.svg", "t3:codex"],
     "Ollama": ["ollama.svg", "ollama"],
   };
-  const computers = { mac: ["Mac", "mac.svg"], linux: ["Linux", "linux.svg"] };
+  const computers = { mac: ["Mac", "mac.svg"], linux: ["Linux", "linux.svg"], windows: ["Windows", "windows.svg"] };
 
   function el(tag, className, ...children) {
     const node = document.createElement(tag);
@@ -45,14 +45,14 @@
       root.setAttribute("role", "img");
       container.replaceChildren(root);
     }
-    const [label, file] = computers[os] || ["Other computer"];
+    const [label, file] = computers[os] || ["Your computer"];
     const computer = root.querySelector(".sp-computer");
     if (computer.textContent !== label) {
       computer.replaceChildren(file ? logo(file) : el("span", "sp-monitor"), el("span", "", label));
     }
 
     const names = [...new Set(selected || [])].map((name) => tools[name] ? name : "Other AI");
-    const wanted = ["Chrome", ...(names.length ? names : ["Your AI"])];
+    const wanted = !os || os === "windows" ? ["Chrome"] : ["Chrome", ...(names.length ? names : ["Your AI"])];
     // Keep the tiles already shown so only a newly picked tool moves.
     const shown = new Map([...root.querySelectorAll(".sp-app")].map((node) => [node.dataset.name, node]));
     root.querySelector(".sp-apps").replaceChildren(...wanted.map((name) => {

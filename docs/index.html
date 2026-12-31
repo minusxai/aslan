@@ -9,13 +9,13 @@
   <link rel="stylesheet" href="./theme.css">
   <link rel="stylesheet" href="./protocol.css?v=guide">
   <link rel="stylesheet" href="./setup-preview.css">
-  <script src="./setup-preview.js" defer></script>
+  <script src="./setup-preview.js?v=windows" defer></script>
   <link rel="stylesheet" href="./chrome-guide.css">
   <script src="./chrome-guide.js" defer></script>
   <link rel="stylesheet" href="./try-tasks.css">
   <script src="./try-tasks.js?v=3" defer></script>
   <script src="./speech.js" defer></script>
-  <script src="./protocol.js?v=signin" defer></script>
+  <script src="./protocol.js?v=windows" defer></script>
   <script src="./copy.js" defer></script>
 </head>
 <body>
@@ -47,7 +47,7 @@
             <span data-chrome>Estimated setup time with Chrome and your AI agent ready.</span><span data-dev hidden>You choose what to share.</span>
           </div>
         </div>
-        <section class="examples" data-chrome aria-label="Interactive examples of tasks for Aslan">
+        <section class="examples" id="interactive-demo" tabindex="-1" data-chrome aria-label="Interactive examples of tasks for Aslan">
           <link rel="stylesheet" href="./examples.css?v=5">
           <script src="./examples.js?v=5" defer></script>
           <svg width="0" height="0" class="sprite" aria-hidden="true"><defs>
@@ -163,7 +163,7 @@
             <div id="step-0" class="step">
               <h3>Before you start</h3>
               <div class="choices">
-                <label>My computer<select id="os"><option value="mac">Mac</option><option value="linux">Linux</option><option value="other">Other</option></select></label>
+                <label>My computer<select id="os"><option value="" disabled>Choose a computer</option><option value="mac">Mac</option><option value="linux">Linux</option><option value="windows">Windows</option></select></label>
               </div>
               <fieldset id="ai">
                 <legend>My AI tools <span>(select all that apply)</span></legend>
@@ -230,6 +230,7 @@
           <div class="navigation">
             <button id="back" disabled>Back</button>
             <span id="progress"></span>
+            <a class="primary" id="try-demo" href="#interactive-demo" hidden>Try the browser demo →</a>
             <button class="primary" id="next" disabled>Next →</button>
           </div>
         </div>

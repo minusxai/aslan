@@ -5,12 +5,15 @@ const os = byId("os");
 const ai = byId("ai");
 const platform = navigator.userAgentData?.platform || navigator.platform;
 os.value = /Android|iPhone|iPad|CrOS/.test(navigator.userAgent) || (/mac/i.test(platform) && navigator.maxTouchPoints > 1)
-  ? "other" : /mac/i.test(platform) ? "mac" : /Linux/.test(platform) ? "linux" : "other";
+  ? "" : /^Win/i.test(platform) ? "windows" : /mac/i.test(platform) ? "mac" : /Linux/.test(platform) ? "linux" : "";
 
 function updateSetup() {
   const mac = os.value === "mac";
+  const supported = mac || os.value === "linux";
+  ai.hidden = byId("checks").hidden = byId("next").hidden = !supported;
+  byId("try-demo").hidden = supported;
   const selected = [...ai.querySelectorAll("input:checked")].map(input => input.value);
-  if (current < 2) renderSetupPreview(byId("diagram"), stages[current][0], os.value, selected);
+  if (current < 2) renderSetupPreview(byId("diagram"), stages[current][0], os.value, supported ? selected : []);
   const hints = [];
   if (selected.includes("Codex")) hints.push(mac ? "Aslan can find the Codex app on your Mac." : "Sign in to Codex in Terminal.");
   if (selected.includes("Claude Code")) hints.push("Claude Desktop also needs Claude Code.");
@@ -21,10 +24,12 @@ function updateSetup() {
   const signIn = "I’ve signed in to " + tools;
   byId("ai-check").textContent = !selected.includes("Ollama") ? signIn + "." :
     accounts.length ? signIn + " and started Ollama with a model." : "Ollama is running with a model.";
-  byId("hint").textContent = os.value === "other" ? "You’ll need a Mac or Linux computer to install Aslan." :
+  byId("hint").textContent = !supported ?
+    (os.value === "windows" ? "Aslan isn’t available on Windows yet. " : "") +
+    "Use a Mac or Linux computer to install Aslan, or try the demo here without installing anything." :
     hints.join(" ") || "Aslan finds supported AI tools automatically.";
   byId("terminal-help").textContent = mac ? "Press Command + Space, type “Terminal” and press Return." : "Search your apps for “Terminal”.";
-  const ready = os.value !== "other" && byId("chrome-ready").checked && byId("signed").checked;
+  const ready = supported && byId("chrome-ready").checked && byId("signed").checked;
   byId("next").disabled = current === 0 && !ready;
   buttons.forEach((button, index) => { button.disabled = index > 0 && !ready; });
 }
