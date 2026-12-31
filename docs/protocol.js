@@ -4,8 +4,8 @@ const byId = (id) => document.getElementById(id);
 const os = byId("os");
 const ai = byId("ai");
 const platform = navigator.userAgentData?.platform || navigator.platform;
-os.value = /Android|iPhone|iPad|CrOS/.test(navigator.userAgent) || (/Mac/.test(platform) && navigator.maxTouchPoints > 1)
-  ? "other" : /Mac/.test(platform) ? "mac" : /Linux/.test(platform) ? "linux" : "other";
+os.value = /Android|iPhone|iPad|CrOS/.test(navigator.userAgent) || (/mac/i.test(platform) && navigator.maxTouchPoints > 1)
+  ? "other" : /mac/i.test(platform) ? "mac" : /Linux/.test(platform) ? "linux" : "other";
 
 function updateSetup() {
   const mac = os.value === "mac";
