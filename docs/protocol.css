@@ -208,3 +208,26 @@ figure img { width: 100%; height: auto; display: block; border: 1px solid #bcc8e
   #step-1 .command:first-of-type { grid-template-columns: minmax(0,1fr) auto; gap: 8px }
   #step-1 .command:first-of-type span { display: none }
 }
+
+.chrome-hero { font-size: clamp(44px, 4.9vw, 66px); line-height: 1.04 }
+.practical { padding-block: 52px }
+.practical .section-head { margin-bottom: 24px }
+.practical .lead { margin-top: 12px; font-size: 17px; max-width: 68ch }
+.example-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px }
+.example-card { background: var(--sky); border: 1px solid var(--line); border-radius: 16px; padding: 24px }
+.example-card h3 { font-size: 20px; margin-bottom: 10px }
+.example-card p { font-size: 15px; line-height: 1.55 }
+.example-card strong { color: var(--ink) }
+.prereqs { background: var(--sky); border: 1px solid var(--line); border-radius: 14px; padding: 18px 22px; margin-bottom: 20px }
+.prereqs p { max-width: none; font-size: 15px; line-height: 1.55 }
+.prereqs p + p { margin-top: 8px }
+.prereqs strong { color: var(--ink) }
+@media (max-width: 970px) {
+  .example-grid { grid-template-columns: minmax(0, 1fr); gap: 14px }
+}
+@media (max-width: 620px) {
+  .chrome-hero { font-size: clamp(36px, 10.6vw, 50px) }
+  .practical { padding-block: 36px }
+  .example-card { padding: 18px }
+  .prereqs { padding: 14px 16px }
+}
