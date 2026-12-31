@@ -93,7 +93,7 @@ pub async fn run_turn(mut ctx: TurnRunContext) -> Result<String> {
     let _cleanup = TempDirGuard(temp_dir.clone());
 
     let effective_prompt = format_prompt_with_history(&ctx.history, &ctx.prompt);
-    let mut cmd = Command::new("pi");
+    let mut cmd = Command::new(find_in_path_or_local("pi").context("pi CLI not found")?);
     cmd.args([
         "--print",
         "--mode",

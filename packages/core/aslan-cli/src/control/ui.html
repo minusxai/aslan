@@ -549,12 +549,13 @@
       <div class="panel-head">
         <div class="panel-title-group">
           <h2>Exposed Existing Threads <span id="extThreadsSummary" class="pill ok">0 exposed</span></h2>
-          <span class="sub">Default-deny (Lean 4 policy-kernel): your browser companion can only access threads listed here.</span>
+          <span class="sub">Chrome can continue only the conversations you share here. Sharing a model keeps its past chats private.</span>
         </div>
         <button id="browseThreadsBtn" class="sm">Browse all</button>
       </div>
       <div id="exposedThreadsList" class="exposed-chips"></div>
       <div class="thread-picker-box">
+        <select id="threadHarness" aria-label="Filter by harness"><option value="">All harnesses</option></select>
         <input id="threadSearch" type="search" placeholder="Search existing local threads to expose…" autocomplete="off" />
         <div id="threadPickerResults" class="picker-results" hidden></div>
       </div>
@@ -885,15 +886,33 @@
       }
     }
 
-    async function saveAllowedThreads() {
-      const res = await api("/api/control/ext-threads", "POST", { allowedThreads: Array.from(allowedThreadSet) });
-      if (res.ok) {
+    async function saveAllowedThreads(id, share) {
+      const next = new Set(allowedThreadSet);
+      if (share) next.add(id);
+      else next.delete(id);
+      try {
+        const res = await api("/api/control/ext-threads", "POST", { allowedThreads: Array.from(next) });
+        if (!res.ok) throw new Error();
         allowedThreadSet = new Set(res.allowedThreads || []);
         renderExposedThreads();
         renderConnections();
+        return true;
+      } catch {
+        showToast("Could not save thread access. Refresh and try again.");
+        return false;
       }
     }
 
+    const harnessFilter = document.getElementById("threadHarness");
+    const harnessNames = { codex: "Codex", claude: "Claude Code", pi: "Pi", agy: "Antigravity", t3: "T3 Code" };
+    const threadHarness = t => t.providerId.split(":")[0];
+    function threadMeta(t) {
+      const harness = threadHarness(t);
+      return [harnessNames[harness] || harness, t.providerId.split(":").slice(1).join(":"),
+        t.model, t.workspaceRoot || t.projectTitle, t.updatedAt?.slice(0, 10), t.id.slice(-8),
+        t.isolationTier === "controls_host" ? "May use local files and commands" : ""].filter(Boolean).join(" · ");
+    }
+    let threadLimit = 40;
     function renderExposedThreads() {
       const exposedBox = document.getElementById("exposedThreadsList");
       const pickerBox = document.getElementById("threadPickerResults");
@@ -909,7 +928,7 @@
       } else {
         for (const id of allowedThreadSet) {
           const t = byId.get(id);
-          const meta = t ? [t.projectTitle, t.providerId, t.model, id.slice(0, 8)].filter(Boolean).join(" · ") : id;
+          const meta = t ? threadMeta(t) : id;
           exposedBox.append(el("div", { class: "exposed-row" },
             el("div", {},
               el("div", { style: "font-weight:600; font-size:13.5px;" }, t ? (t.title || id) : id),
@@ -918,8 +937,7 @@
             el("button", {
               class: "danger sm",
               onClick: async () => {
-                allowedThreadSet.delete(id);
-                await saveAllowedThreads();
+                if (!await saveAllowedThreads(id, false)) return;
                 showToast("Revoked thread access");
               },
             }, "Revoke"),
@@ -933,8 +951,9 @@
 
       const candidates = existingThreads.filter((t) => {
         if (allowedThreadSet.has(t.id)) return false;
+        if (harnessFilter.value && threadHarness(t) !== harnessFilter.value) return false;
         if (!query) return true;
-        return `${t.title} ${t.projectTitle || ""} ${t.providerId} ${t.model} ${t.id}`.toLowerCase().includes(query);
+        return `${t.title} ${threadMeta(t)} ${t.providerId} ${t.model} ${t.id}`.toLowerCase().includes(query);
       });
 
       if (!candidates.length) {
@@ -943,8 +962,8 @@
         return;
       }
 
-      for (const t of candidates.slice(0, 40)) {
-        const meta = [t.projectTitle, t.providerId, t.model].filter(Boolean).join(" · ");
+      for (const t of candidates.slice(0, threadLimit)) {
+        const meta = threadMeta(t);
         pickerBox.append(el("div", { class: "picker-row" },
           el("div", { style: "min-width:0; flex:1;" },
             el("div", { style: "font-weight:550; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" }, t.title || t.id),
@@ -953,14 +972,23 @@
           el("button", {
             class: "sm",
             onClick: async () => {
-              allowedThreadSet.add(t.id);
+              if (!await saveAllowedThreads(t.id, true)) return;
               document.getElementById("threadSearch").value = "";
               browseThreadsOpen = false;
-              await saveAllowedThreads();
+              document.getElementById("browseThreadsBtn").textContent = "Browse all";
+              renderExposedThreads();
               showToast(`Exposed "${t.title || t.id}"`);
             },
           }, "Expose"),
         ));
+      }
+      if (candidates.length > threadLimit) {
+        pickerBox.append(el("button", { class: "sm", onClick: () => {
+          const top = pickerBox.scrollTop;
+          threadLimit += 40;
+          renderExposedThreads();
+          pickerBox.scrollTop = top;
+        } }, "Show more"));
       }
     }
 
@@ -1044,6 +1072,11 @@
       const r = await api("/api/control/existing-threads");
       if (r && r.ok) {
         existingThreads = r.threads || [];
+        const selected = harnessFilter.value;
+        harnessFilter.replaceChildren(new Option("All harnesses", ""));
+        for (const key of new Set(existingThreads.map(threadHarness))) {
+          harnessFilter.add(new Option(harnessNames[key] || key, key, false, key === selected));
+        }
         allowedThreadSet = new Set(r.allowedThreads || []);
         renderExposedThreads();
         renderConnections();
@@ -1103,7 +1136,16 @@
       document.getElementById("browseThreadsBtn").textContent = browseThreadsOpen ? "Hide list" : "Browse all";
       renderExposedThreads();
     });
-    document.getElementById("threadSearch").addEventListener("input", renderExposedThreads);
+    harnessFilter.addEventListener("change", () => {
+      threadLimit = 40;
+      browseThreadsOpen = true;
+      document.getElementById("browseThreadsBtn").textContent = "Hide list";
+      renderExposedThreads();
+    });
+    document.getElementById("threadSearch").addEventListener("input", () => {
+      threadLimit = 40;
+      renderExposedThreads();
+    });
     document.getElementById("providerFilter").addEventListener("input", renderProviders);
 
     document.getElementById("refreshBtn").addEventListener("click", async () => {

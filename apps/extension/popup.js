@@ -426,7 +426,7 @@ function renderStatus() {
   const transportLabel = st.wsConnected ? "WS" : st.reachable ? "HTTP only" : "offline";
   dom.connectHint.textContent = st.connected
     ? `Daemon: ${st.baseUrl} · ${transportLabel}${st.lastRevision !== null ? ` · rev ${st.lastRevision}` : ""}`
-    : `Default: ${DEFAULT_BASE_URL}`;
+    : "Run aslan --web in Terminal. Copy the link after Local Control Panel, including ?token= and the secret. Keep it private.";
   dom.btnDisconnect.hidden = !st.connected;
 
   if (st.lastSyncError && st.connected && !st.reachable) {
@@ -748,8 +748,9 @@ function renderThreads() {
     const pills = [];
     if (thread.projectTitle) {
       pills.push(el("span", { className: "pill pill-accent", text: thread.projectTitle }));
-    } else if (thread.source === "existing") {
-      pills.push(el("span", { className: "pill pill-accent", text: "existing" }));
+    }
+    if (thread.source === "existing") {
+      pills.push(el("span", { className: "pill pill-accent", text: thread.providerId || "existing" }));
     } else if (thread.providerId) {
       pills.push(el("span", { className: "pill pill-accent", text: thread.providerId }));
     }
@@ -817,7 +818,7 @@ function populateScriptThreadSelect(selectedThreadId = "") {
 
     const parts = [thread.title || thread.id];
     if (thread.projectTitle) parts.push(thread.projectTitle);
-    else if (thread.providerId) parts.push(thread.providerId);
+    if (thread.providerId) parts.push(thread.providerId);
     if (thread.model) parts.push(thread.model);
     const opt = el("option", { value: thread.id, text: parts.join(" · ") });
     if (thread.id === selectedThreadId) {

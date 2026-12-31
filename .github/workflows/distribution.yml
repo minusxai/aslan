@@ -3,6 +3,14 @@ on: workflow_dispatch
 permissions:
   contents: read
 jobs:
+  windows-extension:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --test apps/extension/test/extension.test.mjs
   build:
     strategy:
       fail-fast: false
@@ -25,6 +33,7 @@ jobs:
       - working-directory: packages/core
         run: cargo build --locked --release --bin aslan
       - run: node packages/scripts/test-demo.mjs packages/core/target/release/aslan
+      - run: node packages/scripts/test-native-threads.mjs packages/core/target/release/aslan
       - name: Package CLI and unpacked extension
         run: |
           mkdir -p bundle/extension

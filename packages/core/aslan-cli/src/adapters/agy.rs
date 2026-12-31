@@ -1,4 +1,4 @@
-//! Direct Antigravity CLI adapter (`agy --print --output-format text`, `controls_host`).
+//! Direct Antigravity CLI adapter (`agy --output-format text`, `controls_host`).
 
 use anyhow::{Context, Result};
 use aslan_protocol::{IsolationTier, ModelInfo, ProviderInfo};
@@ -289,7 +289,7 @@ pub fn discover_unauthenticated() -> Option<DiscoveredProvider> {
     })
 }
 
-pub async fn run_turn(mut ctx: TurnRunContext) -> Result<String> {
+pub async fn run_turn(ctx: TurnRunContext) -> Result<String> {
     let bin = find_in_path_or_local("agy").context("local `agy` CLI not found")?;
     let temp_dir = create_private_temp_dir("aslan-agy")?;
     let _cleanup = TempDirGuard(temp_dir.clone());
@@ -317,45 +317,49 @@ pub async fn run_turn(mut ctx: TurnRunContext) -> Result<String> {
     let effective_prompt = format!("{tool_instructions}{base_prompt}");
 
     let mut cmd = Command::new(&bin);
-    cmd.args(["--print", "--output-format", "text", "--model", &ctx.model])
-        .current_dir(&temp_dir)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
-    unsafe {
-        cmd.pre_exec(|| {
-            libc::setpgid(0, 0);
-            Ok(())
-        });
-    }
-    let mut child = cmd.spawn().context("failed to spawn `agy`")?;
-    let pid = child.id().unwrap_or(0);
-    if let Some(mut stdin) = child.stdin.take() {
-        stdin.write_all(effective_prompt.as_bytes()).await?;
-        drop(stdin);
-    }
-
-    let output = tokio::select! {
-        _ = ctx.cancel_rx.changed() => {
-            if pid > 0 { kill_process_group(pid); }
-            drop(_tool_server);
-            anyhow::bail!("cancelled");
-        }
-        res = child.wait_with_output() => res?,
-    };
-    drop(_tool_server);
-
-    if !output.status.success() {
-        let err = String::from_utf8_lossy(&output.stderr).trim().to_string();
-        let fallback = String::from_utf8_lossy(&output.stdout).trim().to_string();
-        let detail = if !err.is_empty() { err } else { fallback };
-        anyhow::bail!("agy exited with status {}: {detail}", output.status);
-    }
-    let text = String::from_utf8_lossy(&output.stdout).trim().to_string();
+    cmd.args(["--output-format", "text", "--model", &ctx.model])
+        .current_dir(&temp_dir);
+    let text = run_piped(cmd, &effective_prompt, ctx.cancel_rx).await?;
     if !text.is_empty() {
         (ctx.emit)("text.delta", json!({ "delta": text }));
     }
     Ok(text)
+}
+
+/// Non-interactive stdin selects print mode. Passing --print would consume the
+/// following flag as the prompt and leave our piped message unread.
+pub(super) async fn run_piped(
+    mut cmd: Command,
+    message: &str,
+    mut cancel_rx: tokio::sync::watch::Receiver<bool>,
+) -> Result<String> {
+    anyhow::ensure!(!*cancel_rx.borrow(), "cancelled");
+    anyhow::ensure!(!message.trim().is_empty(), "empty agy prompt");
+    let mut child = cmd
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .process_group(0)
+        .kill_on_drop(true)
+        .spawn()
+        .context("failed to spawn `agy`")?;
+    let pid = child.id().unwrap_or(0);
+    let mut stdin = child.stdin.take().context("missing agy stdin")?;
+    let write = async move { stdin.write_all(message.as_bytes()).await };
+    let output = tokio::select! {
+        biased;
+        _ = cancel_rx.changed() => {
+            kill_process_group(pid);
+            anyhow::bail!("cancelled");
+        }
+        res = async { tokio::try_join!(write, child.wait_with_output()) } => res?.1,
+    };
+    anyhow::ensure!(
+        output.status.success(),
+        "agy exited with status {}",
+        output.status
+    );
+    Ok(String::from_utf8(output.stdout)?.trim().to_owned())
 }
 
 #[cfg(test)]

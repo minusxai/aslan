@@ -91,7 +91,7 @@ pub async fn run_turn(mut ctx: TurnRunContext) -> Result<String> {
     let temp_dir = create_private_temp_dir("aslan-cx")?;
     let _cleanup = TempDirGuard(temp_dir.clone());
 
-    let mut cmd = Command::new("codex");
+    let mut cmd = Command::new(find_in_path_or_local("codex").context("codex CLI not found")?);
     cmd.arg("app-server")
         .current_dir(&temp_dir)
         .stdin(Stdio::piped())

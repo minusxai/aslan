@@ -33,19 +33,19 @@
       <section id="connect-bar" class="connect-bar" hidden>
         <div class="muted-text">Aslan sends messages and shared page data to your local agent, which may use a cloud provider. <a href="https://minusxai.github.io/aslan/privacy.html" target="_blank" rel="noopener">Privacy</a></div>
         <form id="connect-form" class="connect-form">
-          <label class="sr-only" for="connect-input">Aslan URL or token</label>
+          <label class="sr-only" for="connect-input">Private Aslan connection URL</label>
           <input
             id="connect-input"
             class="input"
-            type="text"
+            type="password"
             autocomplete="off"
             spellcheck="false"
-            placeholder="Paste aslan --web URL or token…"
+            placeholder="Paste the full URL from Terminal…"
           />
           <button id="btn-connect-submit" class="btn btn-primary btn-sm" type="submit">Connect</button>
         </form>
         <div class="connect-meta">
-          <span id="connect-hint" class="muted-text">Default: http://127.0.0.1:4311</span>
+          <span id="connect-hint" class="muted-text">Run aslan --web in Terminal.</span>
           <button id="btn-disconnect" class="btn-link-danger" type="button" hidden>Disconnect</button>
         </div>
         <div class="muted-text">Allow agents to read page text on this site, or list all open tab titles and URLs. Access lasts until removed.</div>

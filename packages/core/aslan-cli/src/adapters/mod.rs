@@ -5,10 +5,14 @@
 //! details never leak into the protocol engine, daemon, or local Control Panel.
 
 mod agy;
+mod agy_threads;
 mod claude;
+mod claude_threads;
 mod codex;
+mod codex_threads;
 mod ollama;
 mod pi;
+mod pi_threads;
 mod t3;
 
 use anyhow::Result;
@@ -36,9 +40,8 @@ pub struct DiscoveredProvider {
 
 /// Callback invoked by any adapter when the model calls a consumer-registered tool.
 /// Goes through `policy-kernel` authorization + JSON-RPC `consumer.tool.call`.
-pub type ToolDispatchFn = Arc<
-    dyn Fn(String, Value) -> Pin<Box<dyn Future<Output = Value> + Send>> + Send + Sync,
->;
+pub type ToolDispatchFn =
+    Arc<dyn Fn(String, Value) -> Pin<Box<dyn Future<Output = Value> + Send>> + Send + Sync>;
 
 /// Callback invoked by any adapter to emit a persisted `turn.event`.
 pub type EventEmitFn = Arc<dyn Fn(&str, Value) + Send + Sync>;
@@ -78,7 +81,9 @@ pub async fn discover_all_providers() -> Vec<DiscoveredProvider> {
 
     let t3_providers = t3::discover().await;
     let has_t3_pi = t3_providers.iter().any(|p| p.info.driver == "t3-pi");
-    let has_t3_agy = t3_providers.iter().any(|p| p.info.driver == "t3-antigravity");
+    let has_t3_agy = t3_providers
+        .iter()
+        .any(|p| p.info.driver == "t3-antigravity");
     out.extend(t3_providers);
 
     out.extend(ollama::discover().await);
@@ -99,7 +104,63 @@ pub async fn discover_all_providers() -> Vec<DiscoveredProvider> {
 
 /// Lists all active pre-existing local threads across every adapter that supports them.
 pub async fn list_all_existing_threads() -> Vec<ExistingThreadInfo> {
-    t3::list_existing_threads().await
+    discover_threads(None).await
+}
+
+// Skip unrelated harnesses when a consumer refreshes its allowlist.
+pub async fn list_shared_threads(ids: &[String]) -> Vec<ExistingThreadInfo> {
+    discover_threads(Some(ids)).await
+}
+
+fn harness(id: &str) -> &'static str {
+    match id.split_once(':').map(|(prefix, _)| prefix) {
+        Some("codex") => "codex",
+        Some("claude") => "claude",
+        Some("pi") => "pi",
+        Some("agy") => "agy",
+        _ => "t3", // Preserve T3's opaque IDs, including delegated threads.
+    }
+}
+
+async fn discover_threads(allowed: Option<&[String]>) -> Vec<ExistingThreadInfo> {
+    let wanted = |name| allowed.is_none_or(|ids| ids.iter().any(|id| harness(id) == name));
+    async fn list(
+        enabled: bool,
+        fetch: impl Future<Output = Vec<ExistingThreadInfo>>,
+    ) -> Vec<ExistingThreadInfo> {
+        if enabled {
+            fetch.await
+        } else {
+            Vec::new()
+        }
+    }
+    let (mut threads, codex, claude, pi, agy) = tokio::join!(
+        list(wanted("t3"), t3::list_existing_threads()),
+        list(
+            wanted("codex"),
+            codex_threads::list_existing_threads(allowed)
+        ),
+        list(
+            wanted("claude"),
+            claude_threads::list_existing_threads(allowed)
+        ),
+        list(wanted("pi"), pi_threads::list_existing_threads()),
+        list(wanted("agy"), agy_threads::list_existing_threads()),
+    );
+    threads.retain(|t| harness(&t.id) == "t3");
+    threads.extend(codex);
+    threads.extend(claude);
+    threads.extend(pi);
+    threads.extend(agy);
+    if let Some(ids) = allowed {
+        threads.retain(|t| ids.contains(&t.id));
+    }
+    threads.sort_by(|a, b| {
+        b.updated_at
+            .cmp(&a.updated_at)
+            .then_with(|| a.id.cmp(&b.id))
+    });
+    threads
 }
 
 /// Sends a message to an explicitly authorized pre-existing local thread.
@@ -108,7 +169,29 @@ pub async fn send_to_existing_thread(
     message: &str,
     cancel_rx: watch::Receiver<bool>,
 ) -> Result<String> {
-    t3::send_to_existing_thread(thread_id, message, cancel_rx).await
+    // Script notifications and interactive turns can race on the same session file.
+    // Reject the second writer rather than queueing a prompt past revocation.
+    use std::collections::HashSet;
+    use std::sync::{LazyLock, Mutex};
+    static BUSY: LazyLock<Mutex<HashSet<String>>> = LazyLock::new(Mutex::default);
+    struct Active<'a>(&'a str);
+    impl Drop for Active<'_> {
+        fn drop(&mut self) {
+            BUSY.lock().unwrap().remove(self.0);
+        }
+    }
+    anyhow::ensure!(
+        BUSY.lock().unwrap().insert(thread_id.to_owned()),
+        "This conversation already has an Aslan turn in progress"
+    );
+    let _active = Active(thread_id);
+    match harness(thread_id) {
+        "codex" => codex_threads::send_to_existing_thread(thread_id, message, cancel_rx).await,
+        "claude" => claude_threads::send_to_existing_thread(thread_id, message, cancel_rx).await,
+        "pi" => pi_threads::send_to_existing_thread(thread_id, message, cancel_rx).await,
+        "agy" => agy_threads::send_to_existing_thread(thread_id, message, cancel_rx).await,
+        _ => t3::send_to_existing_thread(thread_id, message, cancel_rx).await,
+    }
 }
 
 /// Dispatches a turn to the appropriate provider adapter.

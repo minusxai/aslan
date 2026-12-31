@@ -359,7 +359,6 @@ pub async fn list_existing_threads() -> Vec<ExistingThreadInfo> {
     let _ = ws.close(None).await;
 
     threads_out.sort_by(|a, b| b.updated_at.cmp(&a.updated_at));
-    threads_out.truncate(120);
     threads_out
 }
 

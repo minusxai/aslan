@@ -29,6 +29,14 @@ Your Machine (aslan Rust daemon)
 
 See [spec/PROTOCOL.md](spec/PROTOCOL.md) for the complete v0.1 wire protocol specification, JSON-RPC error codes, and formal verification boundary.
 
+## Continue an existing conversation in Chrome
+
+Run `aslan --web` and choose **Browse all** under **Exposed Existing Threads**. Filter by harness and choose **Expose** beside a conversation. In Chrome, open **Threads** and send a message to continue it. The harness uses its saved context. Aslan does not import the full transcript into the popup.
+
+Aslan looks for Codex sessions in the active account, Claude Code project sessions, Pi session files, Antigravity conversations through `agy`, and T3 Code threads through the running app. Install the matching CLI to send messages. Ollama and OpenAI-compatible endpoints have no native thread listing here.
+
+Sharing a model does not share past chats. An explicit thread grant lets Chrome send messages in that session, which may have access to local files or commands. Choose **Revoke** to stop future access. From the terminal, use `aslan ext threads`, then `aslan ext allow-thread <full-id>` or `aslan ext disallow-thread <full-id>`. Keep the harness prefix in the ID.
+
 ## Platform & Feature Support Matrix
 
 | Feature | macOS (Apple Silicon & Intel) | Linux (`ubuntu-latest` CI) | Windows |

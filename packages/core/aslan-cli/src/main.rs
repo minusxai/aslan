@@ -474,7 +474,7 @@ async fn cmd_ext(home: &std::path::Path, action: ExtAction) -> Result<()> {
                 } else {
                     "no"
                 };
-                let title: String = t.title.chars().take(24).collect();
+                let title: String = t.title.chars().filter(|c| !c.is_control()).take(24).collect();
                 println!(
                     "{:<38} {:<8} {:<26} {:<16} {}",
                     t.id, exposed, title, t.provider_id, t.model
@@ -483,6 +483,7 @@ async fn cmd_ext(home: &std::path::Path, action: ExtAction) -> Result<()> {
         }
         ExtAction::AllowThread { thread_id } => {
             let saved = store.allow_ext_thread(&thread_id)?;
+            let _ = send_daemon_ipc(home, &json!({ "op": "threads_changed" })).await;
             println!(
                 "Exposed thread `{thread_id}` to the browser companion ({} total exposed).",
                 saved.len()
@@ -490,6 +491,7 @@ async fn cmd_ext(home: &std::path::Path, action: ExtAction) -> Result<()> {
         }
         ExtAction::DisallowThread { thread_id } => {
             let saved = store.disallow_ext_thread(&thread_id)?;
+            let _ = send_daemon_ipc(home, &json!({ "op": "threads_changed" })).await;
             println!(
                 "Revoked thread `{thread_id}` from the browser companion ({} remaining exposed).",
                 saved.len()

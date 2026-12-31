@@ -39,6 +39,7 @@ echo "==> [1/6] Running Rust workspace tests & building aslan binary..."
 env -C "$CORE_DIR" cargo test --workspace
 env -C "$CORE_DIR" cargo build --bin aslan
 env -C "$ROOT" node packages/scripts/test-demo.mjs packages/core/target/debug/aslan
+env -C "$ROOT" node packages/scripts/test-native-threads.mjs packages/core/target/debug/aslan
 
 echo "==> [2/6] Checking Charon + Aeneas Lean 4 translation..."
 TMP_DIR="$(mktemp -d)"

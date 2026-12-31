@@ -31,7 +31,7 @@ test("manifest.json has valid MV3 structure, permissions, and existing assets", 
 
   assert.equal(manifest.manifest_version, 3);
   assert.equal(manifest.name, "Aslan");
-  assert.equal(manifest.version, "0.1.2");
+  assert.equal(manifest.version, "0.1.3");
   assert.ok(manifest.description && manifest.description.length > 10);
 
   for (const perm of ["nativeMessaging", "userScripts", "tabCapture", "offscreen", "storage", "alarms", "activeTab", "scripting", "notifications"]) {
@@ -1165,19 +1165,22 @@ test("AslanRpcClient sends monotonically increasing generation in auth.verify ac
   });
 
   await client.connect();
-  assert.deepEqual(generations, [1]);
+  assert.equal(generations.length, 1);
+  assert.ok(generations[0] > 0);
 
-  // First unexpected drop -> generation 2
+  // First unexpected drop
   instances[0].close(1006, "dropped_1");
   await new Promise((r) => setTimeout(r, 85));
   assert.equal(client.isConnected(), true);
-  assert.deepEqual(generations, [1, 2]);
+  assert.equal(generations.length, 2);
+  assert.ok(generations[1] > generations[0]);
 
-  // Second unexpected drop -> generation 3
+  // Second unexpected drop
   instances[1].close(1006, "dropped_2");
   await new Promise((r) => setTimeout(r, 85));
   assert.equal(client.isConnected(), true);
-  assert.deepEqual(generations, [1, 2, 3]);
+  assert.equal(generations.length, 3);
+  assert.ok(generations[2] > generations[1]);
 
   client.close();
 });

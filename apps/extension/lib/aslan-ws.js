@@ -18,6 +18,14 @@ const DEFAULT_RECONNECT_MAX_MS = 15000;
 const MAX_TOOL_RESULT_CACHE = 200;
 const RPC_ERR_UNAUTHORIZED = -32001;
 
+// A new client after a grant edit or service worker restart must advance
+// beyond the connection generation already accepted by the local daemon.
+let connectionGeneration = 0;
+function nextGeneration() {
+  connectionGeneration = Math.max(connectionGeneration + 1, Date.now());
+  return connectionGeneration;
+}
+
 export class AslanRpcError extends Error {
   /**
    * @param {string} message
@@ -113,7 +121,6 @@ export class AslanRpcClient {
     this._reconnectTimer = null;
     this._reconnectAttempts = 0;
     this._authSeq = 0;
-    this._connectGen = 0;
     this._rpcSeq = 0;
 
     /** @type {Map<string, { resolve: Function, reject: Function, timer: any }>} */
@@ -395,7 +402,7 @@ export class AslanRpcClient {
         try {
           const authParams = {
             token: this._token,
-            generation: ++this._connectGen,
+            generation: nextGeneration(),
           };
           if (this._tools.length > 0) {
             authParams.tools = this._tools;

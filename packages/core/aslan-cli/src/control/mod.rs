@@ -244,6 +244,13 @@ async fn handle_http(
     };
 
     if method == "GET" && path == "/api/overview" {
+        if is_chrome_ext {
+            return write_json(stream, 200, &json!({
+                "ok": true,
+                "bridgeName": store.get_config("bridge_name").ok().flatten().unwrap_or_default(),
+                "pid": std::process::id()
+            }), cors_origin).await;
+        }
         let providers = rt.cached_providers().await;
         let status = rt.live_status().await.unwrap_or(json!({}));
         let grants = store.list_grants().unwrap_or_default();
@@ -315,6 +322,7 @@ async fn handle_http(
             .unwrap_or_default();
         match store.set_ext_allowed_threads(&ids) {
             Ok(saved) => {
+                rt.close_stale_companions().await?;
                 write_json(stream, 200, &json!({ "ok": true, "allowedThreads": saved }), None)
                     .await?;
             }
@@ -543,7 +551,7 @@ async fn handle_http(
             .to_string();
 
         // Enforce Lean 4–verified `policy-kernel` check before allowing a script to bind an existing thread.
-        if !thread_id.is_empty() && target_kind != "aslan" && store.get_thread(&thread_id).ok().flatten().is_none() {
+        if !thread_id.is_empty() && store.get_thread(&thread_id).ok().flatten().is_none() {
             let grant = store.ensure_local_companion_grant()?;
             let allowed = grant.is_existing_thread_allowed(&thread_id);
             if rt
@@ -932,7 +940,7 @@ async fn handle_local_ws_session(
                         },
                     };
                     if rt
-                        .admit_local_companion_session(session.clone(), client_gen, close_tx.clone())
+                        .admit_local_companion_session(session.clone(), client_gen, grant.grant_generation, close_tx.clone())
                         .await
                         .is_err()
                     {

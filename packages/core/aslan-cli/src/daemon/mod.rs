@@ -39,6 +39,7 @@ struct BridgeWorkerHandle {
 struct LocalCompanionEntry {
     session: Arc<RpcSessionCtx>,
     generation: Option<u64>,
+    grant_generation: u64,
     close_tx: watch::Sender<bool>,
 }
 
@@ -69,6 +70,7 @@ impl DaemonRuntime {
         &self,
         session: Arc<RpcSessionCtx>,
         generation: Option<u64>,
+        grant_generation: u64,
         close_tx: watch::Sender<bool>,
     ) -> std::result::Result<(), ()> {
         let mut high_water = self.local_ws_high_water.lock().await;
@@ -94,8 +96,21 @@ impl DaemonRuntime {
         guard.push(LocalCompanionEntry {
             session,
             generation,
+            grant_generation,
             close_tx,
         });
+        Ok(())
+    }
+
+    // A permission edit invalidates the active socket even if Chrome is idle.
+    pub async fn close_stale_companions(&self) -> Result<()> {
+        let sessions = self.local_companion_sessions.lock().await;
+        let current = self.store().get_grant(crate::store::LOCAL_COMPANION_CONNECTION_ID)?;
+        for entry in sessions.iter() {
+            if current.as_ref().map(|g| g.grant_generation) != Some(entry.grant_generation) {
+                let _ = entry.close_tx.send(true);
+            }
+        }
         Ok(())
     }
 
@@ -730,6 +745,10 @@ pub async fn run_daemon(store: StateStore, web_port: Option<u16>) -> Result<()> 
                             .live_status()
                             .await
                             .unwrap_or_else(|e| json!({ "error": e.to_string() })),
+                        "threads_changed" => match rt.close_stale_companions().await {
+                            Ok(()) => json!({ "ok": true }),
+                            Err(e) => json!({ "ok": false, "error": e.to_string() }),
+                        },
                         "reconcile" => {
                             let _ = rt.refresh_providers().await;
                             match rt.reconcile_workers().await {

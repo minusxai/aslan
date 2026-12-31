@@ -19,7 +19,7 @@ use std::sync::{Arc, Weak};
 use tokio::sync::{mpsc, oneshot, watch, Mutex};
 
 use crate::adapters::{
-    discover_all_providers, list_all_existing_threads, run_provider_turn, send_to_existing_thread,
+    discover_all_providers, list_shared_threads, run_provider_turn, send_to_existing_thread,
     DiscoveredProvider, EventEmitFn, ToolDispatchFn, TurnRunContext,
 };
 use crate::store::{
@@ -420,7 +420,7 @@ impl RpcEngine {
             .unwrap_or(grant.is_local_companion() || !grant.allowed_threads.is_empty());
 
         if include_existing && !grant.allowed_threads.is_empty() {
-            let existing = list_all_existing_threads().await;
+            let existing = list_shared_threads(&grant.allowed_threads).await;
             for ext in existing {
                 let is_allowed = grant.is_existing_thread_allowed(&ext.id);
                 if self
@@ -447,6 +447,7 @@ impl RpcEngine {
                         "workspaceRoot": ext.workspace_root,
                         "status": ext.status,
                         "source": "existing",
+                        "isolationTier": ext.isolation_tier,
                         "updatedAt": ext.updated_at
                     }));
                 }
@@ -1001,7 +1002,7 @@ impl RpcEngine {
     /// Grant and the Lean 4–verified `policy-kernel` (never bypassing `authorize()`).
     pub async fn dispatch_companion_notification(
         &self,
-        target_kind: &str,
+        _target_kind: &str,
         thread_id: &str,
         provider_id: &str,
         model: &str,
@@ -1194,7 +1195,7 @@ impl RpcEngine {
         }
 
         // 2. Pre-existing local thread (strictly checked against allowlist via policy-kernel).
-        if !trimmed_tid.is_empty() && target_kind != "aslan" {
+        if !trimmed_tid.is_empty() {
             let allowed = grant.is_existing_thread_allowed(trimmed_tid);
             let _permit = self
                 .authorize_action(

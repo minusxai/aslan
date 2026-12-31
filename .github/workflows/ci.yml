@@ -50,6 +50,8 @@ jobs:
 
       - name: Test installed CLI Notes example outside the checkout
         run: node packages/scripts/test-demo.mjs packages/core/target/release/aslan
+      - name: Test native thread sharing
+        run: node packages/scripts/test-native-threads.mjs packages/core/target/release/aslan
 
       - name: Upload Linux aslan binary for cross-language E2E
         if: matrix.os == 'ubuntu-latest'

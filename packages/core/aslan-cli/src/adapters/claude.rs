@@ -119,7 +119,7 @@ pub async fn run_turn(mut ctx: TurnRunContext) -> Result<String> {
     });
     std::fs::write(&mcp_cfg_path, serde_json::to_vec(&mcp_cfg)?)?;
 
-    let mut cmd = Command::new("claude");
+    let mut cmd = Command::new(find_in_path_or_local("claude").context("claude CLI not found")?);
     cmd.args([
         "--print",
         "--verbose",

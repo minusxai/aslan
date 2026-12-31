@@ -87,7 +87,7 @@ cargo install --locked --path packages/core/aslan-cli</pre><button data-copy-tar
                 <p>Check that <strong>ollama</strong> now says <strong>ready</strong> and lists <strong>llama3.2</strong>.</p>
                 <div class="command"><span>Run</span><pre id="providers">aslan providers</pre><button data-copy-target="providers">Copy</button></div>
               </details>
-              <p>Start the control panel. Leave this terminal open and keep its private URL handy.</p>
+              <p>Start Aslan and leave this terminal open. You’ll need the full link printed next to <strong>Local Control Panel</strong> in step 4.</p>
               <div class="command"><span>Run</span><pre id="bridge">aslan --web</pre><button data-copy-target="bridge">Copy</button></div>
             </div>
             <div id="step-3" class="step" hidden>
@@ -99,8 +99,8 @@ cargo install --locked --path packages/core/aslan-cli</pre><button data-copy-tar
             </div>
             <div id="step-4" class="step" hidden>
               <h3>Connect Chrome to Aslan</h3>
-              <p>Open a regular HTTPS page. Choose <strong>Aslan</strong> from Chrome’s extensions menu. Paste the private control panel URL from your terminal and click <strong>Connect</strong>.</p>
-              <p>Look for <strong>WS connected</strong>. Keep that URL private. It includes your access token.</p>
+              <p>Open a regular HTTPS page. Choose <strong>Aslan</strong> from Chrome’s extensions menu. In the terminal where you ran <code>aslan --web</code>, copy the full link after <strong>Local Control Panel</strong>, including <code>?token=</code> and everything after it. Paste it into Aslan and click <strong>Connect</strong>.</p>
+              <p>Look for <strong>WS connected</strong>. Keep the link private because it also opens your control panel. Chrome hides the token in the address bar. Run <code>aslan --web</code> again to see the full link.</p>
               <p>Messages and shared page data go to your agent and may reach its cloud provider. <a href="./privacy.html">Read the privacy notice</a>.</p>
             </div>
             <div id="step-5" class="step" hidden>
@@ -157,7 +157,8 @@ cargo install --locked --path packages/core/aslan-cli</pre><button data-copy-tar
           <p>Copy the extension ID from Chrome. Replace <code>EXTENSION_ID</code> below, run the command and reload the extension.</p>
           <div class="snippet"><pre id="host-command">aslan ext install-host --ext-id EXTENSION_ID</pre><button data-copy-target="host-command">Copy</button></div>
           <h3>Share an existing thread</h3>
-          <p>Existing threads stay private by default. Run <code>aslan ext threads</code>, choose an ID and replace <code>THREAD_ID</code> below.</p>
+          <p>Sharing a model keeps past chats private. In <code>aslan --web</code>, choose <strong>Browse all</strong>, filter by harness and select <strong>Expose</strong> beside one chat. Choose <strong>Revoke</strong> to stop sharing.</p>
+          <p>Chrome can now send messages in that conversation using its prior context. Check the permissions shown beside the thread. To share from the terminal, run <code>aslan ext threads</code> and replace <code>THREAD_ID</code> with the complete ID.</p>
           <div class="snippet"><pre id="share-command">aslan ext allow-thread THREAD_ID</pre><button data-copy-target="share-command">Copy</button></div>
           <p>Check with <code>aslan ext allowed-threads</code>. Stop sharing with <code>aslan ext disallow-thread THREAD_ID</code>.</p>
         </details>
