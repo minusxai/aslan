@@ -3,12 +3,12 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Aslan · A Remote Employee for Everyone</title>
-  <meta name="description" content="A Remote Employee for Everyone. Connect Chrome to the coding agent or local model on your computer with locally enforced permissions. Web developers can also connect directly with a Node server.">
+  <title>Aslan · Set up your remote employee in minutes</title>
+  <meta name="description" content="Bring your AI assistant into Chrome. Draft customer replies, compare quotes and turn notes into a to-do list with Aslan.">
   <link rel="icon" href="./aslan.svg">
   <link rel="stylesheet" href="./theme.css">
-  <link rel="stylesheet" href="./protocol.css?v=footer">
-  <script src="./protocol.js?v=footer" defer></script>
+  <link rel="stylesheet" href="./protocol.css?v=simple">
+  <script src="./protocol.js?v=simple" defer></script>
   <script src="./copy.js" defer></script>
 </head>
 <body>
@@ -24,8 +24,8 @@
       <div class="intro">
         <div>
           <div data-chrome id="extension">
-            <h1 class="chrome-hero">A Remote Employee for Everyone</h1>
-            <p>Put the coding agent or local model on your computer to work right inside Chrome. Ask about the page you’re on, start a new thread in a project folder, or continue an existing chat — while you decide which sites it can read, which scripts can run, and which conversations to share.</p>
+            <h1 class="chrome-hero">Set up your remote employee in minutes</h1>
+            <p>Use your existing AI subscription in Chrome. Ask Aslan to draft a customer reply, compare quotes or plan your day.</p>
             <div class="actions">
               <a class="primary" href="#quick-start">Set up Aslan →</a>
             </div>
@@ -37,35 +37,12 @@
           </div>
           <div class="assurance">
             <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 2l9 4v6q0 6-9 10-9-4-9-10V6zM8 12l3 3 5-6"/></svg>
-            Locally enforced permissions. No public inbound ports.
+            You choose what to share.
           </div>
         </div>
         <img class="computer" src="./pairing.svg" width="600" height="424" alt="A smiling desktop computer connected by an orange cable to a web browser.">
       </div>
     </div>
-
-    <section id="in-practice" data-chrome class="practical">
-      <div class="section-head">
-        <div>
-          <h2>Work with your agent on any tab</h2>
-          <p class="lead">Open an issue, pull request, or docs page in Chrome and work with the agent already on your computer — without copying context back and forth.</p>
-        </div>
-      </div>
-      <div class="example-grid">
-        <div class="example-card">
-          <h3>Start fresh or resume a chat</h3>
-          <p>Create a new thread in Chrome and optionally set <strong>Start in this folder</strong> (for example, <code>~/Projects/my-app</code>) on supported coding agents — or continue an existing local thread you chose to <strong>Expose</strong> in <code>aslan --web</code>.</p>
-        </div>
-        <div class="example-card">
-          <h3>Share just the page you want</h3>
-          <p>Use <strong>+ Page URL</strong> to attach the active tab’s title and address, or open <strong>Connection</strong> to allow that HTTPS site so your agent can read the page text when <strong>Allow consumer tools</strong> is enabled.</p>
-        </div>
-        <div class="example-card">
-          <h3>Review before anything runs</h3>
-          <p>Ask your agent to summarize, draft a reply, or inspect the page. If it proposes a browser script, review the target and code first and click <strong>Run once</strong> or <strong>Reject</strong>.</p>
-        </div>
-      </div>
-    </section>
 
     <section id="quick-start" data-chrome>
       <div class="section-head">
@@ -78,67 +55,43 @@
           <button aria-controls="step-5"><b>5</b>Try it</button>
         </div>
       </div>
-      <div class="prereqs">
-        <p><strong>What you need:</strong> Google Chrome on macOS or Linux (x86-64 or ARM64), plus a signed-in coding agent or a local model such as <a href="https://ollama.com/download" target="_blank" rel="noopener">Ollama</a>.</p>
-        <p><strong>Tip:</strong> Before you start, sign in to your coding agent, such as Codex, Claude Code, or Antigravity. Aslan automatically finds supported tools on your computer and shows which ones are ready. Prefer a local model? Step 2 walks through setting up Ollama.</p>
-      </div>
       <div class="walkthrough">
         <div class="story">
           <div aria-live="polite">
             <div id="step-1" class="step">
-              <h3>Install Aslan</h3>
-              <p>Run this in Terminal and follow any PATH instructions. It installs the CLI and places the Chrome extension folder at <code>~/Aslan/extension</code>.</p>
+              <h3>Install Aslan in Terminal</h3>
+              <p>Use Chrome on a Mac or Linux computer. Sign in to a supported app like Codex or Claude Code first.</p>
+              <p>Open <strong>Terminal</strong>. Copy this command, paste it there and press <strong>Enter</strong>.</p>
               <div class="command"><span>Run</span><pre id="install">curl -fsSL https://minusxai.github.io/aslan/install.sh | sh</pre><button data-copy-target="install">Copy</button></div>
-              <p class="note"><a href="./install.sh">Inspect the script</a> · <a href="https://github.com/minusxai/aslan/releases/latest">Downloads</a> · x86-64 and ARM64</p>
-              <details><summary>Install from source</summary>
-              <p>Install <a href="https://rustup.rs/">Rust</a>, <a href="https://nodejs.org/en/download">Node.js 22+</a> and <a href="https://pnpm.io/installation">pnpm</a> first.</p>
-              <div class="command"><span>Run</span><pre id="source-install">git clone https://github.com/minusxai/aslan.git
-cd aslan
-pnpm install --frozen-lockfile
-cargo install --locked --path packages/core/aslan-cli</pre><button data-copy-target="source-install">Copy</button></div>
+              <details><summary>Where’s Terminal?</summary>
+                <p>On a Mac, press Command + Space, type “Terminal” and press Return. On Linux, search your apps for “Terminal”.</p>
               </details>
             </div>
             <div id="step-2" class="step" hidden>
-              <h3>Check your agents and start Aslan</h3>
-              <p>Look for a provider marked <strong>ready</strong> with a model listed. The Chrome extension allows <code>tools_only</code> providers (such as Codex, Claude Code, Pi, or Ollama) by default; host-access providers like Antigravity or T3 Code can be enabled explicitly under <strong>Configure</strong>.</p>
-              <div class="command"><span>Run</span><pre id="init">aslan init</pre><button data-copy-target="init">Copy</button></div>
-              <details>
-                <summary>No ready provider? Set up Ollama</summary>
-                <p><a href="https://ollama.com/download" target="_blank" rel="noopener">Install Ollama</a> and open it. On Linux, if the service isn’t running, run <code>ollama serve</code> in another terminal. Download a local model (about 2 GB).</p>
-                <div class="command"><span>Run</span><pre id="pull">ollama pull llama3.2</pre><button data-copy-target="pull">Copy</button></div>
-                <p>Check that <strong>ollama</strong> now says <strong>ready</strong> and lists <strong>llama3.2</strong>.</p>
-                <div class="command"><span>Run</span><pre id="providers">aslan providers</pre><button data-copy-target="providers">Copy</button></div>
-              </details>
-              <p>Start Aslan and leave this terminal open. The control panel opens in your browser. Keep the terminal link private — it signs you in as the owner.</p>
-              <div class="command"><span>Run</span><pre id="bridge">aslan --web</pre><button data-copy-target="bridge">Copy</button></div>
+              <h3>Start Aslan in Terminal</h3>
+              <p>Paste this into the same window and press <strong>Enter</strong>. Leave Terminal open while you use Aslan.</p>
+              <div class="command"><span>Run</span><pre id="bridge">~/.local/bin/aslan --web</pre><button data-copy-target="bridge">Copy</button></div>
+              <p>Aslan opens a page in your browser and finds your AI tools. Keep that page open for step 4.</p>
             </div>
             <div id="step-3" class="step" hidden>
-              <h3>Load Aslan in Chrome</h3>
-              <p>Paste this address into Chrome’s address bar.</p>
+              <h3>Add Aslan to Chrome</h3>
+              <p>Open a new Chrome tab. Paste this into the address bar and press <strong>Enter</strong>.</p>
               <div class="command"><span>Open</span><pre id="chrome-url">chrome://extensions</pre><button data-copy-target="chrome-url">Copy</button></div>
-              <p>Turn on <strong>Developer mode</strong> and click <strong>Load unpacked</strong>. Select <code>~/Aslan/extension</code>, the folder created by the installer in step 1.</p>
-              <p>Built from source? Select <code>apps/extension</code> inside your Aslan checkout instead.</p>
+              <p>Turn on <strong>Developer mode</strong> and click <strong>Load unpacked</strong>. In your home folder, open <strong>Aslan</strong> and select the <strong>extension</strong> folder.</p>
             </div>
             <div id="step-4" class="step" hidden>
-              <h3>Connect Chrome to Aslan</h3>
-              <p>In the control panel under <strong>Connect Chrome</strong>, click <strong>Copy Chrome link</strong>. On a regular HTTPS page, open <strong>Aslan</strong> from Chrome’s extensions menu, paste the link, and click <strong>Connect</strong>. Look for <strong>WS connected</strong>.</p>
-              <p>Only the newest link works, once, for five minutes. Chrome exchanges it for its own credential to reconnect across restarts. Choose <strong>Revoke browser</strong> in the panel (or <strong>Disconnect</strong> in Chrome) to end access. If you closed the panel, run <code>aslan --web</code> again.</p>
-              <p>Upgrading? Restart Aslan, reload the extension at <code>chrome://extensions</code>, and pair again. If you use auto-connect, reinstall the native helper under More Chrome settings.</p>
-              <p>Messages and shared page data go to your agent and may reach its cloud provider. <a href="./privacy.html">Read the privacy notice</a>.</p>
+              <h3>Connect Aslan to Chrome</h3>
+              <p>On the page Aslan opened, click <strong>Copy Chrome link</strong>. Keep this link private. It works once and expires in five minutes.</p>
+              <p>Come back to this tab in Chrome. Click the puzzle piece next to the address bar, then <strong>Aslan</strong>. Paste the link and click <strong>Connect</strong>.</p>
             </div>
             <div id="step-5" class="step" hidden>
-              <h3>Ask about a page</h3>
-              <p>Open <strong>Threads → + New Thread</strong>. Choose a provider and model, then click <strong>Create Thread</strong>. On supported coding agents (Codex, Claude Code, Pi, Antigravity, and T3 Code), you can also enter an optional <strong>Start in this folder</strong> path such as <code>~/Projects/my-app</code> — your agent’s file permissions stay the same.</p>
-              <p>Click <strong>+ Page URL</strong> to attach the tab’s title and address, then send a prompt:</p>
-              <div class="command"><span>Send</span><pre id="prompt">Based on this title and URL, what questions should I ask about this page?</pre><button data-copy-target="prompt">Copy</button></div>
-              <details>
-                <summary>No providers in Chrome?</summary>
-                <p>Click <strong>Refresh</strong> in the control panel. If <strong>Local Providers</strong> is empty, check step 2 or set up Ollama.</p>
-                <p>On macOS, Aslan also checks for the Codex CLI bundled inside <code>Codex.app</code> or <code>ChatGPT.app</code> when it isn’t on your <code>PATH</code>. Sign in to Codex and check for <strong>ready</strong>.</p>
-                <p>Claude Desktop alone isn’t detected directly: <a href="https://code.claude.com/docs/en/setup">install the Claude Code CLI</a>, run <code>claude auth login</code>, then check <code>aslan providers</code>. Only local coding sessions are available here.</p>
-                <p>If a provider is ready in the control panel but missing in Chrome, open <strong>Aslan Browser Companion → Configure</strong> to check allowed providers, allowed models, and <strong>Max isolation tier</strong> (host-access providers such as Antigravity or T3 Code require selecting <code>controls_host</code>). Reopen the extension after saving.</p>
+              <h3>Try your first task</h3>
+              <p>In Aslan, click <strong>+ New Thread</strong>. Choose your AI and model, then click <strong>Create Thread</strong>. Paste this message and click <strong>Send</strong>.</p>
+              <div class="command"><span>Try</span><pre id="prompt">Write a friendly email telling a customer their order will arrive on Friday instead of Wednesday.</pre><button data-copy-target="prompt">Copy</button></div>
+              <details><summary>Can’t find your AI?</summary>
+                <p>Sign in to your AI tool and click <strong>Refresh</strong> on the Aslan page. If you use Claude Desktop, you’ll also need <a href="https://code.claude.com/docs/en/setup">Claude Code</a>.</p>
+                <p>If your AI appears there but not in Chrome, open <strong>Aslan Browser Companion → Configure</strong> and check which tools you’ve allowed.</p>
               </details>
-              <p>For a summary of the page text, open <strong>Connection</strong> and allow this site. Choose a provider that supports browser tools and enable <strong>Allow consumer tools</strong> under <strong>Aslan Browser Companion → Configure</strong> in the control panel.</p>
             </div>
           </div>
           <div class="navigation">
@@ -164,43 +117,39 @@ cargo install --locked --path packages/core/aslan-cli</pre><button data-copy-tar
 
     <section data-chrome class="chrome-content">
       <div>
-        <h2>Secure by default</h2>
-        <p>Start with a chat. Controls are separate and locally enforced — you decide which models, conversations, sites, and scripts your agent can use.</p>
+        <h2>You’re in control</h2>
         <ul class="defaults">
-          <li><strong>Models and existing threads are separate.</strong> Sharing a provider or model in <strong>Aslan Browser Companion → Configure</strong> keeps past chats private. Continuing an existing local conversation requires explicitly selecting <strong>Expose</strong> for that thread under <strong>Exposed Existing Threads</strong> in <code>aslan --web</code>.</li>
-          <li><strong>One-use Chrome link, revocable anytime.</strong> Each <strong>Copy Chrome link</strong> works once for five minutes and issues Chrome its own credential. Choose <strong>Revoke browser</strong> in the control panel (or <strong>Disconnect</strong> in Chrome) to end access.</li>
-          <li><strong>You choose the sites and tabs.</strong> Give access to one HTTPS site at a time in <strong>Connection</strong>. Sharing your list of open tabs is a separate choice, and browser tools also require <strong>Allow consumer tools</strong> in the control panel.</li>
-          <li><strong>Scripts ask first.</strong> Review each request’s target and code by default (<strong>Run once</strong> or <strong>Reject</strong>), or allow automatic runs on trusted sites in <strong>Scripts → Agent browser access</strong>. <strong>Block</strong> rules always win, and <strong>Stop auto-approval</strong> restores manual review.</li>
-          <li><strong>Optional starting folder, same permissions.</strong> Setting <strong>Start in this folder</strong> on a new thread points supported coding agents at a trusted project folder without changing their file permissions.</li>
-          <li><strong>Audio starts off &amp; no telemetry.</strong> Tab audio and your microphone each require a separate choice in <strong>Pipe</strong>. Aslan sends no usage analytics to us; your agent may use a cloud provider.</li>
+          <li><strong>Choose what to share.</strong> Your old chats stay private unless you share them. Your AI service receives the messages and page details you send.</li>
+          <li><strong>Check before you approve.</strong> By default, Aslan asks before running a script on a page. If you’re unsure, click <strong>Reject</strong>.</li>
+          <li><strong>Disconnect anytime.</strong> Click <strong>Revoke browser</strong> on the Aslan page to stop Chrome’s access.</li>
         </ul>
-        <p>Remove site or tab access in <strong>Connection</strong>. Disable saved scripts in <strong>Scripts</strong> and reload affected tabs.</p>
         <p><a href="./privacy.html">Read the privacy policy →</a></p>
-        <details><summary>More Chrome settings</summary>
-        <h3>Share models vs. share an existing thread</h3>
-        <p>In <code>aslan --web</code>, <strong>Aslan Browser Companion → Configure</strong> controls which providers, models, isolation tier, and browser tools (<strong>Allow consumer tools</strong>) are available to paired Chrome browsers. Sharing a model never exposes past chats.</p>
-        <p>To continue a saved local conversation, open <strong>Exposed Existing Threads</strong> in <code>aslan --web</code>, choose <strong>Browse all</strong>, filter by harness (Codex, Claude Code, Pi, Antigravity, or T3 Code), and select <strong>Expose</strong> beside one chat. Choose <strong>Revoke</strong> to stop sharing.</p>
-        <p>Chrome can then send messages in that conversation using its prior context. Check the permissions shown beside the thread. To share from the terminal, run <code>aslan ext threads</code> and replace <code>THREAD_ID</code> with the complete ID.</p>
-        <div class="snippet"><pre id="share-command">aslan ext allow-thread THREAD_ID</pre><button data-copy-target="share-command">Copy</button></div>
-        <p>Check with <code>aslan ext allowed-threads</code>. Stop sharing with <code>aslan ext disallow-thread THREAD_ID</code>.</p>
-        <h3>Start a new thread in a folder</h3>
-        <p>On Codex, Claude Code, Pi, Antigravity, and T3 Code, <strong>Start in this folder (optional)</strong> accepts an existing absolute path or a path like <code>~/Projects/my-app</code>. Choose a trusted project: the harness may load its settings and applies that folder to turns in the thread, while file permissions stay the same.</p>
-        <h3>Run a script</h3>
-        <p>Enable <strong>Allow User Scripts</strong> in Chrome’s extension details. Review the target and code, then choose <strong>Run once</strong> or <strong>Reject</strong>. Saved scripts still need separate approval.</p>
-        <h3>Choose when agents can act</h3>
-        <p>In <strong>Scripts → Agent browser access</strong>, choose <strong>Ask every time</strong>, <strong>Always allow on specific sites</strong>, or <strong>Always allow on all permitted sites</strong>. Use <code>example.com</code> for one domain or <code>*.example.com</code> for its subdomains. <strong>Block</strong> overrides automatic approval. Rules cover every port.</p>
-        <p>All connected agents can act as you on approved pages. The <strong>AUTO</strong> badge shows when this is enabled. <strong>Stop auto-approval</strong> restores review for future requests. It leaves Chrome site permissions in place and cannot undo actions already taken.</p>
-        <h3>Auto-connect on startup</h3>
-        <p>Copy the extension ID from Chrome. Replace <code>EXTENSION_ID</code> below, run the command and reload the extension.</p>
-        <div class="snippet"><pre id="host-command">aslan ext install-host --ext-id EXTENSION_ID</pre><button data-copy-target="host-command">Copy</button></div>
+        <details><summary>How can I ask about a web page?</summary>
+          <p>Click <strong>+ Page URL</strong> to add the page title and link to your message. To share the text, allow the site under <strong>Connection</strong> in Chrome.</p>
+          <p>Your AI must support browser tools. On the Aslan page, open <strong>Aslan Browser Companion → Configure</strong> and check <strong>Allow consumer tools</strong>.</p>
+        </details>
+        <details><summary>How do I use an existing chat?</summary>
+          <p>On the Aslan page, find <strong>Exposed Existing Threads</strong>. Click <strong>Browse all</strong>, choose a chat and click <strong>Expose</strong>. Chrome can now continue that conversation.</p>
         </details>
       </div>
-      <figure><img src="./extension.png" loading="lazy" width="840" height="1160" alt="Aslan in Chrome with a provider and model selected for a new thread."></figure>
+      <figure><img src="./extension.png" loading="lazy" width="840" height="1160" alt="A new chat in the Aslan Chrome extension."></figure>
     </section>
 
     <section id="websites" data-dev hidden>
       <h2 id="example">Connect a website</h2>
       <p>Try Notes, a small Node app with one tool that changes the page theme. The same file runs inside the CLI and shows how to connect your own server.</p>
+      <details><summary>Terminal can’t find aslan?</summary>
+        <p>If you used the installer, run this once in each terminal where you want to use the commands below.</p>
+        <div class="command"><span>Run</span><pre id="path">export PATH="$HOME/.local/bin:$PATH"</pre><button data-copy-target="path">Copy</button></div>
+      </details>
+      <details><summary>Install from source</summary>
+              <p>Install <a href="https://rustup.rs/">Rust</a>, <a href="https://nodejs.org/en/download">Node.js 22+</a> and <a href="https://pnpm.io/installation">pnpm</a> first.</p>
+              <div class="command"><span>Run</span><pre id="source-install">git clone https://github.com/minusxai/aslan.git
+cd aslan
+pnpm install --frozen-lockfile
+cargo install --locked --path packages/core/aslan-cli</pre><button data-copy-target="source-install">Copy</button></div>
+              <p>For Chrome, load <code>apps/extension</code> from your checkout.</p>
+      </details>
       <h3>1. Start Notes</h3>
       <p>With <a href="#quick-start">Aslan installed</a>, Node.js 22+ and a ready agent, run this in a terminal. Leave it open.</p>
       <div class="command"><span>Run</span><pre id="demo">aslan --demo</pre><button data-copy-target="demo">Copy</button></div>

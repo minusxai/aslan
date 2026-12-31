@@ -2,11 +2,11 @@
 const byId = (id) => document.getElementById(id);
 
 const steps = [
-  ["Aslan CLI", "Install", "Your computer"],
-  ["Aslan CLI", "Starts", "Control panel"],
+  ["Aslan", "Install", "Your computer"],
+  ["Terminal", "Opens", "Aslan page"],
   ["Aslan folder", "Load into", "Chrome"],
-  ["Extension", "Pair once", "Aslan CLI"],
-  ["Your agent", "Reply", "Chrome"],
+  ["Aslan page", "Copy link", "Chrome"],
+  ["Your AI", "Replies", "Chrome"],
 ];
 const buttons = document.querySelectorAll(".steps button");
 let current = 0;

@@ -47,12 +47,8 @@ install_aslan() (
   fi
   ln -sfn "$dest/aslan" "$bin/aslan"
   ln -sfn "$dest/extension" "$root/extension"
-  echo "Installed Aslan in $bin. Load $root/extension in Chrome."
-  case ":$PATH:" in
-    *":$bin:"*) ;;
-    *) echo 'Run this in your terminal and add it to your shell profile for future sessions:'
-       echo 'export PATH="$HOME/.local/bin:$PATH"' ;;
-  esac
-  echo "Next, run aslan init"
+  echo "Aslan is installed. To start it, run:"
+  echo '  ~/.local/bin/aslan --web'
+  echo "Leave Terminal open. In Chrome, load the extension from $root/extension."
 )
 install_aslan
