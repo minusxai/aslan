@@ -110,3 +110,37 @@ bindSwitch("how-it-works", (technical) => {
     protocol.hidden = !technical;
   }
 });
+
+const examples = document.querySelector(".examples");
+const tabs = examples.querySelectorAll(".example-tab");
+const conversations = examples.querySelectorAll("article");
+const rotate = byId("rotate");
+const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+let active = 0;
+let playing = !reducedMotion.matches;
+let timer;
+function showExample(index) {
+  active = index;
+  tabs.forEach((tab, i) => {
+    tab.setAttribute("aria-pressed", String(i === index));
+    conversations[i].hidden = i !== index;
+  });
+}
+function playExamples(enabled) {
+  playing = enabled;
+  clearInterval(timer);
+  rotate.textContent = playing ? "Ⅱ" : "▶";
+  rotate.setAttribute("aria-label", playing ? "Pause examples" : "Play examples");
+  if (playing && !document.hidden && !examples.hidden) {
+    timer = setInterval(() => showExample((active + 1) % tabs.length), 7000);
+  }
+}
+tabs.forEach((tab, i) => tab.onclick = () => {
+  playExamples(false);
+  showExample(i);
+});
+rotate.onclick = () => playExamples(!playing);
+reducedMotion.onchange = () => playExamples(!reducedMotion.matches);
+document.addEventListener("visibilitychange", () => playExamples(playing));
+window.addEventListener("hashchange", () => playExamples(playing));
+playExamples(playing);

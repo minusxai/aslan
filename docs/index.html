@@ -3,12 +3,12 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Aslan · Set up your remote employee in minutes</title>
+  <title>Aslan · A remote employee in 2 minutes</title>
   <meta name="description" content="Bring your AI assistant into Chrome. Draft customer replies, compare quotes and turn notes into a to-do list with Aslan.">
   <link rel="icon" href="./aslan.svg">
   <link rel="stylesheet" href="./theme.css">
-  <link rel="stylesheet" href="./protocol.css?v=ready">
-  <script src="./protocol.js?v=ready2" defer></script>
+  <link rel="stylesheet" href="./protocol.css?v=examples">
+  <script src="./protocol.js?v=examples" defer></script>
   <script src="./copy.js" defer></script>
 </head>
 <body>
@@ -24,8 +24,8 @@
       <div class="intro">
         <div>
           <div data-chrome id="extension">
-            <h1 class="chrome-hero">Set up your remote employee in minutes</h1>
-            <p>Use your existing AI subscription in Chrome. Ask Aslan to draft a customer reply, compare quotes or plan your day.</p>
+            <h1 class="chrome-hero">A remote employee in 2 minutes</h1>
+            <p>Chrome + your AI agent = a surprisingly effective remote employee!</p>
             <div class="actions">
               <a class="primary" href="#quick-start">Set up Aslan →</a>
             </div>
@@ -37,10 +37,35 @@
           </div>
           <div class="assurance">
             <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 2l9 4v6q0 6-9 10-9-4-9-10V6zM8 12l3 3 5-6"/></svg>
-            You choose what to share.
+            <span data-chrome>Estimated setup time with Chrome and your AI agent ready.</span><span data-dev hidden>You choose what to share.</span>
           </div>
         </div>
-        <img class="computer" src="./pairing.svg" width="600" height="424" alt="A smiling desktop computer connected by an orange cable to a web browser.">
+        <section class="examples" data-chrome aria-label="Examples of tasks for Aslan">
+          <div class="example-bar">
+            <button class="example-tab" aria-pressed="true">Slack</button>
+            <button class="example-tab" aria-pressed="false">WhatsApp</button>
+            <button class="example-tab" aria-pressed="false">Google Meet</button>
+            <button id="rotate" aria-label="Pause examples">Ⅱ</button>
+          </div>
+          <div class="conversations">
+            <article>
+              <h3>Draft a team update</h3>
+              <p>Tell the team we sold out of the blue mugs. More arrive Friday.</p>
+              <blockquote>We’re out of blue mugs until Friday. If a customer asks, please offer to set one aside from the next delivery.</blockquote>
+            </article>
+            <article hidden>
+              <h3>Reply to a customer</h3>
+              <p>Sam wants a birthday cake for Saturday. Ask how many guests and what flavor.</p>
+              <blockquote>Hi Sam! We’d love to make your cake for Saturday. How many people are you expecting, and what flavor would you like?</blockquote>
+            </article>
+            <article hidden>
+              <h3>Turn notes into next steps</h3>
+              <p>From my meeting notes, make a checklist. Ana will call the supplier today. I’ll send the quote tomorrow.</p>
+              <blockquote>☐ Today — Ana calls the supplier.<br>☐ Tomorrow — You send the quote.</blockquote>
+            </article>
+          </div>
+        </section>
+        <img data-dev hidden class="computer" src="./pairing.svg" width="600" height="424" alt="A smiling desktop computer connected by an orange cable to a web browser.">
       </div>
     </div>
 
