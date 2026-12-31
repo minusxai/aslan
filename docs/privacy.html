@@ -17,21 +17,20 @@
 <body>
   <header><nav><a class="brand" href="./"><img src="./aslan.svg" alt="" width="36" height="36">Aslan</a><a href="./">Back to the guide</a></nav></header>
   <main><section>
-    <h1>Chrome extension privacy</h1>
-    <p>Aslan connects Chrome to an agent on your computer. This notice explains the extension’s data use alongside the <a href="https://minusx.ai/privacy">MinusX privacy policy</a>.</p>
-    <h2>Messages and pages</h2>
-    <p>When you send a message, Aslan passes it to your local connector and selected agent. A cloud model may receive your messages, page data and tool results under its provider’s terms. Avoid sharing sensitive information, including private links and URLs containing credentials.</p>
-    <p><strong>+ Page URL</strong> adds the current tab’s title and address to your draft. Allowing a site lets the agent request text, titles and URLs across that HTTPS host. Localhost and 127.0.0.1 are included for local connections. Allowing the tab list separately lets the agent request titles, addresses, identifiers and status for open tabs. Use <strong>Connection</strong> to remove optional access.</p>
-    <h2>Scripts and events</h2>
-    <p>Scripts can read or change a page, act on your account and send data to other destinations. Review the target and code before running a one-time script. Its results or errors go back to the agent. Saved scripts run on matching pages while enabled and approved. Scripts can store values in the tab’s session storage.</p>
-    <p>Script notifications can include a page title, URL and custom data. Your local connector stores these events and can forward them to a thread on approval or automatically if Auto-send is enabled. Disable or delete scripts under <strong>Scripts</strong> and reload affected pages to stop code already running.</p>
-    <h2>Optional audio and local messages</h2>
-    <p><strong>Start Pipe</strong> connects a tab directly to a local WebSocket server you select. It can receive the tab ID, URL, title, script messages and any tab or microphone audio you enable. Both audio options start off. Use <strong>Stop Pipe</strong> to end the stream. The receiving software controls further storage or forwarding. Page scripts can observe or send messages through a main-world relay.</p>
-    <h2>Storage and removal</h2>
-    <p>Chrome stores connection settings, the local access token, script approvals, notification identifiers, the selected thread and a recent reply locally. The optional native messaging host supplies the connector address and token for automatic connection. Disconnect to clear the active connection and token. Uninstalling the extension removes its Chrome storage.</p>
-    <p>Disconnecting does not delete threads, scripts or events saved by the connector, agents or other recipients. Local Aslan data normally lives in <code>~/.aslan</code>. Use the relevant provider’s controls for its stored history. For privacy or deletion questions, contact <a href="mailto:privacy@minusx.ai">privacy@minusx.ai</a>.</p>
-    <h2>Limited use</h2>
-    <p>Aslan uses Chrome API data to provide the browser features described here. Aslan’s use and transfer of information received from Chrome APIs adheres to the <a href="https://developer.chrome.com/docs/webstore/program-policies/policies">Chrome Web Store User Data Policy</a>, including the Limited Use requirements.</p>
+    <h1>Aslan privacy</h1>
+    <p><strong>No telemetry.</strong> The Aslan CLI and Chrome extension don’t send us usage analytics, browsing history or chats. You choose the agent and services you connect.</p>
+    <h2>What you share</h2>
+    <p>Your messages and tool results go to your agent. If it uses a cloud model, that provider may process and store them. Paired websites receive messages and results for their own connection.</p>
+    <p>In Chrome, <strong>+ Page URL</strong> adds a title and link to your draft. Site permission lets your agent read text and URLs across that HTTPS host. Aslan can access local HTTP pages on localhost and 127.0.0.1 by default. Sharing open tab titles, addresses, IDs and status is optional.</p>
+    <details><summary>Scripts and audio</summary>
+      <p>Approved scripts can read or change pages and send data elsewhere. Results and errors return to the agent. Saved scripts can run again on matching pages and store data in the tab. Aslan saves script events locally, including page details and custom data. Auto-send forwards them to a thread.</p>
+      <p>Pipe shares tab details, script messages and any audio you enable with a local server until you stop it. Tab audio and microphone capture start off. That server can store or forward data. Page scripts can observe messages in the main execution world.</p>
+    </details>
+    <h2>What stays on your device</h2>
+    <p>Chrome stores settings, a connection token, script approvals, notification IDs and recent chat state. Optional auto-connect gets the token from a local helper. Aslan stores local history and settings in <code>~/.aslan</code> by default.</p>
+    <p>Remove permissions in <strong>Connection</strong>. Disable scripts and reload affected tabs. Disconnect to clear the active token or uninstall to remove extension storage. Local Aslan history and copies held by providers remain separate.</p>
+    <p>Aslan’s use and transfer of Chrome API data follows the <a href="https://developer.chrome.com/docs/webstore/program-policies/policies">Chrome Web Store User Data Policy</a>, including Limited Use requirements.</p>
+    <p><a href="mailto:privacy@minusx.ai">privacy@minusx.ai</a> · <a href="https://minusx.ai/privacy">MinusX privacy policy</a></p>
   </section></main>
 </body>
 </html>

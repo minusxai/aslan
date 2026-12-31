@@ -195,3 +195,16 @@ figure img { width: 100%; height: auto; display: block; border: 1px solid #bcc8e
   .actions { flex-wrap: wrap }
   #websites .snippet { padding: 14px; font-size: 14px }
 }
+
+.defaults { list-style: none; padding: 0; color: var(--body); margin: 24px 0 }
+.defaults li { display: block; padding: 0 0 0 28px; margin-top: 16px; position: relative }
+.defaults strong { color: var(--ink) }
+.defaults li::before { content: "✓"; position: absolute; left: 0; color: var(--mint); font-weight: 800 }
+.story details { margin-top: 16px }
+.story summary { font-size: 16px; padding: 14px 0 0 }
+.story .note { font-size: 14px }
+#install { font-size: 13px; word-break: normal; overflow-wrap: anywhere }
+@media(min-width: 621px) {
+  #step-1 .command:first-of-type { grid-template-columns: minmax(0,1fr) auto; gap: 8px }
+  #step-1 .command:first-of-type span { display: none }
+}

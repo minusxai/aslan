@@ -65,11 +65,16 @@
           <div aria-live="polite">
             <div id="step-1" class="step">
               <h3>Install Aslan</h3>
-              <p>On macOS or Linux, you’ll need access to the private repo, <a href="https://rustup.rs/">Rust</a>, <a href="https://nodejs.org/en/download">Node.js 22+</a> and <a href="https://pnpm.io/installation">pnpm</a>. Already installed? Choose Next.</p>
-              <div class="command"><span>Run</span><pre id="install">git clone https://github.com/minusxai/aslan.git
+              <p>Run this in Terminal on macOS or Linux to install Aslan and get the Chrome extension. Follow any PATH instructions it prints.</p>
+              <div class="command"><span>Run</span><pre id="install">curl -fsSL https://minusxai.github.io/aslan/install.sh | sh</pre><button data-copy-target="install">Copy</button></div>
+              <p class="note"><a href="./install.sh">Inspect the script</a> · <a href="https://github.com/minusxai/aslan/releases/latest">Downloads</a> · x86-64 and ARM64</p>
+              <details><summary>Install from source</summary>
+              <p>Install <a href="https://rustup.rs/">Rust</a>, <a href="https://nodejs.org/en/download">Node.js 22+</a> and <a href="https://pnpm.io/installation">pnpm</a> first.</p>
+              <div class="command"><span>Run</span><pre id="source-install">git clone https://github.com/minusxai/aslan.git
 cd aslan
 pnpm install --frozen-lockfile
-cargo install --locked --path packages/core/aslan-cli</pre><button data-copy-target="install">Copy</button></div>
+cargo install --locked --path packages/core/aslan-cli</pre><button data-copy-target="source-install">Copy</button></div>
+              </details>
             </div>
             <div id="step-2" class="step" hidden>
               <h3>Start your agent connection</h3>
@@ -80,9 +85,9 @@ cargo install --locked --path packages/core/aslan-cli</pre><button data-copy-tar
             </div>
             <div id="step-3" class="step" hidden>
               <h3>Load Aslan in Chrome</h3>
-              <p>The extension is available from the private checkout. Paste this address into Chrome’s address bar.</p>
+              <p>Paste this address into Chrome’s address bar.</p>
               <div class="command"><span>Open</span><pre id="chrome-url">chrome://extensions</pre><button data-copy-target="chrome-url">Copy</button></div>
-              <p>Turn on <strong>Developer mode</strong>, click <strong>Load unpacked</strong> and select <code>apps/extension</code> inside the Aslan folder.</p>
+              <p>Turn on <strong>Developer mode</strong>, click <strong>Load unpacked</strong> and choose <strong>Aslan → extension</strong> in your home folder. If you built from source, choose <code>apps/extension</code> in your checkout.</p>
             </div>
             <div id="step-4" class="step" hidden>
               <h3>Connect Chrome to Aslan</h3>
@@ -120,27 +125,27 @@ cargo install --locked --path packages/core/aslan-cli</pre><button data-copy-tar
 
     <section data-chrome class="chrome-content">
       <div>
-        <h2>What can your agent see?</h2>
-        <p>Start with a conversation. Share a link when you want to give your agent context. Choose additional access in <strong>Connection</strong>.</p>
-        <details><summary>Pages and open tabs</summary>
-          <p>Allow a site to let the agent read text across that HTTPS host. The separate tab list permission shares titles and URLs across open tabs. Remove either permission from Connection.</p>
-        </details>
-        <details><summary>Review scripts before they run</summary>
-          <p>Enable <strong>Allow User Scripts</strong> in Chrome’s extension details. For a one-time request, check the page and code, edit it if needed, then choose <strong>Run once</strong> or <strong>Reject</strong>.</p>
-          <p>For saved scripts, open <strong>Scripts → Review</strong>. Check the matching sites, code and destination before approving. Disable a script and reload affected tabs to stop it.</p>
-        </details>
-        <details>
-          <summary>Auto-connect on startup</summary>
-          <p>Copy the extension ID from Chrome. Replace <code>EXTENSION_ID</code> below, run the command and reload the extension. Enable <strong>Allow User Scripts</strong> in Details only if you want to run scripts.</p>
+        <h2>Secure by default</h2>
+        <p>Start with a chat. You decide what else your agent can see or do.</p>
+        <ul class="defaults">
+          <li><strong>You choose the sites.</strong> Give access to one HTTPS site at a time. Sharing your list of open tabs is a separate choice.</li>
+          <li><strong>You review scripts.</strong> Check the code and the page before it runs. Saved scripts can run again on approved pages.</li>
+          <li><strong>Audio starts off.</strong> Tab audio and your microphone each require a separate choice.</li>
+          <li><strong>No telemetry.</strong> Aslan sends no usage analytics to us. Your agent may use a cloud provider.</li>
+        </ul>
+        <p>Remove site or tab access in <strong>Connection</strong>. Disable saved scripts in <strong>Scripts</strong> and reload affected tabs.</p>
+        <p><a href="./privacy.html">Read the privacy policy →</a></p>
+        <details><summary>More Chrome settings</summary>
+        <h3>Run a script</h3>
+        <p>Enable <strong>Allow User Scripts</strong> in Chrome’s extension details. Review the target and code, then choose <strong>Run once</strong> or <strong>Reject</strong>. For saved scripts, open <strong>Scripts → Review</strong> and check the matching sites and destination.</p>
+          <h3>Auto-connect on startup</h3>
+          <p>Copy the extension ID from Chrome. Replace <code>EXTENSION_ID</code> below, run the command and reload the extension.</p>
           <div class="snippet"><pre id="host-command">aslan ext install-host --ext-id EXTENSION_ID</pre><button data-copy-target="host-command">Copy</button></div>
-        </details>
-        <details>
-          <summary>Share an existing thread</summary>
+          <h3>Share an existing thread</h3>
           <p>Existing threads stay private by default. Run <code>aslan ext threads</code>, choose an ID and replace <code>THREAD_ID</code> below.</p>
           <div class="snippet"><pre id="share-command">aslan ext allow-thread THREAD_ID</pre><button data-copy-target="share-command">Copy</button></div>
           <p>Check with <code>aslan ext allowed-threads</code>. Stop sharing with <code>aslan ext disallow-thread THREAD_ID</code>.</p>
         </details>
-        <p><a href="./privacy.html">Extension privacy and data controls →</a></p>
       </div>
       <figure><img src="./extension.png" loading="lazy" width="840" height="1160" alt="Aslan in Chrome with a provider and model selected for a new thread."></figure>
     </section>
@@ -152,7 +157,7 @@ cargo install --locked --path packages/core/aslan-cli</pre><button data-copy-tar
       <p>With <a href="#quick-start">Aslan installed</a>, Node.js 22+ and a ready agent, run this in a terminal. Leave it open.</p>
       <div class="command"><span>Run</span><pre id="demo">aslan --demo</pre><button data-copy-target="demo">Copy</button></div>
       <details><summary>Run or copy the Node source</summary>
-        <p>From the private Aslan checkout, build the SDK and start the file directly instead. Open the URL it prints. Stop the CLI example first if it’s using port 4310.</p>
+        <p>From the <a href="https://github.com/minusxai/aslan">Aslan checkout</a>, build the SDK and start the file directly instead. Open the URL it prints. Stop the CLI example first if it’s using port 4310.</p>
         <div class="command"><span>Run</span><pre id="build-sdk">pnpm install --frozen-lockfile
 pnpm --filter @aslan/consumer build
 node docs/notes.mjs</pre><button data-copy-target="build-sdk">Copy</button></div>

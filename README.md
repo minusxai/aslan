@@ -41,7 +41,20 @@ See [spec/PROTOCOL.md](spec/PROTOCOL.md) for the complete v0.1 wire protocol spe
 
 ## Quick Start
 
-### 1. Install the CLI from source
+### 1. Install Aslan
+
+On macOS or Linux (x86-64 or ARM64), run
+
+```sh
+curl -fsSL https://minusxai.github.io/aslan/install.sh | sh
+```
+
+[Inspect the installer](docs/install.sh) or [download a release](https://github.com/minusxai/aslan/releases/latest).
+The CLI goes in `~/.local/bin`. Follow the printed PATH instructions if needed.
+In Chrome’s extension settings, turn on Developer mode and load `~/Aslan/extension` unpacked.
+
+<details>
+<summary>Install from source</summary>
 
 On macOS or Linux, install Rust, Node.js 22+ and pnpm. Then run
 
@@ -51,6 +64,8 @@ cd aslan
 pnpm install --frozen-lockfile
 cargo install --locked --path packages/core/aslan-cli
 ```
+
+</details>
 
 ### 2. Run the Notes integration example
 
