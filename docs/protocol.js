@@ -1,15 +1,5 @@
 // The walkthrough illustrates local actions without running commands or changing grants.
 const byId = (id) => document.getElementById(id);
-const menu = byId("menu");
-function showMenu(open) {
-  menu.setAttribute("aria-expanded", String(open));
-  byId("links").classList.toggle("open", open);
-}
-menu.onclick = () => showMenu(menu.getAttribute("aria-expanded") !== "true");
-byId("links").onclick = () => showMenu(false);
-document.addEventListener("keydown", (event) => {
-  if (event.key === "Escape") showMenu(false);
-});
 
 const steps = [
   ["Aslan CLI", "Install", "Your computer"],
@@ -48,10 +38,6 @@ function showAudience() {
   const developer = ["#websites", "#example", "#permissions", "#how-it-works"].includes(location.hash);
   document.querySelectorAll("[data-chrome]").forEach(el => el.hidden = developer);
   document.querySelectorAll("[data-dev]").forEach(el => el.hidden = !developer);
-  for (const link of document.querySelectorAll("#links a")) {
-    if ((link.hash === "#websites") === developer) link.setAttribute("aria-current", "page");
-    else link.removeAttribute("aria-current");
-  }
   if (["#websites", "#extension"].includes(location.hash)) window.scrollTo(0, 0);
   else if (location.hash) byId(location.hash.slice(1))?.scrollIntoView();
 }
