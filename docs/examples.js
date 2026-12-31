@@ -194,7 +194,7 @@
         [/.*(tell|reply|write|draft|say|answer|do\b).*/i, () => draft("Please set the torn bag aside and take a photo. I’ll ask for a new one.", () => chats.waSam)],
         [/flour|bag|many|torn/i, "6 bags arrived, so you have 5 good ones."]
       ],
-      people: (text) => ["Sam", /photo|bag|torn/i.test(text) ? "Done! It’s by the back door." : "OK 👍"]
+      people: (text) => ["Sam", text === "❤️" ? "Thanks! Come and grab a loaf." : /photo|bag|torn/i.test(text) ? "Done! It’s by the back door." : "OK 👍"]
     },
     demis: {
       app: "whatsapp", name: "Demis", info: "online",
@@ -222,7 +222,7 @@
         [/thank|reply|write|draft|tell|say/i, () => draft("Thanks for testing the oven. Enjoy your day off!", () => chats.dario)],
         [/remember|oven|when|back|monday|summ|recap|know/i, () => ({ text: "The new oven runs a little hot. Dario is back on Monday.", actions: [{ label: "Tell the team", run: () => send(chats.bakery, "The new oven runs a little hot, so check your bakes early."), done: "Told the team", open: () => chats.bakery }] })]
       ],
-      people: (text) => ["Dario", /thank|enjoy/i.test(text) ? "Thank you! 😊" : "👍"]
+      people: (text) => ["Dario", text === "❤️" ? "😊" : /thank|enjoy/i.test(text) ? "Thank you! 😊" : "👍"]
     },
 
     // Meet
@@ -349,7 +349,7 @@
     const { box, anchor } = pop;
     pop = null;
     box.remove();
-    anchor.setAttribute("aria-expanded", "false");
+    if (anchor.tagName === "BUTTON") anchor.setAttribute("aria-expanded", "false");
     if (refocus) anchor.focus({ preventScroll: true });
   }
   function popover(anchor, label, nodes, className = "", takeFocus = true) {
@@ -360,7 +360,7 @@
     const box = group(make("div", "pop " + className, ...nodes), label);
     scene.append(box);
     pop = { box, anchor };
-    anchor.setAttribute("aria-expanded", "true");
+    if (anchor.tagName === "BUTTON") anchor.setAttribute("aria-expanded", "true");
     const outer = scene.getBoundingClientRect();
     const from = anchor.getBoundingClientRect();
     const below = outer.bottom - from.bottom - 14;
@@ -848,10 +848,6 @@
     const { app } = chat;
     const tab = scenes.indexOf(app.scene);
     closeLayers();
-    if (app.kind === "slack") {
-      last[chat.dm ? "dm" : "channel"] = chat;
-      showView();
-    } else if (app.kind === "whatsapp") showWaView("chats");
     if (app.active !== chat) {
       app.active.log.hidden = true;
       chat.log.hidden = false;
@@ -861,6 +857,11 @@
       app.field.setAttribute("aria-label", "Message " + label);
       setDraft(chat, chat.draft);
     }
+    if (app.kind === "slack") {
+      last[chat.dm ? "dm" : "channel"] = chat;
+      slackSearch.value = "";
+      showView();
+    } else if (app.kind === "whatsapp") showWaView("chats");
     chat.unread = 0;
     chat.bold = false;
     const fromList = chat.row === document.activeElement;
@@ -981,7 +982,7 @@
   let tabName = "Messages";
   const fileRows = (list) => list.map(({ chat, file }) => {
     const row = chip(chat, file);
-    row.querySelector("small").textContent = `${file.by} in ${chat.name}`;
+    row.querySelector("small").textContent = chat.dm ? `Shared by ${file.by}` : `${file.by} in ${chat.name}`;
     return row;
   });
   const filesOf = (list) => list.flatMap((chat) => (chat.files || []).map((file) => ({ chat, file })));
@@ -1564,7 +1565,7 @@
     say(meet, camera ? "Demo camera on." : "Demo camera off.");
   }
   const cameraButton = tool("cam-button", "Turn off camera", toggleCamera, icon("cam"));
-  const cameraEffects = (anchor = moreButton) => popover(anchor, "Camera effects", [
+  const cameraEffects = (anchor = moreButton) => popover(anchor, "Background effects", [
     ...["None", "Sunset", "Garden"].map((name) => item(name === "None" ? "No effect" : name, () => {
       effect = name;
       you.dataset.effect = name.toLowerCase();
@@ -1572,7 +1573,7 @@
     }, effect === name)),
     note("Your real camera isn’t used.")
   ]);
-  const cameraMenu = tool("chevron", "Camera effects", () => cameraEffects(cameraMenu), "⌃");
+  const cameraMenu = tool("chevron", "Background effects", () => cameraEffects(cameraMenu), "⌃");
   const micMenu = tool("chevron", "Microphone options", () => {
     micAsk.hidden = true;
     popover(micMenu, "Microphone options", [
@@ -1607,6 +1608,7 @@
     pinTile("");
     shared = file;
     shareTile = group(make("div", "share", page(file), button("stop-share", stopShare, "Stop sharing")), `You’re sharing ${file.name}`);
+    shareTile.firstElementChild.tabIndex = 0; // It scrolls when the call is small.
     grid.prepend(shareTile);
     grid.classList.add("sharing");
     shareButton.setAttribute("aria-pressed", "true");
@@ -1623,7 +1625,7 @@
   shareButton.setAttribute("aria-pressed", "false");
   const moreButton = control("more", "More options", () => popover(moreButton, "More options", [
     item(camera ? "Turn off camera" : "Turn on camera", toggleCamera),
-    item("Camera effects", () => cameraEffects()),
+    item("Background effects", () => cameraEffects()),
     item("Send a reaction", () => reactMenu(moreButton)),
     item("Share a screen", () => shareMenu(moreButton)),
     item(grid.classList.contains("pinned") ? "Show everyone equally" : "Focus on Dario", () => {
