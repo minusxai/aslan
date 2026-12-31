@@ -1,5 +1,6 @@
 // Simulated Slack, WhatsApp and Meet scenes. Replies are canned; nothing contacts Aslan or the apps shown.
 // The only outside service is the browser's speech recognition (speech.js), started by an explicit click.
+// The first conversation of each app comes from index.html. The others are built here.
 (() => {
   const examples = document.querySelector(".examples");
   const find = (selector) => examples.querySelector(selector);
@@ -8,45 +9,257 @@
   const rotate = find("#rotate");
   const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 
-  const demos = {
-    slack: {
-      time: "9:45 AM",
+  // What has happened so far. Answers in one chat can depend on actions taken in another.
+  const facts = { sunday: "", kiln: false, order: false, quote: "You" };
+  const quoteStep = () => facts.quote === "You" ? "You send the quote tomorrow." : "Sam sends the quote tomorrow.";
+  const callSummary = () => `Dario is calling the supplier, and ${facts.quote === "You" ? "you’re" : "Sam is"} sending the quote.`;
+  const cake = "Chocolate cake for 12 guests, pickup on Saturday at 3 PM.";
+
+  // Answers and actions
+  // An answer is text, or { text, actions, after }. An action either asks Aslan something else (ask),
+  // opens a conversation (go), or does something (run) and then shows what was done, with a link to it (open).
+  function draft(text, to, sendLabel = `Send to ${to().name}`) {
+    return {
+      text: `Here’s a draft: “${text}”`,
+      actions: [
+        { label: sendLabel, run: () => send(to(), text), done: "Sent", open: to },
+        { label: "Edit", run: () => { openChat(to()); setDraft(to(), text); to().app.field.focus({ preventScroll: true }); } }
+      ]
+    };
+  }
+  const remind = (label, text) => ({ label, run: () => receive(chats.aslan, "Aslan", text), done: "Reminder set", open: () => chats.aslan });
+  const SUM = /summ|recap|catch|happen|miss|notes/i;
+  const WRITE = /reply|write|draft|tell|say|answer|post|line/i;
+
+  const chats = {
+    // Slack
+    shop: {
+      app: "slack", id: "shop-floor", members: 8,
       asks: ["@aslan What should we tell customers?", "@aslan Summarize this channel."],
       replies: [
-        [/summ|recap|catch|happen/i, "The last blue mug sold this morning. More arrive on Friday."],
-        [/tell|say|reply|write|draft|answer|customer/i, "Here’s a draft: “We’re out of blue mugs until Friday. Want us to set one aside for you?”"],
+        [SUM, () => ({ text: "The last blue mug sold this morning. More arrive on Friday.", actions: [{ label: "See #deliveries", go: () => chats.deliveries }, remind("Remind me Friday", "Friday reminder set: check that the blue mugs arrived.")] })],
+        [/tell|say|reply|write|draft|answer|customer/i, () => draft("We’re out of blue mugs until Friday. Want us to set one aside for you?", () => chats.shop, "Post here")],
         [/mug|stock|deliver|friday|when/i, "Blue mugs are sold out. The next delivery is on Friday."]
       ],
-      fallback: "This is a demo, so I only know this channel. Try “@aslan Summarize this channel.”"
+      people: (text) => /mug|friday|aside/i.test(text) && ["Sam", "Perfect. I’ll say that at the till."]
     },
-    whatsapp: {
-      time: "10:26",
+    news: {
+      app: "slack", id: "news", members: 14, bold: true,
+      messages: [
+        ["Elon", "8:50 AM", "The new moss glaze goes on sale today 🌿", ["🎉 6", "🌿 3"]],
+        ["Demis", "8:58 AM", "The first bowls came out beautifully."],
+        ["Elon", "9:05 AM", "Could someone write a line for the website?"]
+      ],
+      asks: ["@aslan Write a line for the website.", "@aslan Summarize this channel."],
+      replies: [
+        [SUM, "The moss glaze goes on sale today. Elon needs a line for the website."],
+        [/short/i, () => draft("Moss glaze. New today.", () => chats.elon)],
+        [WRITE, () => {
+          const answer = draft("New today: moss glaze. Soft green, fired twice and ready for your table.", () => chats.elon);
+          answer.actions.push({ label: "Make it shorter", ask: "@aslan Make it shorter." });
+          return answer;
+        }],
+        [/glaze|sale|when/i, "The moss glaze goes on sale today."]
+      ]
+    },
+    deliveries: {
+      app: "slack", id: "deliveries", members: 5, unread: 2,
+      messages: [
+        ["Dario", "9:12 AM", "Three of the four boxes are here 📦", ["👍 2"]],
+        ["Sam", "9:20 AM", "Box 4 is missing. That’s the one with the blue mugs."],
+        ["Dario", "9:31 AM", "The courier says Friday, before noon."]
+      ],
+      asks: ["@aslan What’s missing?", "@aslan Write an update for the shop floor."],
+      replies: [
+        [WRITE, () => draft("The blue mugs arrive on Friday, before noon.", () => chats.shop, "Post in #shop-floor")],
+        [/missing|box|where|mug|when|courier/i, () => ({ text: "Box 4, with the blue mugs. The courier expects to bring it on Friday, before noon.", actions: [remind("Remind me Friday", "Friday reminder set: check that box 4 arrived before noon."), { label: "Tell the shop floor", ask: "@aslan Write an update for the shop floor." }] })],
+        [SUM, "Three of four boxes arrived. Box 4 is due on Friday, before noon."]
+      ]
+    },
+    studio: {
+      app: "slack", id: "studio", members: 6,
+      messages: [
+        ["Demis", "9:02 AM", "Kiln 1 is full until tomorrow."],
+        ["Sam", "9:10 AM", "I have 20 bowls to fire today. Is there any space?"],
+        ["Demis", "9:14 AM", "Kiln 2 is free from 3 PM."]
+      ],
+      asks: ["@aslan Find a slot for Sam’s bowls.", "@aslan Summarize this channel."],
+      replies: [
+        [SUM, () => facts.kiln ? "Kiln 1 is full until tomorrow. Sam’s bowls go into kiln 2 at 3 PM." : "Kiln 1 is full until tomorrow. Kiln 2 is free from 3 PM, and Sam has 20 bowls to fire."],
+        [/slot|kiln|bowl|fire|space|book|when|find/i, () => facts.kiln ? "Sam’s bowls are booked into kiln 2 at 3 PM." : {
+          text: "Kiln 2 is free from 3 PM. Want me to book it for Sam’s 20 bowls?",
+          actions: [{ label: "Book 3 PM", stale: () => facts.kiln, done: "Kiln 2 booked for 3 PM", run: () => { facts.kiln = true; receive(chats.studio, "Sam", "Thanks! I’ll bring the bowls over at 3."); } }]
+        }]
+      ]
+    },
+    weekend: {
+      app: "slack", id: "weekend-shifts", members: 5,
+      messages: [
+        ["Elon", "8:31 AM", "I can work on Saturday."],
+        ["Sam", "8:40 AM", "I’m away on Sunday. Can anyone cover for me?"]
+      ],
+      asks: ["@aslan Who’s working this weekend?", "@aslan Summarize this channel."],
+      replies: [[/.*(who|work|week|sunday|saturday|shift|cover|summ|recap|miss).*/i, () => facts.sunday ? `Elon has Saturday. ${facts.sunday} ${facts.sunday === "You" ? "have" : "has"} Sunday.` : {
+        text: "Elon has Saturday. Nobody has Sunday yet.",
+        actions: [
+          { label: "Ask Dario", stale: () => facts.sunday, done: "Asked Dario", run: () => { facts.sunday = "Dario"; send(chats.weekend, "Dario, could you cover Sunday?"); } },
+          { label: "I’ll take Sunday", stale: () => facts.sunday, done: "Sunday is yours", run: () => { facts.sunday = "You"; send(chats.weekend, "I’ll take Sunday."); } }
+        ]
+      }]],
+      people: (text) => /dario/i.test(text) ? ["Dario", "Yes, I can do Sunday."] : /sunday/i.test(text) && ["Sam", "Thank you! I owe you one."]
+    },
+    sam: {
+      app: "slack", id: "sam", name: "Sam", dm: true,
+      messages: [
+        ["Sam", "9:22 AM", "Can you check the bowl order?"],
+        ["You", "9:25 AM", "Sure. What’s wrong with it?"],
+        ["Sam", "9:26 AM", "The sheet says 12, but I counted 10."]
+      ],
+      asks: ["@aslan What should I tell Sam?", "@aslan Summarize this chat."],
+      replies: [
+        [SUM, "Sam counted 10 bowls, but the order sheet says 12."],
+        [/.*(tell|reply|write|draft|say|answer).*/i, () => draft("Thanks for checking. I’ll ask the supplier about the 2 missing bowls.", () => chats.sam)],
+        [/bowl|order|missing|many/i, "2 bowls are missing. Sam counted 10 of 12."]
+      ],
+      people: (text) => ["Sam", /supplier|bowl/i.test(text) ? "Great. I’ll keep the box in case they ask." : "Got it, thanks!"]
+    },
+    elon: {
+      app: "slack", id: "elon", name: "Elon", dm: true,
+      messages: [
+        ["Elon", "9:30 AM", "Are you free for a quick chat about the website?"],
+        ["You", "9:33 AM", "Yes, what do you need?"],
+        ["Elon", "9:34 AM", "Two lines about the moss glaze, please."]
+      ],
+      asks: ["@aslan Write two lines for Elon.", "@aslan Summarize this chat."],
+      replies: [
+        [SUM, "Elon needs two lines about the moss glaze for the website."],
+        [/short/i, () => draft("Moss glaze. New today.", () => chats.elon)],
+        [WRITE, () => {
+          const answer = draft("Meet our new moss glaze. It’s soft, green and made for every day.", () => chats.elon);
+          answer.actions.push({ label: "Make it shorter", ask: "@aslan Make it shorter." });
+          return answer;
+        }]
+      ],
+      people: (text) => ["Elon", /moss|glaze/i.test(text) ? "Love it. I’ll put it on the website today." : "Thanks! I’ll take a look."]
+    },
+    aslan: {
+      app: "slack", id: "aslan", name: "Aslan", dm: true,
+      messages: [["Aslan", "9:00 AM", "Good morning! Ask me what’s new at Juniper Pottery."]],
+      asks: ["What did I miss?", "Who’s working this weekend?"],
+      replies: [
+        [/.*(who|weekend|shift|sunday).*/i, () => ({ text: facts.sunday ? `Elon has Saturday. ${facts.sunday} ${facts.sunday === "You" ? "have" : "has"} Sunday.` : "Elon has Saturday. Nobody has Sunday yet.", actions: [{ label: "Open #weekend-shifts", go: () => chats.weekend }] })],
+        [/miss|new|summ|recap|happen|catch|today/i, () => ({
+          text: "Blue mugs sold out, and more arrive on Friday." + (facts.kiln ? "" : " Sam needs a kiln.") + (facts.sunday ? "" : " Nobody has the Sunday shift yet."),
+          actions: [{ label: "#deliveries", go: () => chats.deliveries }, ...(facts.kiln ? [] : [{ label: "#studio", go: () => chats.studio }]), ...(facts.sunday ? [] : [{ label: "#weekend-shifts", go: () => chats.weekend }])]
+        })]
+      ]
+    },
+
+    // WhatsApp
+    bakery: {
+      app: "whatsapp", name: "Bakery team", group: true, info: "Sam, Elon, Dario, Aslan, You",
       asks: ["@aslan Write a reply to Demis.", "@aslan What do we still need to know?"],
       replies: [
-        [/need|know|missing|question/i, "The number of guests, the flavor and the pickup time."],
-        [/summ|recap|catch|happen/i, "Demis wants a birthday cake for Saturday. You have room for one more order."],
-        [/reply|write|draft|tell|say|answer|ask|demis/i, "Here’s a draft: “Hi Demis! We’d love to make your cake. How many guests are coming, and which flavor would you like?”"]
+        [/need|know|missing|question/i, () => facts.order ? `Nothing. Demis sent the details: ${cake}` : { text: "The number of guests, the flavor and the pickup time.", actions: [{ label: "Ask Demis", ask: "@aslan Write a reply to Demis." }] }],
+        [SUM, () => facts.order ? `Demis’s order: ${cake}` : "Demis wants a birthday cake for Saturday. You have room for one more order."],
+        [/reply|write|draft|tell|say|answer|ask|demis/i, () => cakeReply()]
       ],
-      fallback: "This is a demo, so I only know this chat. Try “@aslan Write a reply to Demis.”"
+      people: (text) => /cake|guests|pickup/i.test(text) && ["Elon", "Great, I’ll start on Friday evening."]
     },
-    meet: {
-      time: "2:17 PM",
+    waSam: {
+      app: "whatsapp", name: "Sam", info: "online", unread: 1,
+      messages: [["You", "9:55", "Has the flour come yet?"], ["Sam", "10:01", "Yes, 6 bags."], ["Sam", "10:02", "One of them is torn, though."]],
+      asks: ["@aslan What should I tell Sam?", "@aslan Summarize this chat."],
+      replies: [
+        [SUM, "6 bags of flour arrived. One is torn."],
+        [/.*(tell|reply|write|draft|say|answer|do\b).*/i, () => draft("Please set the torn bag aside and take a photo. I’ll ask for a new one.", () => chats.waSam)],
+        [/flour|bag|many|torn/i, "6 bags arrived, so you have 5 good ones."]
+      ],
+      people: (text) => ["Sam", /photo|bag|torn/i.test(text) ? "Done! It’s by the back door." : "OK 👍"]
+    },
+    demis: {
+      app: "whatsapp", name: "Demis", info: "online",
+      messages: [["Demis", "10:17", "Hi! It’s my friend’s birthday on Saturday 🎂"], ["Demis", "10:18", "Could you make a cake?"]],
+      asks: ["@aslan Write a reply to Demis.", "@aslan Summarize this chat."],
+      replies: [
+        [/confirm|pickup|time/i, () => facts.order ? draft("3 PM on Saturday works. See you then!", () => chats.demis) : cakeReply()],
+        [SUM, () => facts.order ? { text: `Demis’s order: ${cake}`, actions: [{ label: "Share with the team", run: () => send(chats.bakery, `Demis’s order: ${cake}`), done: "Shared", open: () => chats.bakery }] } : "Demis would like a birthday cake for Saturday."],
+        [/.*(reply|write|draft|tell|say|answer|ask|need|know).*/i, () => facts.order ? draft("3 PM on Saturday works. See you then!", () => chats.demis) : cakeReply()]
+      ],
+      people: (text) => {
+        if (!facts.order && /guest|flavou?r|cake/i.test(text)) return ["Demis", "12 guests, and chocolate please! Could I pick it up at 3 PM?", () => {
+          facts.order = true;
+          setAsks(chats.demis, ["@aslan Confirm the pickup time.", "@aslan Summarize the order."]);
+          setAsks(chats.bakery, ["@aslan Summarize Demis’s order.", "@aslan What do we still need to know?"]);
+        }];
+        return ["Demis", facts.order && /3|saturday|works|see you|yes/i.test(text) ? "Perfect, thank you!" : "Thanks for getting back to me!"];
+      }
+    },
+    dario: {
+      app: "whatsapp", name: "Dario", info: "last seen today at 9:40",
+      messages: [["Dario", "9:36", "I tested the new oven. It runs a little hot."], ["You", "9:38", "Good to know. Are you in tomorrow?"], ["Dario", "9:39", "No, it’s my day off. See you Monday!"]],
+      asks: ["@aslan What should I remember?", "@aslan Write a thank-you to Dario."],
+      replies: [
+        [/thank|reply|write|draft|tell|say/i, () => draft("Thanks for testing the oven. Enjoy your day off!", () => chats.dario)],
+        [/remember|oven|when|back|monday|summ|recap|know/i, () => ({ text: "The new oven runs a little hot. Dario is back on Monday.", actions: [{ label: "Tell the team", run: () => send(chats.bakery, "The new oven runs a little hot, so check your bakes early."), done: "Told the team", open: () => chats.bakery }] })]
+      ],
+      people: (text) => ["Dario", /thank|enjoy/i.test(text) ? "Thank you! 😊" : "👍"]
+    },
+
+    // Meet
+    call: {
+      app: "meet", name: "this call",
       asks: ["@aslan What are the next steps?", "@aslan Summarize this call."],
       replies: [
-        [/summ|recap|catch|notes|happen/i, "Dario is calling the supplier, and you’re sending the quote."],
-        [/next|step|action|to.?do|task|who/i, "Dario calls the supplier today. You send the quote tomorrow."]
-      ],
-      fallback: "This is a demo, so I only know this call. Try “Aslan, what are the next steps?”"
+        [/\bsam\b.*\b(take|send|handle|own|do)\b|(give|assign|move).*quote/i, () => facts.quote === "Sam" ? "Sam already has the quote." : {
+          text: "Done. Sam will send the quote tomorrow.",
+          after: () => { facts.quote = "Sam"; renderPeople(); speakUp("Sam", "Sure, I’ll send it tomorrow."); }
+        }],
+        [SUM, () => ({ text: callSummary(), actions: [{ label: "Post notes in Slack", run: () => receive(chats.studio, "Aslan", `Notes from the catch-up: ${callSummary()}`), done: "Posted", open: () => chats.studio }] })],
+        [/\bsam\b/i, () => facts.quote === "Sam" ? quoteStep() : { text: "Sam doesn’t have a task yet.", actions: [giveQuote] }],
+        [/\bdemis\b/i, "Demis doesn’t have a task yet."],
+        [/\bdario\b|supplier/i, "Dario calls the supplier today."],
+        [/quote|\b(i|me|my)\b/i, () => facts.quote === "You" ? { text: quoteStep(), actions: [giveQuote] } : `${quoteStep()} You don’t have a task.`],
+        [/next|step|action|to.?do|task|who/i, () => ({ text: `Dario calls the supplier today. ${quoteStep()}`, actions: facts.quote === "You" ? [giveQuote] : [] })]
+      ]
     }
   };
-  const answer = (demo, text) => demo.replies.find(([pattern]) => pattern.test(text))?.[1] || demo.fallback;
+  const giveQuote = { label: "Give Sam the quote", ask: "@aslan Give the quote to Sam." };
+  const cakeReply = () => facts.order ? draft("3 PM on Saturday works. See you then!", () => chats.demis) :
+    draft("Hi Demis! We’d love to make your cake. How many guests are coming, and which flavor would you like?", () => chats.demis);
+  function answer(chat, text) {
+    const result = chat.replies.find(([pattern]) => pattern.test(text))?.[1];
+    if (!result) return { text: `This is a demo, so I only know ${chat.app.kind === "meet" ? "this call" : chat.dm || !chat.id ? "this chat" : "this channel"}. Try “${chat.asks[0]}”` };
+    const value = typeof result === "function" ? result() : result;
+    return typeof value === "string" ? { text: value } : value;
+  }
 
+  // Elements
   function make(tag, className, ...children) {
     const element = document.createElement(tag);
-    element.className = className;
+    if (className) element.className = className;
     element.append(...children);
     return element;
   }
+  function button(className, onclick, ...children) {
+    const element = make("button", className, ...children);
+    element.type = "button";
+    element.onclick = onclick;
+    return element;
+  }
+  function icon(name) {
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    const use = document.createElementNS("http://www.w3.org/2000/svg", "use");
+    svg.setAttribute("class", "ic");
+    svg.setAttribute("aria-hidden", "true");
+    use.setAttribute("href", "#i-" + name);
+    svg.append(use);
+    return svg;
+  }
+  const hide = (element) => {
+    element.setAttribute("aria-hidden", "true");
+    return element;
+  };
   function avatar(person) {
     if (person === "Aslan") {
       const image = make("img", "av bot");
@@ -54,49 +267,174 @@
       image.alt = "";
       return image;
     }
+    if (person !== "You") return hide(make("i", "av portrait " + person.toLowerCase()));
     const cat = find(".cam.you").cloneNode();
     cat.className = "av you";
     return cat;
   }
-  const dots = () => {
-    const element = make("span", "dots", make("i", ""), make("i", ""), make("i", ""));
-    element.setAttribute("aria-hidden", "true");
-    return element;
-  };
+  const chatAvatar = (chat) => chat.group ? hide(make("span", "av group", icon("people"))) : avatar(chat.name);
+  const dots = () => hide(make("span", "dots", make("i"), make("i"), make("i")));
   // Everything typed or heard is added as text, never as HTML.
   const withMentions = (text) => text.split(/(^|[^\w])(@aslan\b)/i).map((part, i) => i % 3 === 2 ? make("span", "mention", part) : part);
+  function reactions(labels) {
+    return make("div", "react", ...labels.map((label, i) => {
+      const [emoji, count] = label.split(" ");
+      const total = make("span", "", count);
+      const element = button("", () => {
+        const on = element.getAttribute("aria-pressed") !== "true";
+        element.setAttribute("aria-pressed", String(on));
+        total.textContent = Number(total.textContent) + (on ? 1 : -1);
+      }, emoji + " ", total);
+      element.setAttribute("aria-pressed", String(!i));
+      return element;
+    }));
+  }
 
-  // Adds one message to a scene and returns the element that holds its text.
-  function post(scene, person, ...content) {
+  // Each app shows one chat at a time. Every chat keeps its own log and unsent draft.
+  const apps = {};
+  const times = { slack: "9:45 AM", whatsapp: "10:26", meet: "2:17 PM" };
+  scenes.forEach((scene) => {
     const kind = scene.className;
-    const time = make("time", "", demos[kind].time);
+    apps[kind] = { kind, scene, field: scene.querySelector("textarea"), chats: [] };
+  });
+  for (const chat of Object.values(chats)) {
+    chat.app = apps[chat.app];
+    chat.name ||= "#" + chat.id;
+    chat.unread ||= 0;
+    chat.draft = chat.suggested = chat.asks[0];
+    chat.app.chats.push(chat);
+    chat.app.active ||= chat;
+    const first = chat.app.scene.querySelector("[role=log]");
+    chat.log = chat.app.active === chat ? first : first.cloneNode();
+    if (chat.log === first) continue;
+    chat.log.hidden = true;
+    chat.log.setAttribute("aria-label", "Messages in " + chat.name.replace("#", ""));
+    chat.app.chats.at(-2).log.after(chat.log);
+    chat.log.append(chat.app.kind === "slack" ? make("div", "day", make("span", "", "Today ⌄")) : make("div", "wa-day", "Today"));
+  }
+
+  // Adds one message to a chat and returns the element that holds its text.
+  function post(chat, person, content, time = times[chat.app.kind]) {
+    const clock = make("time", "", time);
     const body = make("div", "text", ...content);
     const name = make("b", "", person);
-    const log = scene.querySelector("[role=log]");
-    if (kind === "slack") {
+    const alone = person === "Aslan" && !chat.group && chat !== chats.aslan;
+    if (chat.app.kind === "slack") {
       const badge = person === "Aslan" ? [make("small", "app", "APP"), " "] : [];
-      log.append(make("div", "msg", avatar(person), make("div", "", name, " ", ...badge, time, body)));
-    } else if (kind === "whatsapp") {
-      if (person === "You") time.append(" ", make("i", "", "✓✓"));
-      const spoken = make("span", "spoken", "You: ");
-      log.append(make("div", "bubble " + (person === "You" ? "out" : "in"), person === "You" ? spoken : make("b", "from bot", person), body, time));
-    } else log.append(make("div", "", name, " ", time, body));
-    log.scrollTop = log.scrollHeight;
+      const seen = alone && chat.dm ? [make("small", "private", "Only visible to you")] : [];
+      chat.log.append(make("div", "msg", avatar(person), make("div", "", ...seen, name, " ", ...badge, clock, body)));
+    } else if (chat.app.kind === "whatsapp") {
+      if (person === "You") clock.append(" ", make("i", "", "✓✓"));
+      name.className = "from" + (person === "Aslan" ? " bot" : person === "Elon" ? " elon-name" : "");
+      if (alone) name.append(make("small", "private", " · Only visible to you"));
+      const from = person === "You" ? [make("span", "spoken", "You: ")] : chat.group || alone ? [name] : [];
+      chat.log.append(make("div", "bubble " + (person === "You" ? "out" : "in"), ...from, body, clock));
+    } else chat.log.append(make("div", "", name, " ", clock, body));
+    toEnd(chat);
     return body;
   }
-  function reply(scene, text, caption) {
-    const body = post(scene, "Aslan", dots());
+  function toEnd(chat) { chat.log.scrollTop = chat.log.scrollHeight; }
+  // Shows the newest message in the WhatsApp list. Only you see Aslan's answers in a one-to-one chat.
+  function latest(chat, person, text, time = times[chat.app.kind]) {
+    if (!chat.preview || (person === "Aslan" && !chat.group)) return;
+    chat.preview.textContent = (person === "You" || chat.group ? person + ": " : "") + text;
+    chat.clock.textContent = time;
+  }
+  function moveUp(chat) {
+    if (chat.preview && !chat.row.contains(document.activeElement)) chat.row.parentElement.prepend(chat.row);
+  }
+  for (const chat of Object.values(chats)) {
+    for (const [person, time, text, reacts] of chat.messages || []) {
+      const body = post(chat, person, [text], time);
+      if (reacts) body.after(reactions(reacts));
+    }
+  }
+  examples.querySelectorAll(".react").forEach((list) => {
+    if (list.querySelector("button")) return;
+    list.replaceWith(reactions([...list.children].map((item) => item.textContent)));
+  });
+
+  function submit(chat, text) {
+    post(chat, "You", withMentions(text));
+    latest(chat, "You", text);
+    moveUp(chat);
+    if (chat === chats.aslan || /(^|[^\w])@aslan\b/i.test(text)) {
+      say(chat.app.scene, "Simulated reply from Aslan. Try another message.");
+      reply(chat, text.replace(/@aslan\b/i, ""));
+    } else if (!respond(chat, text)) say(chat.app.scene, "Include @aslan in your message to get a reply.");
+  }
+  // Sends a message as you, from an action in any chat.
+  function send(chat, text) {
+    post(chat, "You", [text]);
+    latest(chat, "You", text);
+    moveUp(chat);
+    respond(chat, text);
+  }
+  function respond(chat, text) {
+    const response = chat.people?.(text);
+    if (!response) return false;
+    receive(chat, ...response);
+    return true;
+  }
+  // Someone types for a moment, then their message arrives.
+  function receive(chat, person, text, after) {
+    const body = post(chat, person, [dots()]);
+    chat.typing = person;
+    if (chat.app.active === chat) renderHead(chat.app);
     setTimeout(() => {
-      const result = answer(demos[scene.className], text);
-      body.replaceChildren(result);
+      body.replaceChildren(text);
+      chat.typing = "";
+      latest(chat, person, text);
+      moveUp(chat);
+      after?.();
+      if (chat.app.active === chat) renderHead(chat.app);
+      else {
+        chat.unread++;
+        say(chat.app.scene, `New message from ${person} in ${chat.name.replace("#", "")}.`);
+      }
+      renderRows(chat.app);
+      toEnd(chat);
+    }, 1400);
+  }
+  function reply(chat, text, caption) {
+    const { scene } = chat.app;
+    const body = post(chat, "Aslan", [dots()]);
+    setTimeout(() => {
+      const result = answer(chat, text);
+      body.replaceChildren(result.text);
+      latest(chat, "Aslan", result.text);
+      if (result.actions?.length) body.parentElement.append(actionRow(chat, result.actions));
       if (caption) {
-        addCaption("Aslan", result);
+        addCaption("Aslan", result.text);
         say(scene, micWanted ? "Simulated reply from Aslan. Still listening." : "Simulated reply from Aslan. The microphone is off.");
       }
-      suggest(scene);
-      const log = scene.querySelector("[role=log]");
-      log.scrollTop = log.scrollHeight;
+      suggest(chat);
+      toEnd(chat);
+      result.after?.();
     }, 1100);
+  }
+  function actionRow(chat, actions) {
+    const row = make("div", "acts");
+    const finish = (text, open) => {
+      row.replaceChildren(make("span", "done", "✓ " + text));
+      if (open && open() !== chat) row.append(button("", () => openChat(open(), true), `Open ${open().name}${open().id || open().group ? "" : "’s chat"}`));
+      // The button that had focus is gone. Keep keyboard users in place.
+      (row.querySelector("button") || chat.log).focus({ preventScroll: true });
+      toEnd(chat);
+    };
+    row.append(...actions.map((action) => button("", () => {
+      if (action.go) openChat(action.go(), true);
+      else if (action.ask) {
+        row.remove();
+        chat.log.focus({ preventScroll: true });
+        submit(chat, action.ask);
+      } else if (action.stale?.()) finish("Already done");
+      else {
+        action.run();
+        if (action.done) finish(action.done, action.open);
+      }
+    }, action.label)));
+    return row;
   }
 
   // Composers
@@ -105,25 +443,37 @@
     field.style.height = field.scrollHeight + "px";
     field.form.querySelector("[type=submit]").disabled = !field.value.trim();
   }
-  function suggest(scene) {
-    const field = scene.querySelector("textarea");
-    const { asks } = demos[scene.className];
-    if (field.value) return;
-    field.value = asks[0];
-    asks.push(asks.shift());
-    resize(field);
+  function setDraft(chat, text) {
+    chat.draft = text;
+    if (chat.app.active !== chat) return;
+    chat.app.field.value = text;
+    resize(chat.app.field);
+  }
+  function suggest(chat) {
+    if (chat.draft && chat.draft !== chat.suggested) return;
+    chat.asks.push(chat.asks.shift());
+    chat.suggested = chat.asks[0];
+    setDraft(chat, chat.suggested);
+  }
+  // Offers new questions once the conversation has moved on, without touching what someone typed.
+  function setAsks(chat, asks) {
+    const untouched = !chat.draft || chat.draft === chat.suggested;
+    chat.asks = asks;
+    chat.suggested = asks[0];
+    if (untouched) setDraft(chat, asks[0]);
   }
   const say = (scene, text, error = false) => {
     const status = scene.querySelector("[role=status]");
     status.classList.toggle("mic-error", error);
     status.textContent = text;
   };
-  scenes.forEach((scene) => {
-    const field = scene.querySelector("textarea");
-    const log = scene.querySelector("[role=log]");
-    field.value = "";
-    suggest(scene);
-    field.oninput = () => resize(field);
+  Object.values(apps).forEach((app) => {
+    const { field } = app;
+    setDraft(app.active, app.active.draft);
+    field.oninput = () => {
+      app.active.draft = field.value;
+      resize(field);
+    };
     field.onkeydown = (event) => {
       if (event.key !== "Enter" || event.shiftKey || event.isComposing) return;
       event.preventDefault();
@@ -133,27 +483,157 @@
       event.preventDefault();
       const text = field.value.trim();
       if (!text) return;
-      post(scene, "You", ...withMentions(text));
-      field.value = "";
-      resize(field);
+      setDraft(app.active, "");
       field.focus({ preventScroll: true });
-      if (/(^|[^\w])@aslan\b/i.test(text)) {
-        say(scene, "Simulated reply from Aslan. Try another message.");
-        reply(scene, text.replace(/@aslan\b/i, ""));
-      } else say(scene, "Include @aslan in your message to get a reply.");
+      submit(app.active, text);
     };
     new ResizeObserver(() => {
       resize(field);
-      log.scrollTop = log.scrollHeight;
-    }).observe(scene);
+      toEnd(app.active);
+    }).observe(app.scene);
   });
   find(".insert-mention").onclick = () => {
-    const field = find(".slack textarea");
+    const { field } = apps.slack;
     field.focus({ preventScroll: true });
     const before = field.value.slice(0, field.selectionStart);
     field.setRangeText((/\S$/.test(before) ? " " : "") + "@aslan ", field.selectionStart, field.selectionEnd, "end");
-    resize(field);
+    field.oninput();
   };
+
+  // Moving between chats
+  function openChat(chat, fromAction = false) {
+    const { app } = chat;
+    const tab = scenes.indexOf(app.scene);
+    if (app.active !== chat) {
+      app.active.log.hidden = true;
+      chat.log.hidden = false;
+      app.active = chat;
+      const label = chat.name.replace("#", "");
+      app.field.placeholder = app.kind === "slack" ? "Message " + chat.name : "Type a message";
+      app.field.setAttribute("aria-label", "Message " + label);
+      setDraft(chat, chat.draft);
+    }
+    chat.unread = 0;
+    chat.bold = false;
+    const fromList = chat.row === document.activeElement;
+    showList(false);
+    showExample(tab);
+    showUrl();
+    renderHead(app);
+    renderRows(app);
+    toEnd(chat);
+    // The button that was pressed may be out of sight now. Otherwise focus stays where it is.
+    if (fromAction || (fromList && getComputedStyle(chat.row).visibility === "hidden")) chat.log.focus({ preventScroll: true });
+  }
+  function showUrl() {
+    const app = apps[scenes[active].className];
+    find("#example-url").textContent = app.kind === "slack" ? "app.slack.com/client/" + app.active.id : tabs[active].dataset.url;
+  }
+  function renderHead(app) {
+    const chat = app.active;
+    if (app.kind === "slack") {
+      const [title, members] = find(".slack-head").children;
+      title.textContent = chat.dm ? chat.name : "# " + chat.id;
+      members.hidden = !!chat.dm;
+      if (chat.members) members.lastChild.textContent = chat.members;
+      rail.forEach((item, i) => item.classList.toggle("on", !!chat.dm === !!i));
+    } else if (app.kind === "whatsapp") {
+      find(".wa-head .av").replaceWith(chatAvatar(chat));
+      find(".wa-head b").textContent = chat.name;
+      find(".wa-head small").textContent = chat.typing ? (chat.group ? chat.typing + " is " : "") + "typing…" : chat.info;
+    }
+  }
+  function renderRows(app) {
+    for (const chat of app.chats) {
+      if (!chat.row) return;
+      chat.row.setAttribute("aria-current", String(chat === app.active));
+      chat.row.classList.toggle("unread", !!(chat.unread || chat.bold));
+      chat.badge.hidden = !chat.unread;
+      chat.badge.firstChild.textContent = chat.unread;
+    }
+    if (app.kind === "whatsapp") {
+      const unread = app.chats.reduce((sum, chat) => sum + chat.unread, 0);
+      backCount.textContent = unread || "";
+      back.setAttribute("aria-label", unread ? `Back to chats, ${unread} unread` : "Back to chats");
+      filterRows();
+    }
+  }
+  const badge = () => make("u", "", "", make("span", "spoken", " unread"));
+
+  // Slack sidebar. The rail icons repeat it for the mouse only.
+  const side = find(".slack-side");
+  const slackRow = (chat) => {
+    chat.badge = badge();
+    chat.badge.prepend("0");
+    return chat.row = button("chan", () => openChat(chat), chat.dm ? avatar(chat.name) : hide(make("i", "", "#")), make("span", "", chat.dm ? chat.name : chat.id), chat.badge);
+  };
+  side.removeAttribute("aria-hidden");
+  side.setAttribute("role", "group");
+  side.setAttribute("aria-label", "Channels and direct messages");
+  const channelOrder = ["news", "deliveries", "shop", "studio", "weekend"].map((key) => chats[key]);
+  side.replaceChildren(find(".workspace"),
+    make("div", "side-title", "▾ Channels"), ...channelOrder.map(slackRow),
+    make("div", "side-title", "▾ Direct messages"), ...apps.slack.chats.filter((chat) => chat.dm).map(slackRow));
+  const rail = [...find(".slack-rail").querySelectorAll(":scope > span")].slice(0, 2);
+  rail.forEach((item, i) => {
+    item.classList.add("link");
+    item.onclick = () => openChat(i ? chats.sam : chats.shop);
+  });
+
+  // WhatsApp list, search and filters
+  const list = find(".wa-list");
+  const waScene = apps.whatsapp.scene.querySelector(".scene");
+  const search = make("input");
+  search.type = "search";
+  search.placeholder = "Search chats";
+  search.setAttribute("aria-label", "Search chats");
+  let filter = "All";
+  const pills = ["All", "Unread", "Groups"].map((name) => {
+    const pill = button("", () => {
+      filter = name;
+      pills.forEach((other) => other.setAttribute("aria-pressed", String(other === pill)));
+      filterRows();
+    }, name);
+    pill.setAttribute("aria-pressed", String(name === filter));
+    return pill;
+  });
+  const noChats = make("p", "no-chats", "No chats found.");
+  const rows = make("div", "rows", ...apps.whatsapp.chats.map((chat) => {
+    chat.badge = badge();
+    chat.badge.prepend("0");
+    chat.preview = make("span");
+    chat.clock = make("time");
+    return chat.row = button("row", () => openChat(chat), chatAvatar(chat), make("span", "who", make("b", "", chat.name), chat.clock, chat.preview, chat.badge));
+  }));
+  latest(chats.bakery, "Elon", "Great. What should we ask?", "10:24");
+  for (const chat of apps.whatsapp.chats) {
+    const [person, time, text] = chat.messages?.at(-1) || [];
+    if (person) latest(chat, person, text, time);
+  }
+  function filterRows() {
+    const words = search.value.trim().toLowerCase();
+    let shown = 0;
+    for (const chat of apps.whatsapp.chats) {
+      const inFilter = filter === "All" || (filter === "Groups" ? chat.group : chat.unread || chat === apps.whatsapp.active);
+      const matches = !words || (chat.name + " " + chat.log.textContent).toLowerCase().includes(words);
+      chat.row.hidden = !(inFilter && matches);
+      if (!chat.row.hidden) shown++;
+    }
+    noChats.hidden = shown > 0;
+  }
+  search.oninput = filterRows;
+  list.removeAttribute("aria-hidden");
+  list.setAttribute("role", "group");
+  list.setAttribute("aria-label", "Chats");
+  list.replaceChildren(hide(find(".wa-title")), make("label", "wa-search", icon("search"), search), make("div", "pills", ...pills), rows, noChats);
+  // Small screens show either the list or a chat.
+  const backCount = make("span");
+  const back = button("wa-back", () => {
+    showList(true);
+    apps.whatsapp.active.row.hidden ? search.focus({ preventScroll: true }) : apps.whatsapp.active.row.focus({ preventScroll: true });
+  }, hide(make("i", "", "←")), backCount);
+  find(".wa-head").prepend(back);
+  function showList(open) { waScene.dataset.view = open ? "list" : "chat"; }
 
   // Meet captions and microphone
   const meet = find(".meet");
@@ -168,6 +648,7 @@
   let liveLine;
   let heardName = false;
   let sampleTimer;
+  const samples = [sample.dataset.caption, "Aslan, can Sam take the quote?", "Aslan, summarize this call."];
 
   function addCaption(person, text) {
     const words = make("span", "", text);
@@ -196,7 +677,7 @@
     // People pause after a name, so the next sentence can hold the request.
     heardName = named && !/\w{3}/.test(request);
     if (heardName) say(meet, "Aslan heard its name. Now ask a question.");
-    else reply(meet, request, true);
+    else reply(chats.call, request, true);
   }
   function showMic(state) {
     meet.dataset.mic = state;
@@ -282,12 +763,136 @@
     const speak = (count) => {
       const final = count >= words.length;
       hear(words.slice(0, count).join(" "), final);
-      if (final) sample.disabled = false;
-      else sampleTimer = setTimeout(() => speak(count + 1), 180);
+      if (final) {
+        sample.disabled = false;
+        samples.push(samples.shift());
+        sample.dataset.caption = samples[0];
+        sample.replaceChildren(hide(make("span", "", "▶")), ` Try “${samples[0]}”`);
+      } else sampleTimer = setTimeout(() => speak(count + 1), 180);
     };
     speak(reducedMotion.matches ? words.length : 1);
   };
   showMic("off");
+
+  // Meet participants, panel and call controls
+  const grid = find(".grid");
+  const tiles = {};
+  for (const tile of grid.children) {
+    const name = tile.querySelector(":scope > span").textContent;
+    const label = make("span");
+    const pin = button("pin", () => {
+      const pinned = !tile.classList.contains("big");
+      Object.values(tiles).forEach((other) => other.show(false));
+      tiles[name].show(pinned);
+      grid.classList.toggle("pinned", pinned);
+    }, label);
+    const show = (pinned) => {
+      tile.classList.toggle("big", pinned);
+      label.textContent = pinned ? "Unpin" : "Pin";
+      pin.setAttribute("aria-label", `${label.textContent} ${name}`);
+    };
+    // People other than you show sound bars while they talk and a muted icon while they don't.
+    if (name !== "You") tile.querySelector("em").replaceChildren(make("i"), make("i"), make("i"), icon("micoff"));
+    tile.append(pin);
+    tiles[name] = { tile, show };
+    show(false);
+  }
+  function speakUp(person, text) {
+    setTimeout(() => {
+      for (const { tile } of Object.values(tiles)) tile.classList.toggle("talking", tile === tiles[person].tile);
+      // A live caption stays last, so your own words keep growing in place.
+      addCaption(person, text);
+      if (liveLine?.isConnected) lines.append(liveLine.closest(".lines > div"));
+      say(meet, `${person}: ${text}`);
+    }, 1200);
+  }
+
+  const chatPanel = find(".call-chat");
+  const people = make("div", "people");
+  people.setAttribute("role", "group");
+  people.setAttribute("aria-label", "People in the call");
+  function renderPeople() {
+    const doing = { Dario: "Calling the supplier", Demis: "No task yet", Sam: facts.quote === "Sam" ? "Sending the quote" : "No task yet", You: facts.quote === "You" ? "Sending the quote" : "No task" };
+    people.replaceChildren(...Object.entries(doing).map(([name, task]) => {
+      const row = button("", () => {
+        showPanel("chat");
+        chats.call.log.focus({ preventScroll: true });
+        submit(chats.call, name === "You" ? "@aslan What do I need to do?" : `@aslan What is ${name} doing?`);
+      }, avatar(name), make("span", "", make("b", "", name), make("small", "", task)));
+      row.setAttribute("aria-label", `${name}: ${task}. Ask Aslan about ${name === "You" ? "your part" : name}`);
+      return row;
+    }), make("div", "", avatar("Aslan"), make("span", "", make("b", "", "Aslan"), make("small", "", "Taking notes"))));
+  }
+  const panelTabs = ["chat", "people"].map((name) => {
+    const element = button("", () => showPanel(name), name === "chat" ? "Chat" : "People");
+    return element;
+  });
+  const sideIcons = [...find(".controls .side").children];
+  sideIcons.forEach((item, i) => item.addEventListener("click", () => showPanel(i ? "chat" : "people")));
+  function showPanel(name) {
+    chatPanel.dataset.panel = name;
+    panelTabs.forEach((tab, i) => tab.setAttribute("aria-pressed", String((i ? "people" : "chat") === name)));
+    sideIcons.forEach((item, i) => item.classList.toggle("on", (i ? "chat" : "people") === name));
+    chats.call.log.hidden = people.hidden = true;
+    (name === "chat" ? chats.call.log : people).hidden = false;
+    toEnd(chats.call);
+  }
+  const panelHead = make("div", "panel-tabs", ...panelTabs);
+  panelHead.setAttribute("role", "group");
+  panelHead.setAttribute("aria-label", "Call panel");
+  chatPanel.querySelector("h4").replaceWith(panelHead);
+  chats.call.log.after(people);
+  renderPeople();
+  showPanel("chat");
+
+  // Turns a drawn call control into a working button.
+  function control(name, label, onclick) {
+    const drawn = find(`.controls use[href="#i-${name}"]`).closest("span");
+    const element = button(drawn.className, onclick, ...drawn.childNodes);
+    element.setAttribute("aria-label", label);
+    drawn.replaceWith(element);
+    return element;
+  }
+  function react(person, emoji) {
+    const burst = hide(make("span", "burst", emoji));
+    tiles[person].tile.append(burst);
+    setTimeout(() => burst.remove(), 2600);
+  }
+  control("smile", "Send a thumbs up", () => {
+    react("You", "👍");
+    setTimeout(() => react("Sam", "👍"), 700);
+    say(meet, "You sent a thumbs up. Sam sent one back.");
+  });
+  const raised = hide(make("span", "raised", "✋"));
+  const hand = control("hand", "Raise hand", () => {
+    const up = hand.getAttribute("aria-pressed") !== "true";
+    hand.setAttribute("aria-pressed", String(up));
+    raised.hidden = !up;
+    if (up) speakUp("Dario", "Yes, go ahead!");
+    else say(meet, "You lowered your hand.");
+  });
+  hand.setAttribute("aria-pressed", "false");
+  raised.hidden = true;
+  tiles.You.tile.append(raised);
+
+  const callScene = meet.querySelector(".scene");
+  const leave = control("hangup", "Leave call", () => {
+    finishCaption();
+    stopMic();
+    const rejoin = button("rejoin", () => {
+      left.remove();
+      [...callScene.children].forEach((child) => { child.inert = false; });
+      leave.focus({ preventScroll: true });
+    }, "Rejoin");
+    const steps = facts.quote === "You" ? "You: send the quote tomorrow" : "Sam: send the quote tomorrow";
+    const left = make("div", "left-call", make("b", "", "You left the call"),
+      make("div", "recap", avatar("Aslan"), make("div", "", make("b", "", "Aslan’s notes"), make("div", "", "Dario: call the supplier today"), make("div", "", steps))), rejoin);
+    left.setAttribute("role", "group");
+    left.setAttribute("aria-label", "Call ended");
+    [...callScene.children].forEach((child) => { child.inert = true; });
+    callScene.append(left);
+    rejoin.focus({ preventScroll: true });
+  });
 
   // Carousel
   let active = 0;
@@ -297,7 +902,7 @@
     if (index === active) return;
     stopMic();
     active = index;
-    find("#example-url").textContent = tabs[index].dataset.url;
+    showUrl();
     tabs.forEach((tab, i) => {
       tab.setAttribute("aria-pressed", String(i === index));
       scenes[i].hidden = i !== index;
@@ -335,5 +940,6 @@
   });
   // Never keep listening once the call has scrolled out of sight.
   new IntersectionObserver(([entry]) => { if (!entry.isIntersecting) stopMic(); }).observe(examples);
+  for (const app of Object.values(apps)) renderRows(app);
   play(!reducedMotion.matches);
 })();

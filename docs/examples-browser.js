@@ -53,7 +53,7 @@
   url.removeAttribute("aria-hidden");
 
   // Where the demo is now
-  const itemName = (item) => (item.querySelector("b, span:not(.av)") || item).textContent.trim();
+  const itemName = (item) => (item.querySelector("b") || item.querySelector("span:not(.av)") || item).textContent.trim();
   const items = (scene) => lists[scene.classList[0]] ? [...scene.querySelectorAll(lists[scene.classList[0]])] : [];
   function here() {
     const tab = Math.max(0, tabs.findIndex((element) => element.getAttribute("aria-pressed") === "true"));
