@@ -21,13 +21,13 @@
     },
     whatsapp: {
       time: "10:26",
-      asks: ["@aslan Write a reply to Jo.", "@aslan What do we still need to know?"],
+      asks: ["@aslan Write a reply to Demis.", "@aslan What do we still need to know?"],
       replies: [
         [/need|know|missing|question/i, "The number of guests, the flavor and the pickup time."],
-        [/summ|recap|catch|happen/i, "Jo wants a birthday cake for Saturday. You have room for one more order."],
-        [/reply|write|draft|tell|say|answer|ask|jo/i, "Here’s a draft: “Hi Jo! We’d love to make your cake. How many guests are coming, and which flavor would you like?”"]
+        [/summ|recap|catch|happen/i, "Demis wants a birthday cake for Saturday. You have room for one more order."],
+        [/reply|write|draft|tell|say|answer|ask|demis/i, "Here’s a draft: “Hi Demis! We’d love to make your cake. How many guests are coming, and which flavor would you like?”"]
       ],
-      fallback: "This is a demo, so I only know this chat. Try “@aslan Write a reply to Jo.”"
+      fallback: "This is a demo, so I only know this chat. Try “@aslan Write a reply to Demis.”"
     },
     meet: {
       time: "2:17 PM",
@@ -54,10 +54,9 @@
       image.alt = "";
       return image;
     }
-    const svg = find(".cam.you").cloneNode(true);
-    svg.setAttribute("class", "av you");
-    svg.setAttribute("aria-hidden", "true");
-    return svg;
+    const cat = find(".cam.you").cloneNode();
+    cat.className = "av you";
+    return cat;
   }
   const dots = () => {
     const element = make("span", "dots", make("i", ""), make("i", ""), make("i", ""));

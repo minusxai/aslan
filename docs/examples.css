@@ -29,8 +29,6 @@
 .scene time { font-weight: 400 }
 .av { flex: none; display: block }
 
-.jo { --skin: #f4cda9; --hair: #a9542a; --top: #2f7f72; background: #bcd6ef }
-.you { --skin: #8a5535; --hair: #171216; --top: #dfe4ee; background: #ddd }
 
 /* Composers and replies */
 .examples textarea { display: block; flex: 1; width: 100%; min-width: 0; max-height: 5.4em; margin: 0; padding: 0; border: 0; outline: 0; background: none; color: inherit; font: inherit; resize: none; overflow-y: auto }
@@ -172,12 +170,12 @@
 .dario-room { background: #284c45 }
 .demis-room { background: #493e68 }
 .sam-room { background: #254873 }
-.you-room { background: radial-gradient(ellipse at 12% 70%, #4d8a5f 0 13%, transparent 14%), radial-gradient(ellipse at 20% 50%, #67a676 0 11%, transparent 12%), linear-gradient(120deg, #6276a8, #a1afd2) }
+.you-room { background: #60452c }
 .portrait { background: url("./avatars/portraits.webp") 0 0 / 200% 200% no-repeat }
 .portrait.dario { background-position: right top }
 .portrait.elon { background-position: left bottom }
 .portrait.demis { background-position: right bottom }
-.cam.portrait { bottom: 50%; height: 78%; transform: translate(-50%, 50%); border-radius: 50% }
+.cam.portrait, .cam.you { bottom: 50%; height: 78%; transform: translate(-50%, 50%); border-radius: 50% }
 .tile > span { position: absolute; left: 6px; bottom: 6px; padding: 1px 6px; border-radius: 5px; background: #202124b8; color: white; font-size: 11px; font-weight: 500 }
 .tile > em { position: absolute; top: 6px; right: 6px; display: flex; align-items: center; justify-content: center; gap: 2px; width: 22px; height: 22px; border-radius: 50%; background: #202124aa; color: white }
 .tile > em .ic { width: 12px; height: 12px }
