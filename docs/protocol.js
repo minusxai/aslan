@@ -16,8 +16,11 @@ function updateSetup() {
   if (selected.includes("Claude Code")) hints.push("Claude Desktop also needs Claude Code.");
   if (selected.includes("Ollama")) hints.push("Open Ollama and download a model first.");
   if (selected.includes("T3 Code") || selected.includes("Antigravity")) hints.push("T3 Code and Antigravity need permission to work with files on your computer.");
-  byId("ai-check").textContent = selected.length === 1 && selected[0] === "Ollama" ? "Ollama is running with a model." :
-    selected.length === 1 && selected[0] !== "Other" ? "I’m signed in to " + selected[0] + " on this computer." : "My AI tools are ready on this computer.";
+  const accounts = selected.filter(name => name !== "Ollama");
+  const tools = accounts.length === 1 && accounts[0] !== "Other" ? accounts[0] : "my AI tools";
+  const signIn = "I’ve signed in to " + tools;
+  byId("ai-check").textContent = !selected.includes("Ollama") ? signIn + "." :
+    accounts.length ? signIn + " and started Ollama with a model." : "Ollama is running with a model.";
   byId("hint").textContent = os.value === "other" ? "You’ll need a Mac or Linux computer to install Aslan." :
     hints.join(" ") || "Aslan finds supported AI tools automatically.";
   byId("terminal-help").textContent = mac ? "Press Command + Space, type “Terminal” and press Return." : "Search your apps for “Terminal”.";

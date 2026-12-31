@@ -113,7 +113,11 @@
     asks.push(asks.shift());
     resize(field);
   }
-  const say = (scene, text) => { scene.querySelector("[role=status]").textContent = text; };
+  const say = (scene, text, error = false) => {
+    const status = scene.querySelector("[role=status]");
+    status.classList.toggle("mic-error", error);
+    status.textContent = text;
+  };
   scenes.forEach((scene) => {
     const field = scene.querySelector("textarea");
     const log = scene.querySelector("[role=log]");
@@ -217,7 +221,7 @@
     liveLine = null;
     heardName = false;
     showMic("off");
-    say(meet, message || "The microphone didn’t start. Try typing instead.");
+    say(meet, message || "The microphone didn’t start. Try typing instead.", true);
   }
   function onState(state, message) {
     if (state === "error") {

@@ -15,7 +15,7 @@
   <link rel="stylesheet" href="./try-tasks.css">
   <script src="./try-tasks.js?v=3" defer></script>
   <script src="./speech.js" defer></script>
-  <script src="./protocol.js?v=guide" defer></script>
+  <script src="./protocol.js?v=signin" defer></script>
   <script src="./copy.js" defer></script>
 </head>
 <body>
@@ -48,8 +48,8 @@
           </div>
         </div>
         <section class="examples" data-chrome aria-label="Interactive examples of tasks for Aslan">
-          <link rel="stylesheet" href="./examples.css?v=4">
-          <script src="./examples.js?v=4" defer></script>
+          <link rel="stylesheet" href="./examples.css?v=5">
+          <script src="./examples.js?v=5" defer></script>
           <svg width="0" height="0" class="sprite" aria-hidden="true"><defs>
 <symbol id="i-home" viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/></symbol>
 <symbol id="i-chat" viewBox="0 0 24 24"><path d="M4 5h16v12H10l-4 3v-3H4z"/></symbol>
@@ -100,7 +100,7 @@
                   <form class="composer"><div class="format" aria-hidden="true"><b>B</b><i>I</i><s>S</s><span>🔗</span><span>≔</span></div><textarea rows="1" maxlength="300" aria-label="Message shop-floor" placeholder="Message #shop-floor" enterkeyhint="send" autocomplete="off"></textarea><div class="tools"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg><span aria-hidden="true">Aa</span><svg class="ic" aria-hidden="true"><use href="#i-smile"/></svg><button type="button" class="insert-mention" aria-label="Mention Aslan">@</button><button type="submit" class="send" aria-label="Send message"><svg class="ic" aria-hidden="true"><use href="#i-send"/></svg></button></div></form>
                 </div>
               </div>
-              <p class="demo-note"><b role="status">Press Enter to send your message.</b>Fictional chat. The people named aren’t involved and don’t endorse Aslan. Nothing is sent.</p>
+              <span role="status"></span>
             </article>
             <article class="whatsapp" aria-label="WhatsApp example" hidden>
               <div class="scene">
@@ -122,7 +122,7 @@
                   <form class="wa-compose"><div><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg><svg class="ic" aria-hidden="true"><use href="#i-smile"/></svg><textarea rows="1" maxlength="300" aria-label="Message Bakery team" placeholder="Type a message" enterkeyhint="send" autocomplete="off"></textarea><button type="submit" class="send" aria-label="Send message"><svg class="ic when-empty" aria-hidden="true"><use href="#i-mic"/></svg><svg class="ic when-draft" aria-hidden="true"><use href="#i-send"/></svg></button></div></form>
                 </div>
               </div>
-              <p class="demo-note"><b role="status">Press Enter to send your message.</b>Fictional chat. The people named aren’t involved and don’t endorse Aslan. Nothing is sent.</p>
+              <span role="status"></span>
             </article>
             <article class="meet" aria-label="Google Meet example" hidden>
               <div class="scene">
@@ -138,7 +138,7 @@
                 <div class="mic-ask" role="group" aria-label="Microphone" hidden><b>Talk to Aslan?</b><p id="mic-disclosure">Your browser may send audio to its speech service.</p><div><button type="button" class="mic-start" aria-describedby="mic-disclosure">Start listening</button><button type="button" class="mic-cancel">Not now</button></div></div>
                 <div class="controls"><span class="when">2:17 PM <i>|</i> Catch-up</span><div><span class="pair"><small aria-hidden="true">⌃</small><button type="button" class="mic" aria-label="Turn on microphone"><svg class="ic mic-on" aria-hidden="true"><use href="#i-mic"/></svg><svg class="ic mic-off" aria-hidden="true"><use href="#i-micoff"/></svg></button></span><span class="pair extra" aria-hidden="true"><small>⌃</small><svg class="ic"><use href="#i-cam"/></svg></span><button type="button" class="cc" aria-label="Captions" aria-pressed="true">CC</button><span class="extra" aria-hidden="true"><svg class="ic"><use href="#i-smile"/></svg></span><span class="extra" aria-hidden="true"><svg class="ic"><use href="#i-share"/></svg></span><span aria-hidden="true"><svg class="ic"><use href="#i-hand"/></svg></span><span class="slim" aria-hidden="true"><svg class="ic"><use href="#i-more"/></svg></span><span class="end" aria-hidden="true"><svg class="ic"><use href="#i-hangup"/></svg></span></div><span class="side" aria-hidden="true"><svg class="ic"><use href="#i-people"/></svg><svg class="ic on"><use href="#i-chat"/></svg></span></div>
               </div>
-              <p class="demo-note"><b role="status">Turn on the mic, or try the sample caption.</b>Fictional call. The people named aren’t involved and don’t endorse Aslan. If you turn on the mic, your browser may send audio to its speech service.</p>
+              <span role="status"></span>
             </article>
           </div>
         </section>
@@ -177,7 +177,7 @@
               </fieldset>
               <div id="checks">
                 <label><input type="checkbox" id="chrome-ready">I have Google Chrome installed.</label>
-                <label><input type="checkbox" id="signed"><span id="ai-check">I’m signed in to my AI tool on this computer.</span></label>
+                <label><input type="checkbox" id="signed"><span id="ai-check">I’ve signed in to my AI tools.</span></label>
               </div>
               <p id="hint" class="note"></p>
             </div>
