@@ -210,7 +210,16 @@ figure img { width: 100%; height: auto; display: block; border: 1px solid #bcc8e
 .choices select { display: block; width: 100%; margin-top: 5px; padding: 9px; border: 1px solid var(--line); border-radius: 8px; background: white; font: inherit; color: var(--ink) }
 #checks label { display: flex; gap: 10px; align-items: flex-start; margin: 10px 0; cursor: pointer }
 #checks input { flex: none; width: 18px; height: 18px; margin: 3px 0; accent-color: var(--blue) }
-#next:disabled { opacity: .5; cursor: default }
+#ai { margin: 0 0 18px; padding: 0; border: none; min-width: 0; display: flex; flex-wrap: wrap; gap: 7px }
+#ai legend { font-size: 14px; font-weight: 600; padding: 0 0 7px }
+#ai legend span { font-weight: 400; color: var(--body) }
+#ai label { position: relative; cursor: pointer }
+#ai input { position: absolute; opacity: 0 }
+#ai label span { display: block; border: 1px solid var(--line); padding: 6px 11px; border-radius: 9px; font-weight: 600; font-size: 14px }
+#ai input:focus-visible + span { outline: 3px solid #ed7826; outline-offset: 2px }
+#ai input:checked + span { background: var(--blue); color: white; border-color: var(--blue) }
+#ai input:checked + span::before { content: "✓ " }
+.steps button:disabled, #next:disabled { opacity: .5; cursor: default }
 .steps { flex-wrap: wrap }
 
 .chrome-hero { max-width: 14ch; text-wrap: balance }

@@ -9,21 +9,24 @@ os.value = /Android|iPhone|iPad|CrOS/.test(navigator.userAgent) || (/mac/i.test(
 
 function updateSetup() {
   const mac = os.value === "mac";
-  const hints = {
-    Codex: mac ? "Aslan can find the Codex app on your Mac." : "Sign in to Codex in Terminal.",
-    "Claude Code": "You’ll need Claude Code even if you already use Claude Desktop.",
-    Antigravity: "Choose Antigravity in Aslan’s settings only if you trust it to work with files on your computer.",
-    Ollama: "Open Ollama and download a model first.",
-  };
-  byId("ai-check").textContent = ai.value === "Ollama" ? "Ollama is running with a model." :
-    "I’m signed in to " + (ai.value && ai.value !== "Other" ? ai.value : "my AI tool") + " on this computer.";
+  const selected = [...ai.querySelectorAll("input:checked")].map(input => input.value);
+  const hints = [];
+  if (selected.includes("Codex")) hints.push(mac ? "Aslan can find the Codex app on your Mac." : "Sign in to Codex in Terminal.");
+  if (selected.includes("Claude Code")) hints.push("Claude Desktop also needs Claude Code.");
+  if (selected.includes("Ollama")) hints.push("Open Ollama and download a model first.");
+  if (selected.includes("T3 Code") || selected.includes("Antigravity")) hints.push("T3 Code and Antigravity need permission to work with files on your computer.");
+  byId("ai-check").textContent = selected.length === 1 && selected[0] === "Ollama" ? "Ollama is running with a model." :
+    selected.length === 1 && selected[0] !== "Other" ? "I’m signed in to " + selected[0] + " on this computer." : "My AI tools are ready on this computer.";
   byId("hint").textContent = os.value === "other" ? "You’ll need a Mac or Linux computer to install Aslan." :
-    hints[ai.value] || "Aslan finds supported AI tools automatically.";
+    hints.join(" ") || "Aslan finds supported AI tools automatically.";
   byId("terminal-help").textContent = mac ? "Press Command + Space, type “Terminal” and press Return." : "Search your apps for “Terminal”.";
-  byId("next").disabled = current === 0 && os.value === "other";
+  const ready = os.value !== "other" && byId("chrome-ready").checked && byId("signed").checked;
+  byId("next").disabled = current === 0 && !ready;
+  buttons.forEach((button, index) => { button.disabled = index > 0 && !ready; });
 }
 ai.onchange = () => { byId("signed").checked = false; updateSetup(); };
 os.onchange = updateSetup;
+byId("checks").onchange = updateSetup;
 
 const steps = [
   ["Your computer", "Runs", "Chrome"],

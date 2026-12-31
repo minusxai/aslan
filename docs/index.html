@@ -7,8 +7,8 @@
   <meta name="description" content="Bring your AI assistant into Chrome. Draft customer replies, compare quotes and turn notes into a to-do list with Aslan.">
   <link rel="icon" href="./aslan.svg">
   <link rel="stylesheet" href="./theme.css">
-  <link rel="stylesheet" href="./protocol.css?v=examples">
-  <script src="./protocol.js?v=examples" defer></script>
+  <link rel="stylesheet" href="./protocol.css?v=tools">
+  <script src="./protocol.js?v=tools" defer></script>
   <script src="./copy.js" defer></script>
 </head>
 <body>
@@ -88,10 +88,19 @@
               <h3>Before you start</h3>
               <div class="choices">
                 <label>My computer<select id="os"><option value="mac">Mac</option><option value="linux">Linux</option><option value="other">Other</option></select></label>
-                <label>My AI<select id="ai"><option value="">Choose your AI</option><option>Codex</option><option>Claude Code</option><option>Antigravity</option><option>Ollama</option><option>Other</option></select></label>
               </div>
+              <fieldset id="ai">
+                <legend>My AI tools <span>(select all that apply)</span></legend>
+                <label><input type="checkbox" value="Codex"><span>Codex</span></label>
+                <label><input type="checkbox" value="Claude Code"><span>Claude Code</span></label>
+                <label><input type="checkbox" value="T3 Code"><span>T3 Code</span></label>
+                <label><input type="checkbox" value="Antigravity"><span>Antigravity</span></label>
+                <label><input type="checkbox" value="Pi"><span>Pi</span></label>
+                <label><input type="checkbox" value="Ollama"><span>Ollama</span></label>
+                <label><input type="checkbox" value="Other"><span>Other</span></label>
+              </fieldset>
               <div id="checks">
-                <label><input type="checkbox">I have Google Chrome installed.</label>
+                <label><input type="checkbox" id="chrome-ready">I have Google Chrome installed.</label>
                 <label><input type="checkbox" id="signed"><span id="ai-check">I’m signed in to my AI tool on this computer.</span></label>
               </div>
               <p id="hint" class="note"></p>
@@ -133,7 +142,7 @@
           </div>
           <div class="navigation">
             <button id="back" disabled>Back</button>
-            <button class="primary" id="next">Next →</button>
+            <button class="primary" id="next" disabled>Next →</button>
           </div>
         </div>
         <div id="diagram" aria-label="Connection diagram">
