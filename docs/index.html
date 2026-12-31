@@ -28,9 +28,9 @@
   <link rel="stylesheet" href="./chrome-guide.css?v=win15">
   <script src="./chrome-guide.js?v=win15" defer></script>
   <link rel="stylesheet" href="./try-tasks.css">
-  <script src="./try-tasks.js?v=3" defer></script>
+  <script src="./try-tasks.js?v=4" defer></script>
   <script src="./speech.js" defer></script>
-  <script src="./protocol.js?v=win15" defer></script>
+  <script src="./protocol.js?v=ready2" defer></script>
   <script src="./copy.js" defer></script>
 </head>
 <body>
@@ -183,14 +183,13 @@
                 <label>My computer<select id="os"><option value="" disabled>Choose a computer</option><option value="mac">Mac</option><option value="linux">Linux</option><option value="windows">Windows</option></select></label>
               </div>
               <fieldset id="ai">
-                <legend>My AI tools <span>(select all that apply)</span></legend>
+                <legend>My AI tools <span>(choose one or more)</span></legend>
                 <label><input type="checkbox" value="Codex"><span>Codex</span></label>
                 <label><input type="checkbox" value="Claude Code"><span>Claude Code</span></label>
                 <label><input type="checkbox" value="T3 Code"><span>T3 Code</span></label>
                 <label><input type="checkbox" value="Antigravity"><span>Antigravity</span></label>
                 <label><input type="checkbox" value="Pi"><span>Pi</span></label>
                 <label><input type="checkbox" value="Ollama"><span>Ollama</span></label>
-                <label><input type="checkbox" value="Other"><span>Other</span></label>
               </fieldset>
               <div id="checks">
                 <label><input type="checkbox" id="chrome-ready">I have Google Chrome installed.</label>
@@ -203,8 +202,8 @@
               <p>Open <strong data-shell>Terminal</strong>. Paste this command and press <strong>Enter</strong>.</p>
               <div class="command"><span>Run</span><pre id="install">curl -fsSL https://minusxai.github.io/aslan/install.sh | sh</pre><button data-copy-target="install">Copy</button></div>
               <p>When you see “Aslan is installed”, run this in the same window.</p>
-              <div class="command"><span>Run</span><pre id="bridge">~/.local/bin/aslan --web</pre><button data-copy-target="bridge">Copy</button></div>
-              <p>Aslan opens a page in your browser. Keep it and <span data-shell>Terminal</span> open.</p>
+              <div class="command"><span>Start</span><pre id="bridge">~/.local/bin/aslan --web</pre><button data-copy-target="bridge">Copy</button></div>
+              <p>Keep the Aslan page open for setup. Leave <span data-shell>Terminal</span> open while you use Aslan. If you close it or restart your computer, run just the <strong>Start</strong> command again.</p>
               <details><summary><span>Where’s <span data-shell>Terminal</span>?</span></summary><p id="terminal-help"></p></details>
             </div>
             <div id="step-2" class="step" hidden>

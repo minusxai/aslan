@@ -1,4 +1,4 @@
-// Interactive starter task picker and simulated preview for Quick Start step 5.
+// Interactive starter task picker and simulated preview for Quick Start step 4.
 // Pure DOM, zero external requests; exposes window.renderTryTasks(left, right).
 (() => {
   "use strict";
@@ -13,6 +13,8 @@
   const ICONS = {
     email: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M4 7l8 6 8-6"/>',
     calendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+    whatsapp: '<path d="M4 17a9 9 0 1 1 3 3l-5 2z"/><path d="M8 8h8M8 12h5"/>',
+    meet: '<rect x="2" y="5" width="14" height="14" rx="3"/><path d="M16 10l6-4v12l-6-4"/>',
     slack: '<path d="M9 4v16M15 4v16M4 9h16M4 15h16"/>',
     shield: '<path d="M12 2l8 3.5V11c0 5.2-3.4 9-8 11-4.6-2-8-5.8-8-11V5.5z"/><path d="M8.8 12l2.3 2.3 4.3-4.6"/>',
     clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
@@ -106,6 +108,24 @@
   function getTaskConfig(taskId, fruitId) {
     const fruit = getFruit(fruitId);
 
+    if (taskId === "whatsapp" || taskId === "meet") {
+      const meeting = taskId === "meet";
+      return {
+        id: taskId,
+        summaryParts: [meeting
+          ? "Try these sample notes or replace them with your own after a Google Meet call."
+          : "Try this sample order, then copy the draft into WhatsApp when you’re happy with it."],
+        promptLabel: "Prompt to paste",
+        prompt: meeting
+          ? "Turn these meeting notes into a short checklist with names and deadlines. Sam will call the supplier today. I’ll send the quote tomorrow."
+          : "Draft a short WhatsApp reply to a customer who wants a birthday cake for Saturday. We have room for one more order. Ask about flavor and number of guests.",
+        title: meeting ? "Google Meet follow-up" : "WhatsApp reply",
+        example: meeting
+          ? ["☐ Sam — Call the supplier today.", "☐ You — Send the quote tomorrow."]
+          : ["We can make your cake for Saturday! What flavor would you like, and how many people will it serve? 🎂"],
+      };
+    }
+
     if (taskId === "calendar") {
       return {
         id: "calendar",
@@ -184,6 +204,15 @@
       permsTitle: null,
       permsParagraphs: null,
     };
+  }
+
+  function buildDraftPreview(cfg) {
+    return el("div", { className: "tt-card" },
+      el("div", { className: "tt-winbar" },
+        el("span", { className: "tt-winbar-title" }, cfg.title),
+        el("span", { className: "tt-pill tt-pill-mint" }, "Draft")),
+      el("div", { className: "tt-email-body" }, ...cfg.example.map(line => el("p", null, line)))
+    );
   }
 
   function buildEmailPreview() {
@@ -373,6 +402,8 @@
       { id: "email", label: "Customer email", icon: "email" },
       { id: "calendar", label: "Calendar invite", icon: "calendar" },
       { id: "slack", label: "Slack keyword", icon: "slack" },
+      { id: "whatsapp", label: "WhatsApp", icon: "whatsapp" },
+      { id: "meet", label: "Google Meet", icon: "meet" },
     ];
 
     function render(opts = {}) {
@@ -381,11 +412,11 @@
       const setupEl = el(
         "p",
         { className: "tt-setup" },
-        "In Aslan, click ",
+        "Copy a prompt below. Open Aslan, click ",
         el("strong", null, "+ New Thread"),
         " → choose your AI and model → ",
         el("strong", null, "Create Thread"),
-        ". Pick a starter below, paste it in, and click ",
+        ". Paste the prompt and click ",
         el("strong", null, "Send"),
         "."
       );
@@ -532,7 +563,7 @@
           ? buildCalendarPreview()
           : state.task === "slack"
             ? buildSlackPreview(state.fruit, Boolean(opts.animateFruit))
-            : buildEmailPreview();
+            : cfg.example ? buildDraftPreview(cfg) : buildEmailPreview();
 
       const rightRoot = el(
         "div",

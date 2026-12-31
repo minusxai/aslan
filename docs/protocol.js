@@ -27,15 +27,16 @@ function updateSetup() {
   if (selected.includes("Ollama")) hints.push("Open Ollama and download a model first.");
   if (selected.includes("T3 Code") || selected.includes("Antigravity")) hints.push("T3 Code and Antigravity need permission to work with files on your computer.");
   const accounts = selected.filter(name => name !== "Ollama");
-  const tools = accounts.length === 1 && accounts[0] !== "Other" ? accounts[0] : "my AI tools";
+  const tools = accounts.length === 1 ? accounts[0] : "my AI tools";
   const signIn = "I’ve signed in to " + tools;
   byId("ai-check").textContent = !selected.includes("Ollama") ? signIn + "." :
     accounts.length ? signIn + " and started Ollama with a model." : "Ollama is running with a model.";
   byId("hint").textContent = !supported ?
     "Use a Mac, a Windows PC or a Linux computer to install Aslan, or try the demo here without installing anything." :
+    !selected.length ? "Choose at least one AI tool you use on this computer." :
     hints.join(" ") || "Aslan finds supported AI tools automatically.";
   byId("terminal-help").textContent = windows ? "Open Start, type “PowerShell” and press Enter." : mac ? "Press Command + Space, type “Terminal” and press Return." : "Search your apps for “Terminal”.";
-  const ready = supported && byId("chrome-ready").checked && byId("signed").checked;
+  const ready = supported && selected.length > 0 && byId("chrome-ready").checked && byId("signed").checked;
   byId("next").disabled = current === 0 && !ready;
   buttons.forEach((button, index) => { button.disabled = index > 0 && !ready; });
 }
