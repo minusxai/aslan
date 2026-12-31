@@ -43,7 +43,7 @@
 .dots { display: inline-flex; gap: 4px; padding: 5px 0 }
 .dots i { width: 6px; height: 6px; border-radius: 50%; background: currentColor; opacity: .55 }
 .spoken { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
-[role=log] { overflow-y: auto; scrollbar-width: thin }
+[role=log] { overflow: hidden auto; scrollbar-width: thin }
 [role=log] > :first-child { margin-top: auto }
 [role=log] > * { flex: none }
 .examples :is([role=log], .lines):focus-visible { outline-offset: -3px }
@@ -64,16 +64,29 @@
 /* Slack */
 .slack .scene { display: grid; grid-template: 32px minmax(0, 1fr) / 50px 142px minmax(0, 1fr); background: #3f0e40; color: #1d1c1d; font-family: Lato, "Helvetica Neue", Arial, sans-serif }
 .slack-top { grid-column: 1 / -1; display: flex; justify-content: center; align-items: center }
-.slack-top span { display: flex; align-items: center; justify-content: center; gap: 6px; width: 54%; height: 21px; border-radius: 6px; background: #ffffff2b; color: #eadfeb; font-size: 11px }
+.slack-top > * { display: flex; align-items: center; justify-content: center; gap: 6px; width: 54%; height: 21px; border-radius: 6px; background: #ffffff2b; color: #eadfeb; font-size: 11px }
+.slack-top label { height: 25px; padding: 0 9px }
+.slack-top input { flex: 1; width: 100%; min-width: 0; height: 100%; padding: 0; border: 0; outline: 0; background: none; color: white; font: inherit; appearance: none }
+.slack-top input::placeholder { color: #eadfeb; opacity: 1 }
+.slack-top label:focus-within { box-shadow: 0 0 0 2px white }
+.slack-top input::-webkit-search-cancel-button { filter: invert(1) }
 .slack-top .ic { width: 12px; height: 12px }
 .slack-rail { display: flex; flex-direction: column; align-items: center; gap: 9px; color: #e2d3e3; font-size: 9.5px; font-weight: 700; padding-top: 2px }
-.slack-rail > b { display: grid; place-items: center; width: 30px; height: 30px; margin-bottom: 3px; border-radius: 8px; background: #f6d8b8; color: #7a3115; font-size: 12px; font-weight: 900 }
-.slack-rail span { display: grid; justify-items: center; line-height: 1.35 }
+.slack-rail > :is(b, .logo) { display: grid; place-items: center; width: 30px; height: 30px; margin-bottom: 3px; border-radius: 8px; background: #f6d8b8; color: #7a3115; font-size: 12px; font-weight: 900 }
+.slack-rail > :is(span, button:not(.logo)) { display: grid; justify-items: center; font-weight: 700; line-height: 1.35 }
+.slack-rail .logo { position: relative }
+.logo::after { content: ""; position: absolute; right: -3px; bottom: -3px; width: 7px; height: 7px; border: 2px solid #3f0e40; border-radius: 50%; background: #3ddc97 }
+.logo.away::after { background: #3f0e40; box-shadow: inset 0 0 0 1.5px #d6c4d7 }
 .slack-rail .ic { box-sizing: content-box; padding: 6px; border-radius: 8px }
 .slack-rail .on { color: white }
 .slack-rail .on .ic { background: #ffffff33; fill: white }
 .slack-side { background: #4d1b4f; border-radius: 8px 0 0 0; color: #d6c4d7; padding: 0 7px; overflow: hidden }
 .workspace { height: 41px; display: flex; align-items: center; gap: 5px; padding-left: 5px; color: white; font-weight: 900; font-size: 13.5px; white-space: nowrap }
+button.side-title { display: block; width: 100%; border-radius: 5px; text-align: left }
+button.workspace { width: 100%; text-align: left }
+:is(button.side-title, button.workspace):hover { background: #ffffff1a }
+.side-title i { display: inline-block }
+[aria-expanded=false].side-title i { transform: rotate(-90deg) }
 .slack-side :is(h4, .side-title) { font-size: 11.5px; font-weight: 400; padding: 4px 5px; white-space: nowrap }
 .slack-side .chan + :is(h4, .side-title) { margin-top: 8px }
 .chan { display: flex; align-items: center; gap: 6px; width: 100%; height: 24px; padding: 0 7px; border-radius: 5px; font-size: 12.5px; font-weight: 400; text-align: left }
@@ -88,17 +101,27 @@
 .slack-head { display: flex; justify-content: space-between; align-items: center; padding: 9px 14px 3px; font-size: 14.5px }
 .slack-head { min-height: 32px }
 .slack-head b { font-weight: 900 }
-.slack-rail .link { cursor: pointer }
-.slack-rail .link:hover .ic { background: #ffffff26 }
-.slack-head span { display: flex; align-items: center; gap: 4px; padding: 1px 7px; border: 1px solid #ddd; border-radius: 6px; font-size: 11px; color: #616061 }
+.slack-rail button:not(.on):hover .ic { background: #ffffff26 }
+.slack-head > :is(span, button) { display: flex; align-items: center; gap: 4px; padding: 1px 7px; border: 1px solid #ddd; border-radius: 6px; font-size: 11px; color: #616061; min-height: 24px; font-weight: 400 }
+.members:hover { background: #f4f4f4 }
 .slack-head .ic { width: 13px; height: 13px }
 .slack-tabs { display: flex; gap: 15px; padding: 2px 14px 0; border-bottom: 1px solid #ddd; font-size: 11.5px; color: #616061 }
 .slack-tabs > * { padding-bottom: 5px }
-.slack-tabs b { color: #1d1c1d; border-bottom: 2px solid #611f69 }
+.slack-main[data-view=tab] > :is([role=log], .composer), .slack-main[data-view=full] > :not(.slack-view) { display: none }
+.slack-view { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 7px; padding: 12px 14px; overflow-y: auto; scrollbar-width: thin }
+.slack-view > * { flex: none }
+.examples .slack-view textarea { flex: 1; max-height: none; padding: 10px; border: 1px solid #b5b4b6; border-radius: 8px }
+.examples .slack-view textarea:focus { border-color: #1d6fd1; box-shadow: 0 0 0 1px #1d6fd1 }
+.view-title { display: flex; justify-content: space-between; align-items: center; min-height: 28px; font-size: 14.5px }
+.view-title b { font-weight: 900 }
+.slack-tabs button { min-width: 24px; min-height: 26px; padding: 0 0 5px; border-bottom: 2px solid transparent; font-weight: 400 }
+.slack-tabs button:hover { color: #1d1c1d }
+.slack-tabs [aria-pressed=true] { font-weight: 700 }
+.slack-tabs :is(b, [aria-pressed=true]) { color: #1d1c1d; border-bottom: 2px solid #611f69 }
 .feed { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 11px; padding: 8px 14px 10px }
 .day { position: relative; text-align: center; font-size: 11px; font-weight: 700 }
 .day::before { content: ""; position: absolute; inset: 50% -14px auto; border-top: 1px solid #ddd }
-.day span { position: relative; padding: 2px 11px; border: 1px solid #ddd; border-radius: 20px; background: white }
+.day :is(span, button) { position: relative; min-height: 24px; font-size: inherit; font-weight: 700; padding: 2px 11px; border: 1px solid #ddd; border-radius: 20px; background: white }
 .msg { display: flex; gap: 9px }
 .msg .av { width: 34px; height: 34px; border-radius: 7px }
 .msg b { font-weight: 900 }
@@ -109,12 +132,18 @@
 .react button:hover { box-shadow: inset 0 0 0 1px #868686 }
 .react > [aria-pressed=true] { background: #e3f0fa; box-shadow: inset 0 0 0 1px #1d9bd1; color: #1264a3 }
 .composer { flex: none; margin: 0 14px 13px; border: 1px solid #b5b4b6; border-radius: 9px }
-.format { display: flex; gap: 14px; padding: 3px 11px; border-radius: 9px 9px 0 0; background: #f8f8f8; color: #8a898b; font-size: 11.5px }
+.format { display: flex; gap: 2px; padding: 1px 5px; border-radius: 9px 9px 0 0; background: #f8f8f8; color: #616061; font-size: 12px }
+.format button { display: grid; place-items: center; width: 26px; height: 24px; border-radius: 5px; font-weight: 400 }
+.format button:hover { background: #e8e8e8; color: #1d1c1d }
+.format .ic { width: 13px }
 .format i { font-style: italic; font-family: Georgia, serif }
 .composer textarea { padding: 6px 11px 3px; max-height: 6em }
-.tools { display: flex; align-items: center; gap: 11px; padding: 2px 6px 5px 9px; color: #616061; font-size: 12px }
-.insert-mention { min-width: 24px; height: 24px; margin-left: -4px; border-radius: 5px; font-weight: 400 }
+.tools { display: flex; align-items: center; gap: 4px; padding: 2px 6px 5px 5px; color: #616061; font-size: 12px }
+.insert-mention { min-width: 26px; height: 24px; border-radius: 5px; font-weight: 400 }
 .insert-mention:hover { background: #f1f0f1 }
+.tool { display: grid; place-items: center; flex: none; min-width: 26px; height: 26px; border-radius: 6px; font-weight: 400 }
+.tool:hover { background: #0000000f }
+.tools .tool[aria-pressed=true] { color: #1264a3 }
 .tools .send { width: 32px; height: 26px; margin-left: auto; border-radius: 5px; background: #007a5a; color: white }
 .tools .send:hover { background: #00664b }
 .tools .send:disabled { background: none; color: #b8b7b9 }
@@ -123,19 +152,22 @@
 /* WhatsApp Web */
 .whatsapp .scene { display: grid; grid-template: minmax(0, 1fr) / 42px 192px minmax(0, 1fr); background: white; color: #0a0a0a; font-family: "Segoe UI", "Helvetica Neue", Helvetica, Arial, sans-serif }
 .wa-rail { display: flex; flex-direction: column; align-items: center; gap: 5px; padding-top: 9px; background: #f7f5f3; border-right: 1px solid #e9e6e2; color: #63686b }
-.wa-rail .ic { box-sizing: content-box; padding: 7px; border-radius: 50% }
+.wa-rail :is(button, .ic) { border-radius: 50% }
+.wa-rail .ic { display: block; box-sizing: content-box; padding: 7px }
+.wa-rail button:hover { background: #eceae7 }
 .wa-rail .on { background: #e5e2de; color: #0a0a0a }
 .wa-list { min-width: 0; padding: 0 7px; border-right: 1px solid #e2dfdb }
-.wa-title { display: flex; align-items: center; gap: 8px; height: 45px; padding: 0 5px; color: #1daa61; font-weight: 700; font-size: 17px }
+.wa-title { display: flex; align-items: center; gap: 4px; height: 45px; padding: 0 5px; color: #0f7a43; font-weight: 700; font-size: 17px }
 .wa-title .ic { color: #3b4144 }
-.wa-title .ic:first-of-type { margin-left: auto }
+.wa-title b { margin-right: auto; font-weight: 700 }
+.wa-title .tool { margin-inline: -2px }
 .wa-search { display: flex; align-items: center; gap: 7px; height: 29px; padding: 0 10px; border-radius: 20px; background: #f6f5f4; color: #676c6f; font-size: 11.5px; white-space: nowrap; overflow: hidden }
 .wa-search .ic { width: 13px }
 .wa-search input { flex: 1; width: 100%; min-width: 0; height: 100%; padding: 0; border: 0; outline: 0; background: none; color: #0a0a0a; font: inherit; appearance: none }
 .wa-search input::placeholder { color: #676c6f; opacity: 1 }
 .wa-search:focus-within { box-shadow: 0 0 0 2px #1daa61 }
 .examples .no-chats { margin: 14px 7px; color: #676c6f; font-size: 12px; letter-spacing: 0 }
-.wa-back { display: none; align-items: center; gap: 5px; min-width: 34px; height: 34px; margin: 0 -8px 0 -6px; justify-content: center; font-size: 19px }
+.wa-back { display: none; align-items: center; gap: 5px; min-width: 34px; height: 34px; margin: 0 0 0 -6px; justify-content: center; font-size: 19px }
 .wa-back span:not(:empty) { min-width: 18px; padding: 0 5px; border-radius: 9px; background: #1daa61; color: white; font-size: 11px; line-height: 18px }
 .pills { display: flex; gap: 5px; margin: 8px 0 }
 .pills > * { min-height: 24px; padding: 2px 9px; border: 1px solid #dedbd7; border-radius: 20px; color: #676c6f; font-size: 11px; font-weight: 400 }
@@ -156,8 +188,8 @@
 .row.unread time { color: #1b8755 }
 .row.unread :is(b, .who > span) { font-weight: 600; color: #0a0a0a }
 .wa-chat { min-width: 0; display: flex; flex-direction: column; background: #f5f1eb }
-.wa-head { flex: none; display: flex; align-items: center; gap: 13px; height: 51px; padding: 0 12px; background: white; border-bottom: 1px solid #e9e6e2; color: #3b4144 }
-.wa-head .av { width: 33px; height: 33px; margin-right: -3px; border-radius: 50% }
+.wa-head { flex: none; display: flex; align-items: center; gap: 4px; height: 51px; padding: 0 12px; background: white; border-bottom: 1px solid #e9e6e2; color: #3b4144 }
+.wa-head .av { width: 33px; height: 33px; margin-right: 6px; border-radius: 50% }
 .wa-head > div { flex: 1; min-width: 0; line-height: 1.25; color: #0a0a0a }
 .wa-head b { display: block; font-size: 13.5px; font-weight: 500; white-space: nowrap }
 .wa-head small { display: block; font-size: 11px; color: #676c6f; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
@@ -177,15 +209,20 @@
 .in::before { right: 100%; clip-path: polygon(0 0, 100% 0, 100% 100%) }
 .out::before { left: 100%; clip-path: polygon(0 0, 100% 0, 0 100%) }
 .wa-compose { flex: none; padding: 0 9px 9px; background-position: 0 100% }
-.wa-compose > div { display: flex; align-items: end; gap: 9px; padding: 6px 6px 6px 11px; border-radius: 20px; background: white; box-shadow: 0 1px 2px #0b141a26; color: #3b4144 }
-.wa-compose .ic { margin-bottom: 5px }
+.wa-compose > div { display: flex; align-items: end; gap: 3px; padding: 6px 6px 6px 7px; border-radius: 20px; background: white; box-shadow: 0 1px 2px #0b141a26; color: #3b4144 }
+.wa-compose > div > .ic { margin-bottom: 5px }
+.wa-compose .tool { height: 28px }
 .wa-compose textarea { padding: 4px 0; max-height: 5.8em }
 .examples .wa-compose:focus-within { outline: 0 }
 .wa-compose:focus-within > div { box-shadow: 0 0 0 2px #1daa61 }
 .wa-compose .send { width: 28px; height: 28px; border-radius: 50%; background: #1daa61; color: white }
-.wa-compose .send:disabled { background: none; color: inherit }
+.wa-compose .send.empty { background: none; color: inherit }
+.wa-compose .send.empty:hover { background: #0000000f }
+.wa-compose .recording { align-items: center; font-size: 12px }
+.recording > span { flex: 1; min-width: 0; padding-left: 6px; color: #54595c; font-size: 11.5px; line-height: 1.25 }
+.recording .dot { width: 8px; height: 8px; margin: 0 4px; border-radius: 50%; background: #d3302f }
 .wa-compose .send .ic { margin: 0 }
-.send:disabled .when-draft, .send:enabled .when-empty { display: none }
+.send.empty .when-draft, .send:not(.empty) .when-empty { display: none }
 .wa-compose .when-draft { width: 14px }
 
 /* Google Meet */
@@ -231,11 +268,14 @@
 .sample:hover { background: #c2d8fc }
 .sample:disabled { background: #333537; color: #a4a8a6; cursor: default }
 .call-chat { grid-area: 1 / 2 / 3; display: flex; flex-direction: column; gap: 11px; min-height: 0; padding: 11px 12px; border-radius: 12px; background: #1e1f20; font-size: 12px }
-.panel-tabs { flex: none; display: grid; grid-template-columns: 1fr 1fr; padding: 2px; border-radius: 20px; background: #333537 }
+.panel-tabs { flex: none; display: grid; grid-template-columns: 1fr 1fr auto; padding: 2px; border-radius: 20px; background: #333537 }
 .panel-tabs button { min-height: 26px; border-radius: 20px; color: #c4c7c5; font-size: 12px }
 .panel-tabs button:hover { color: white }
 .panel-tabs [aria-pressed=true] { background: #a8c7fa; color: #062e6f }
 .call-chat .panel-tabs [aria-pressed=true]:hover { color: #062e6f }
+.panel-tabs .close { width: 26px; height: 26px }
+.panel-tabs .close .ic { width: 13px }
+.scene:has(> .call-chat[hidden]) > :is(.grid, .captions) { grid-column: 1 / -1 }
 .people { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 2px; margin-inline: -6px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #5c5f61 transparent }
 .people > * { flex: none; display: flex; align-items: center; gap: 9px; padding: 5px 6px; border-radius: 9px; text-align: left; font-weight: 400 }
 .people button:hover { background: #333537 }
@@ -262,9 +302,10 @@
 .when i { margin: 0 3px; color: #747775 }
 .controls > div { display: flex; align-items: center; gap: 5px }
 .controls > div > :is(span, button) { display: grid; place-items: center; width: 31px; height: 31px; border-radius: 50%; background: #333537 }
-.controls .pair { grid-template-columns: 17px 27px; width: auto; border-radius: 20px; background: #28292a }
-.pair small { font-size: 9px; padding: 5px 0 0 5px }
-.pair .ic { box-sizing: content-box; padding: 7.5px; border-radius: 50%; background: #333537 }
+.controls .pair { grid-template-columns: 24px 31px; width: auto; border-radius: 20px; background: #28292a }
+.chevron { width: 24px; height: 31px; padding: 5px 0 0 4px; border-radius: 20px 0 0 20px; font-size: 9px }
+.cam-button { display: grid; place-items: center; width: 31px; height: 31px; border-radius: 50%; background: #333537 }
+.cam-button.off { background: #f9dedc; color: #601410 }
 .mic { display: grid; place-items: center; width: 31px; height: 31px; border-radius: 50%; background: #333537 }
 .controls .pair .mic .ic { padding: 0; background: none }
 [data-mic=off] .mic { background: #f9dedc; color: #601410 }
@@ -273,9 +314,23 @@
 [data-mic=listening] .you-room > em { background: #1a73e8 }
 .controls .cc { font-size: 10px; font-weight: 700 }
 .controls .cc[aria-pressed=true] { background: #a8c7fa; color: #062e6f }
-.controls [aria-pressed=true]:not(.cc) { background: #a8c7fa; color: #062e6f }
+.controls > div > [aria-pressed=true]:not(.cc) { background: #a8c7fa; color: #062e6f }
 .controls button:hover { filter: brightness(1.15) }
-.side .ic { cursor: pointer }
+.side button { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50% }
+.side button:hover { background: #333537 }
+.cam-off { position: absolute; left: 50%; top: 50%; display: grid; place-items: center; width: 54px; height: 54px; transform: translate(-50%, -50%); border-radius: 50%; background: #202124; color: white; font-size: 13px; font-weight: 600 }
+.pinned .tile:not(.big) .cam-off, .sharing .cam-off { width: 34px; height: 34px; font-size: 10px }
+.you-room[data-effect=sunset] { background: linear-gradient(#e2725b, #f3b562 65%, #6b3f63 66%) }
+.you-room[data-effect=garden] { background: linear-gradient(#8fc7e8 45%, #5d9a5a 46%, #35683a) }
+.grid.sharing { grid-template: repeat(4, minmax(0, 1fr)) / minmax(0, 1fr) 24%; gap: 6px 8px }
+.sharing .tile { grid-column: 2 }
+.sharing .pin { display: none }
+.sharing .tile > span:not([class]) { left: 3px; bottom: 3px; padding: 0 4px; font-size: 10px }
+.sharing .tile > em { top: 3px; right: 3px; width: 17px; height: 17px }
+.sharing .tile .raised { left: 4px; top: 1px; font-size: 14px }
+.share { grid-area: 1 / 1 / -1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: space-between; gap: 8px; padding: 10px; border-radius: 11px; background: #28292a }
+.share .page { flex: 1; min-height: 0; overflow-y: auto }
+.stop-share { flex: none; min-height: 28px; padding: 0 14px; border-radius: 20px; background: #f9dedc; color: #601410; font-size: 11.5px }
 .left-call { position: absolute; z-index: 2; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; padding: 20px; background: #131314 }
 .left-call > b { font-size: 21px; font-weight: 500 }
 .recap { display: flex; gap: 11px; max-width: 100%; padding: 14px 18px 14px 14px; border-radius: 12px; background: #28292a; font-size: 13px; line-height: 1.55 }
@@ -288,10 +343,10 @@
 .mic-ask button { min-height: 34px; padding: 0 13px; border-radius: 8px }
 .mic-start { background: var(--blue); color: white }
 .mic-cancel { box-shadow: inset 0 0 0 1px #b9c4df }
-.controls .slim { width: 21px; border-radius: 12px }
+.controls .slim { width: 26px; border-radius: 12px }
 .controls .end { width: 46px; border-radius: 20px; background: #dc362e; color: white }
 .controls .end .ic { width: 20px; height: 20px }
-.side { display: flex; justify-content: end; gap: 12px; padding-right: 6px }
+.side { display: flex; justify-content: end; gap: 4px }
 .side .on { color: #a8c7fa }
 
 
@@ -314,7 +369,7 @@
   .meet .scene { grid-template-columns: minmax(0, 1fr) 150px }
   .controls { grid-template-columns: 1fr }
   .controls > div { justify-content: center }
-  .when, .side { display: none }
+  .when, .side, .panel-tabs .close { display: none }
 }
 @container demo (max-width: 430px) {
   .scene { height: 500px }
@@ -327,6 +382,7 @@
   .workspace small { display: none }
   .chan { height: 30px; padding-inline: 5px; gap: 4px; font-size: 11.5px }
   .feed { padding-inline: 10px }
+  .day::before { inset-inline: -10px }
   .msg .av { width: 28px; height: 28px }
   .composer { margin: 0 9px 10px }
   .whatsapp .scene { grid-template-columns: 0 0 minmax(0, 1fr) }
@@ -345,14 +401,14 @@
   .controls .extra { display: none }
   .controls > div { gap: 9px }
   .mic, .controls .cc { width: 38px; height: 38px }
-  .controls .pair { grid-template-columns: 17px 38px; height: 38px }
-  .pair small { padding-top: 9px }
+  .controls .pair { grid-template-columns: 24px 38px; height: 38px }
+  .chevron { height: 38px }
 }
 @container demo (max-width: 330px) {
   .example-bar { padding-inline: 5px }
   .example-bar button { padding: 0 7px; gap: 5px; font-size: 12px }
   .example-bar #rotate { min-width: 28px }
-  .controls .slim { display: none }
+  .controls > div { gap: 6px }
 }
 /* iPhones zoom the page when a field has smaller text. */
 @supports (-webkit-touch-callout: none) { .examples :is(textarea, input) { font-size: 16px } }
@@ -364,3 +420,108 @@
 .conversations [role=status] { position: absolute; pointer-events: none }
 .conversations [role=status]:not(.mic-error) { width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
 .mic-error { bottom: 54px; left: 10px; right: 10px; padding: 8px; background: #303134; color: white; border-radius: 8px; font-size: 13px }
+
+/* Menus, cards, files and calls */
+.pop { position: absolute; z-index: 4; display: flex; flex-direction: column; gap: 1px; width: max-content; min-width: 150px; max-width: min(250px, calc(100% - 16px)); padding: 6px; border-radius: 10px; background: white; color: #1d1c1d; box-shadow: 0 0 0 1px #0000001f, 0 8px 26px #0000003d; font-size: 12.5px; overflow-y: auto; scrollbar-width: thin }
+.pop > * { flex: none }
+.item { display: flex; align-items: center; gap: 9px; min-height: 30px; padding: 5px 9px; border-radius: 6px; font-weight: 400; line-height: 1.3; text-align: left }
+button.item:hover { background: #0000000f }
+.item > span:last-child { min-width: 0 }
+.item[aria-pressed]::after { content: "✓"; margin-left: auto; padding-left: 10px; font-weight: 700; visibility: hidden }
+.item[aria-pressed=true]::after { visibility: inherit }
+.item .av { width: 24px; height: 24px; border-radius: 6px }
+.item .av.group .ic { width: 15px; height: 15px }
+.examples :is(.pop, .layer, .slack-view, .wa-list) :focus-visible { outline-offset: -2px }
+.examples .hint { margin: 0; padding: 6px 9px; color: #616061; font-size: 11.5px; line-height: 1.35; letter-spacing: 0 }
+.found-item b, .found-item small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.found-item b { font-weight: 700 }
+.found-item small { color: #616061; font-size: 11.5px }
+.slack-view .found-item { min-height: 44px }
+.slack-view .found-item .av { width: 30px; height: 30px }
+.pop.results { width: 250px }
+.pop.emoji { display: grid; grid-template-columns: repeat(6, 32px); min-width: 0 }
+.pop.emoji button { height: 32px; border-radius: 6px; font-size: 17px }
+.pop.emoji button:hover { background: #0000000f }
+.meet .pop { background: #28292a; color: #e3e3e3; box-shadow: 0 0 0 1px #ffffff24, 0 8px 26px #000b }
+.meet .pop button:hover { background: #ffffff17 }
+.meet .pop.emoji { grid-template-columns: repeat(5, 34px) }
+.examples .meet .hint { color: #c4c7c5 }
+.pop > b { padding: 5px 9px 0; overflow-wrap: anywhere }
+.link { color: #1264a3; font-weight: 400; text-decoration: underline }
+.slanted { font-style: italic !important }
+.text s { text-decoration: line-through }
+.found { border-radius: 8px; box-shadow: 0 0 0 4px #ffe9a6; background: #ffe9a6 }
+
+.layer { position: absolute; z-index: 5; inset: 0; display: grid; place-items: center; padding: 14px; background: #0009 }
+.card { display: flex; flex-direction: column; gap: 9px; width: min(290px, 100%); max-height: 100%; padding: 13px; border-radius: 12px; background: white; color: #1d1c1d; box-shadow: 0 14px 40px #0006; overflow-y: auto }
+.card-head { display: flex; align-items: center; gap: 9px; font-size: 14px }
+.card-head b { flex: 1; min-width: 0; overflow-wrap: anywhere }
+.close { display: grid; place-items: center; flex: none; width: 28px; height: 28px; border-radius: 6px }
+.close:hover { background: #0000000f }
+.page { width: 100%; padding: 13px 15px; border-radius: 5px; background: #fffdf6; color: #2b2a27; box-shadow: inset 0 0 0 1px #ddd6c4; font-size: 12px }
+.page > div { padding: 5px 0; border-top: 1px solid #e9e3d3 }
+.page > b { display: block; padding-bottom: 5px }
+.art { display: grid; place-items: center; height: 150px; border-radius: 8px; background: linear-gradient(#dcebd8, #f6e9cf); font-size: 60px }
+.wide { flex: none; min-height: 34px; padding: 4px 14px; border-radius: 8px; background: #007a5a; color: white; font-size: 12.5px }
+.wide:hover { background: #00664b }
+.card input { width: 100%; height: 34px; padding: 0 10px; border: 1px solid #b5b4b6; border-radius: 8px; font: inherit }
+.found-list { min-height: 90px }
+.found-list .found-item { width: 100% }
+.chip { display: flex; align-items: center; gap: 9px; max-width: 100%; min-height: 40px; margin-top: 3px; padding: 6px 11px 6px 8px; border: 1px solid #d5d3d6; border-radius: 8px; background: white; color: #1d1c1d; font-weight: 400; line-height: 1.3; text-align: left; white-space: normal }
+.chip:hover { background: #f8f8f8 }
+.glyph { flex: none; font-size: 17px }
+.chip > span:last-child { min-width: 0 }
+.chip b, .chip small { display: block; overflow-wrap: anywhere }
+.chip b { font-weight: 700 }
+.chip small { color: #616061; font-size: 11px }
+.about { display: grid; justify-items: center; gap: 3px; text-align: center }
+.about .av { width: 62px; height: 62px; border-radius: 50% }
+.about span:not(.av) { color: #616061; font-size: 12px }
+
+.wa-view { display: grid; gap: 3px }
+.wa-view .item { width: 100%; min-height: 50px }
+.wa-view .av { width: 36px; height: 36px; border-radius: 50% }
+.wa-view .av.portrait { box-shadow: 0 0 0 2px white, 0 0 0 4px #1daa61 }
+.wa-view .seen .av { box-shadow: 0 0 0 2px white, 0 0 0 4px #c9c6c2 }
+.whatsapp .pop .av { border-radius: 50% }
+.row.muted b::after { content: " 🔕"; font-size: 10px }
+.layer.status-view { grid-template: auto 1fr auto / 1fr; background: #17614a; color: white }
+.status-view .card-head { width: 100% }
+.status-view .card-head b { flex: none }
+.status-view time { flex: 1; font-size: 11.5px }
+.status-view .av { width: 32px; height: 32px; border-radius: 50% }
+.status-view .close:hover { background: #ffffff24 }
+.status-text { max-width: 320px; font-size: 23px; line-height: 1.35; text-align: center }
+.status-view .wide { background: white; color: #17614a }
+.layer.call-view { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; background: #12201c; color: white }
+.call-view > .av { width: 92px; height: 92px; margin-bottom: 6px; border-radius: 50% }
+.call-view > .av .ic { width: 44px; height: 44px }
+.call-view > b { font-size: 19px; font-weight: 500 }
+.examples .call-words { min-height: 22px; margin: 8px 0; color: white; font-size: 14px; letter-spacing: 0 }
+.call-self { position: absolute; right: 14px; top: 14px; padding: 7px; border-radius: 12px; background: #60452c }
+.call-self .av { width: 64px; height: 64px; border-radius: 50% }
+.call-buttons { display: flex; gap: 12px }
+.call-buttons button { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: #ffffff24 }
+.call-buttons button:hover { filter: brightness(1.2) }
+.call-buttons [aria-pressed=true] { background: white; color: #12201c }
+.call-buttons .hang { background: #dc362e }
+.examples .call-view .hint { color: #c9d6d1 }
+.voice { display: grid; grid-template-columns: 28px 100px auto; align-items: center; gap: 0 8px }
+.bubble .voice time { float: none; margin: 0 }
+.voice button { width: 28px; height: 28px; border-radius: 50%; background: #1b8755; color: white; font-size: 10px }
+.voice small { grid-column: 1 / -1; padding-top: 5px; font-size: 12px }
+.wave { height: 4px; border-radius: 4px; background: #9fc79a; overflow: hidden }
+.wave i { display: block; width: 0; height: 100%; background: #1b8755 }
+.playing .wave i { width: 100% }
+@media (prefers-reduced-motion: no-preference) {
+  .playing .wave i { animation: listen 3s linear }
+  .recording .dot { animation: blink 1.2s infinite }
+  @keyframes listen { from { width: 0 } }
+}
+@container demo (max-width: 430px) {
+  .item { min-height: 36px }
+  .format button, .tools .tool, .insert-mention { width: 30px; height: 28px }
+  .tools { gap: 1px }
+  .wa-head .tool, .wa-title .tool { min-width: 34px; height: 34px }
+  .slack-tabs { gap: 11px }
+}
