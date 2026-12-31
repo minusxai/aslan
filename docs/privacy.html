@@ -18,17 +18,14 @@
   <header><nav><a class="brand" href="./"><img src="./aslan.svg" alt="" width="36" height="36">Aslan</a><a href="./">Back to the guide</a></nav></header>
   <main><section>
     <h1>Aslan privacy</h1>
-    <p><strong>No telemetry. No tracking.</strong> The Aslan CLI and Chrome extension don’t collect data for us or send us any data. Your data is yours. You choose which agents, models and services to share it with.</p>
+    <p><strong>No telemetry. No tracking.</strong> The Aslan CLI and Chrome extension don’t collect data for us or send us any data.</p>
     <h2>What you share</h2>
-    <p>Your messages and tool results go to your agent. If it uses a cloud model, that provider may process and store them. Paired websites receive messages and results for their own connection.</p>
-    <p>In Chrome, <strong>+ Page URL</strong> adds a title and link to your draft. Site permission lets your agent read text and URLs across that HTTPS host. Aslan can access local HTTP pages on localhost and 127.0.0.1 by default. Sharing open tab titles, addresses, IDs and status is optional.</p>
-    <details><summary>Scripts and audio</summary>
-      <p>Approved scripts can read or change pages and send data elsewhere. Results and errors return to the agent. Saved scripts can run again on matching pages and store data in the tab. Aslan saves script events locally, including page details and custom data. Auto-send forwards them to a thread.</p>
-      <p>Pipe shares tab details, script messages and any audio you enable with a local server until you stop it. Tab audio and microphone capture start off. That server can store or forward data. Page scripts can observe messages in the main execution world.</p>
-    </details>
+    <p>Your agent, its cloud provider and paired websites may receive and store messages and tool results. You choose which services to connect.</p>
+    <p>Chrome can share page text, links and tab details with your agent when you allow access. Aslan has access to local HTTP pages by default. Approved scripts can change pages and send data elsewhere.</p>
+    <p>Tab and microphone audio are off by default. If you start a stream, your chosen local server can store or forward tab details, script messages and any audio you enable.</p>
     <h2>What stays on your device</h2>
-    <p>Chrome stores settings, a connection token, script approvals, notification IDs and recent chat state. Optional auto-connect gets the token from a local helper. Aslan stores local history and settings in <code>~/.aslan</code> by default.</p>
-    <p>Remove permissions in <strong>Connection</strong>. Disable scripts and reload affected tabs. Disconnect to clear the active token or uninstall to remove extension storage. Local Aslan history and copies held by providers remain separate.</p>
+    <p>Aslan stores settings, connection credentials, permissions, script events and chat history locally. Removing the extension clears its Chrome storage. CLI history and copies held by other services remain separate.</p>
+    <h2>Questions and policies</h2>
     <p>Aslan’s use and transfer of Chrome API data follows the <a href="https://developer.chrome.com/docs/webstore/program-policies/policies">Chrome Web Store User Data Policy</a>, including Limited Use requirements.</p>
     <p><a href="mailto:privacy@minusx.ai">privacy@minusx.ai</a> · <a href="https://minusx.ai/privacy">MinusX privacy policy</a></p>
   </section></main>
