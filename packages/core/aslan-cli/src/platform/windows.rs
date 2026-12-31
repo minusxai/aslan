@@ -720,26 +720,21 @@ mod tests {
     fn kill_process_group_terminates_parent_and_descendant_tree() {
         let dir = create_private_temp_dir("aslan-win-tree-test").unwrap();
         let pid_file = dir.join("child.pid");
-        let pid_file_ps = pid_file.display().to_string().replace('\'', "''");
-
-        let ps_cmd = format!(
-            "$c = Start-Process -FilePath 'powershell.exe' -ArgumentList '-NoProfile','-NonInteractive','-Command','Start-Sleep -Seconds 60' -WindowStyle Hidden -PassThru; Set-Content -LiteralPath '{pid_file_ps}' -Value $c.Id -NoNewline; Start-Sleep -Seconds 60"
-        );
-
-        let mut parent = Command::new("powershell.exe")
-            .args([
-                "-NoProfile",
-                "-NonInteractive",
-                "-WindowStyle",
-                "Hidden",
-                "-Command",
-                &ps_cmd,
-            ])
+        // Use the same Node runtime as the adapter fixtures. The grandchild
+        // reports its own PID once it is running, without starting two shells.
+        let mut parent = Command::new("node")
+            .args(["-e", r#"
+                const child = require('node:child_process').spawn(process.execPath,
+                    ['-e', "require('node:fs').writeFileSync(process.argv[1], String(process.pid)); setTimeout(() => {}, 60000)", process.argv[1]],
+                    { stdio: 'ignore' });
+                child.on('exit', () => process.exit());
+            "#])
+            .arg(&pid_file)
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null())
             .spawn()
-            .expect("spawn parent powershell process");
+            .expect("spawn parent Node process");
 
         let parent_pid = parent.id();
         let deadline = Instant::now() + Duration::from_secs(15);
