@@ -162,7 +162,7 @@ pub async fn run_turn(mut ctx: TurnRunContext) -> Result<String> {
         "You are a helpful assistant connected through the Aslan local bridge. You only have the provided mcp__aslan__* tools and no local filesystem or shell access. Be concise and accurate.",
     ])
     .env("MCP_TOOL_TIMEOUT", "120000")
-    .current_dir(&temp_dir)
+    .current_dir(ctx.workspace_root.as_deref().unwrap_or(&temp_dir))
     .stdin(Stdio::piped())
     .stdout(Stdio::piped())
     .stderr(Stdio::null());

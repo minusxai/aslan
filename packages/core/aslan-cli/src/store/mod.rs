@@ -97,6 +97,8 @@ pub struct StoredThread {
     pub created_at: i64,
     #[serde(default)]
     pub native_thread_id: Option<String>,
+    #[serde(default)]
+    pub workspace_root: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -272,6 +274,9 @@ impl StateStore {
                created_at INTEGER NOT NULL
              );",
         )?;
+        if !conn.prepare("SELECT * FROM threads")?.column_names().contains(&"workspace_root") {
+            conn.execute("ALTER TABLE threads ADD COLUMN workspace_root TEXT", [])?;
+        }
         // Safe migrations for existing SQLite databases.
         let _ = conn.execute("ALTER TABLE threads ADD COLUMN native_thread_id TEXT", []);
         let _ = conn.execute(
@@ -710,8 +715,8 @@ impl StateStore {
     pub fn insert_thread(&self, t: &StoredThread) -> Result<()> {
         let conn = self.conn.lock().unwrap();
         conn.execute(
-            "INSERT INTO threads (thread_id, owner_local_id, connection_id, provider_id, model, title, created_at, native_thread_id)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+            "INSERT INTO threads (thread_id, owner_local_id, connection_id, provider_id, model, title, created_at, native_thread_id, workspace_root)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
             params![
                 t.thread_id,
                 t.owner_local_id as i64,
@@ -720,7 +725,8 @@ impl StateStore {
                 t.model,
                 t.title,
                 t.created_at,
-                t.native_thread_id
+                t.native_thread_id,
+                t.workspace_root
             ],
         )?;
         Ok(())
@@ -738,7 +744,7 @@ impl StateStore {
     pub fn get_thread(&self, thread_id: &str) -> Result<Option<StoredThread>> {
         let conn = self.conn.lock().unwrap();
         let mut stmt = conn.prepare(
-            "SELECT thread_id, owner_local_id, connection_id, provider_id, model, title, created_at, native_thread_id FROM threads WHERE thread_id = ?1",
+            "SELECT thread_id, owner_local_id, connection_id, provider_id, model, title, created_at, native_thread_id, workspace_root FROM threads WHERE thread_id = ?1",
         )?;
         let mut rows = stmt.query(params![thread_id])?;
         if let Some(r) = rows.next()? {
@@ -751,6 +757,7 @@ impl StateStore {
                 title: r.get(5)?,
                 created_at: r.get(6)?,
                 native_thread_id: r.get(7)?,
+                workspace_root: r.get(8)?,
             }))
         } else {
             Ok(None)
@@ -760,7 +767,7 @@ impl StateStore {
     pub fn list_threads_for_connection(&self, connection_id: &str) -> Result<Vec<StoredThread>> {
         let conn = self.conn.lock().unwrap();
         let mut stmt = conn.prepare(
-            "SELECT thread_id, owner_local_id, connection_id, provider_id, model, title, created_at, native_thread_id FROM threads WHERE connection_id = ?1 ORDER BY created_at DESC",
+            "SELECT thread_id, owner_local_id, connection_id, provider_id, model, title, created_at, native_thread_id, workspace_root FROM threads WHERE connection_id = ?1 ORDER BY created_at DESC",
         )?;
         let rows = stmt.query_map(params![connection_id], |r| {
             Ok(StoredThread {
@@ -772,6 +779,7 @@ impl StateStore {
                 title: r.get(5)?,
                 created_at: r.get(6)?,
                 native_thread_id: r.get(7)?,
+                workspace_root: r.get(8)?,
             })
         })?;
         let mut out = Vec::new();
@@ -1040,8 +1048,8 @@ impl StateStore {
         }
 
         tx.execute(
-            "INSERT INTO threads (thread_id, owner_local_id, connection_id, provider_id, model, title, created_at, native_thread_id)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+            "INSERT INTO threads (thread_id, owner_local_id, connection_id, provider_id, model, title, created_at, native_thread_id, workspace_root)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
             params![
                 thread.thread_id,
                 thread.owner_local_id as i64,
@@ -1050,7 +1058,8 @@ impl StateStore {
                 thread.model,
                 thread.title,
                 thread.created_at,
-                thread.native_thread_id
+                thread.native_thread_id,
+                thread.workspace_root
             ],
         )?;
 

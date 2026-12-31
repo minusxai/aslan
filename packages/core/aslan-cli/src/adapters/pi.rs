@@ -109,7 +109,7 @@ pub async fn run_turn(mut ctx: TurnRunContext) -> Result<String> {
         "--",
         &effective_prompt,
     ])
-    .current_dir(&temp_dir)
+    .current_dir(ctx.workspace_root.as_deref().unwrap_or(&temp_dir))
     .stdin(Stdio::null())
     .stdout(Stdio::piped())
     .stderr(Stdio::piped());

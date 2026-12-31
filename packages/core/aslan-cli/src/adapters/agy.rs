@@ -318,7 +318,7 @@ pub async fn run_turn(ctx: TurnRunContext) -> Result<String> {
 
     let mut cmd = Command::new(&bin);
     cmd.args(["--output-format", "text", "--model", &ctx.model])
-        .current_dir(&temp_dir);
+        .current_dir(ctx.workspace_root.as_deref().unwrap_or(&temp_dir));
     let text = run_piped(cmd, &effective_prompt, ctx.cancel_rx).await?;
     if !text.is_empty() {
         (ctx.emit)("text.delta", json!({ "delta": text }));

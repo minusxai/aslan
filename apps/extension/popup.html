@@ -114,6 +114,12 @@
                 placeholder="e.g. Page summary"
               />
             </div>
+            <div class="field" id="new-thread-folder-field" hidden>
+              <label class="field-label" for="new-thread-folder">Start in this folder (optional)</label>
+              <input id="new-thread-folder" class="input input-sm" type="text" autocomplete="off"
+                placeholder="~/Projects/my-app" aria-describedby="folder-note" />
+              <small id="folder-note" class="muted-text">Use a trusted folder. Your agent’s file permissions stay the same.</small>
+            </div>
             <div id="new-thread-error" class="inline-feedback is-error" hidden></div>
             <div class="form-actions">
               <button id="btn-cancel-new-thread-footer" class="btn btn-ghost btn-xs" type="button">Cancel</button>

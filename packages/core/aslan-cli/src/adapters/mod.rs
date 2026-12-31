@@ -52,6 +52,7 @@ pub struct TurnRunContext {
     pub prompt: String,
     pub history: Vec<(String, String)>,
     pub native_thread_id: Option<String>,
+    pub workspace_root: Option<PathBuf>,
     pub on_native_thread_id: Option<Arc<dyn Fn(String) + Send + Sync>>,
     pub tools: Vec<ToolSpec>,
     pub dispatch_tool: ToolDispatchFn,
@@ -196,6 +197,9 @@ pub async fn send_to_existing_thread(
 
 /// Dispatches a turn to the appropriate provider adapter.
 pub async fn run_provider_turn(ctx: TurnRunContext) -> Result<String> {
+    if let Some(path) = &ctx.workspace_root {
+        anyhow::ensure!(path.is_dir(), "The starting folder is no longer available");
+    }
     if let Some(instance_id) = ctx.provider_id.strip_prefix("t3:") {
         return t3::run_turn(instance_id.to_string(), ctx).await;
     }

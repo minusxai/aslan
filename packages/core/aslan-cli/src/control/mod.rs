@@ -885,7 +885,7 @@ async fn handle_local_ws_session(
                 if socket_transition(grant.kernel_status(), session_grant_gen, grant.grant_generation) == SocketTransition::Disconnect {
                     break;
                 }
-                let providers = rt.filtered_providers_for_grant(&grant).await;
+                let providers = rt.rpc().providers_json_for_grant(&grant).await;
                 let frame = json!({
                     "jsonrpc": "2.0",
                     "method": "bridge.status",
@@ -970,7 +970,7 @@ async fn handle_local_ws_session(
                     authed = true;
                     session_grant_gen = grant.grant_generation;
                     rt.rpc().register_session(&session).await;
-                    let providers = rt.filtered_providers_for_grant(&grant).await;
+                    let providers = rt.rpc().providers_json_for_grant(&grant).await;
                     let bridge_name = store
                         .get_config("bridge_name")
                         .ok()
@@ -1334,6 +1334,7 @@ mod tests {
         assert_eq!(auth_reply["result"]["ok"], true);
         assert_eq!(auth_reply["result"]["connectionId"], LOCAL_COMPANION_CONNECTION_ID);
         assert_eq!(auth_reply["result"]["providers"][0]["id"], "codex");
+        assert_eq!(auth_reply["result"]["providers"][0]["supportsStartingFolder"], true);
 
         // 2. Create a thread via standard `thread.create`
         ws.send(Message::Text(

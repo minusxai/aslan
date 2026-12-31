@@ -27,6 +27,7 @@ For optional automatic connection, copy the extension ID from Chrome, run
 1. Open any article, documentation page, or pull request in Chrome.
 2. Open the Aslan popup → **Threads** tab → click **+ New Thread**.
 3. Pick an allowed provider and model, optionally add a title (for example, `Page summary`), and click **Create Thread**.
+   On supported providers, **Start in this folder** accepts an existing absolute path or a path like `~/Projects/my-app`. Choose a trusted project. The harness may load its settings. The folder applies to subsequent turns in this thread and leaves file permissions unchanged.
 4. Click **+ Page URL** in the composer, add a prompt such as:
    > Summarize the key takeaways from this page in 5 bullet points and list any open questions.
 5. Press **⌘/Ctrl+Enter** (or click **Send**) and watch the reply stream live into the popup.

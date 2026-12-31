@@ -121,7 +121,7 @@ pub async fn run_turn(mut ctx: TurnRunContext) -> Result<String> {
 
     let mut cmd = Command::new(executable().context("codex CLI not found")?);
     cmd.arg("app-server")
-        .current_dir(&temp_dir)
+        .current_dir(ctx.workspace_root.as_deref().unwrap_or(&temp_dir))
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::null());
@@ -198,7 +198,7 @@ pub async fn run_turn(mut ctx: TurnRunContext) -> Result<String> {
                             "id": 2,
                             "method": "thread/start",
                             "params": {
-                                "cwd": temp_dir.display().to_string(),
+                                "cwd": ctx.workspace_root.as_deref().unwrap_or(&temp_dir).display().to_string(),
                                 "model": ctx.model,
                                 "ephemeral": true,
                                 "isolatedDynamicTools": true,

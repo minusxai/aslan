@@ -127,6 +127,11 @@ pub struct RpcEngine {
     live_sessions: Arc<std::sync::Mutex<Vec<Weak<RpcSessionCtx>>>>,
 }
 
+fn supports_starting_folder(grant: &StoredGrant, id: &str) -> bool {
+    grant.is_local_companion()
+        && (matches!(id, "codex" | "claude" | "pi" | "agy") || id.starts_with("t3:"))
+}
+
 impl RpcEngine {
     pub fn new(store: StateStore) -> Self {
         Self {
@@ -262,6 +267,20 @@ impl RpcEngine {
         out
     }
 
+    pub async fn providers_json_for_grant(&self, grant: &StoredGrant) -> Vec<Value> {
+        self.filtered_providers_for_grant(grant)
+            .await
+            .iter()
+            .map(|p| {
+                let mut info = json!(p);
+                if supports_starting_folder(grant, &p.id) {
+                    info["supportsStartingFolder"] = json!(true);
+                }
+                info
+            })
+            .collect()
+    }
+
     #[allow(clippy::too_many_arguments)]
     pub async fn authorize_action(
         &self,
@@ -340,7 +359,7 @@ impl RpcEngine {
                         false,
                     )
                     .await?;
-                let providers = self.filtered_providers_for_grant(grant).await;
+                let providers = self.providers_json_for_grant(grant).await;
                 Ok(json!({ "providers": providers }))
             }
             "thread.list" => self.handle_thread_list(grant, presented_gen, params).await,
@@ -408,6 +427,7 @@ impl RpcEngine {
                     "model": t.model,
                     "title": t.title,
                     "source": "aslan",
+                    "workspaceRoot": t.workspace_root,
                     "createdAt": t.created_at,
                     "updatedAt": t.created_at
                 })
@@ -490,7 +510,28 @@ impl RpcEngine {
             )
             .await?;
 
-        let payload_hash = sha256_hex(&format!("{provider_id}:{model}:{title}"));
+        let mut payload_hash = sha256_hex(&format!("{provider_id}:{model}:{title}"));
+        let mut workspace_root = None;
+        if let Some(value) = params.get("workspaceRoot") {
+            if !supports_starting_folder(grant, provider_id) {
+                return Err(RpcError::new(rpc_error::INVALID_PARAMS, "This connection or provider cannot choose a starting folder"));
+            }
+            let invalid = || RpcError::new(rpc_error::INVALID_PARAMS, "Enter an existing folder using an absolute path or ~/…");
+            let raw = value.as_str().ok_or_else(invalid)?;
+            let path = if raw == "~" {
+                std::path::PathBuf::from(std::env::var_os("HOME").ok_or_else(invalid)?)
+            } else if let Some(suffix) = raw.strip_prefix("~/") {
+                std::path::PathBuf::from(std::env::var_os("HOME").ok_or_else(invalid)?).join(suffix)
+            } else {
+                std::path::PathBuf::from(raw)
+            };
+            if !path.is_absolute() || !path.is_dir() {
+                return Err(invalid());
+            }
+            let resolved = path.canonicalize().map_err(|_| invalid())?;
+            workspace_root = Some(resolved.to_str().ok_or_else(invalid)?.to_owned());
+            payload_hash = sha256_hex(&json!([provider_id, model, title, workspace_root]).to_string());
+        }
         let idempotency_key = (!client_req_id.is_empty()).then_some(client_req_id);
         let thread_id = format!("thr_{}", uuid::Uuid::new_v4().simple());
         let stored = StoredThread {
@@ -502,12 +543,14 @@ impl RpcEngine {
             title: title.clone(),
             created_at: now_ms(),
             native_thread_id: None,
+            workspace_root,
         };
         let resp = json!({
             "threadId": thread_id,
             "providerId": provider_id,
             "model": model,
-            "title": title
+            "title": title,
+            "workspaceRoot": stored.workspace_root
         });
 
         match self
@@ -525,7 +568,8 @@ impl RpcEngine {
                 "threadId": created.thread_id,
                 "providerId": created.provider_id,
                 "model": created.model,
-                "title": created.title
+                "title": created.title,
+                "workspaceRoot": created.workspace_root
             })),
             AdmitThreadResult::Replayed(prev) => Ok(prev),
             AdmitThreadResult::Conflict => Err(RpcError::new(
@@ -731,6 +775,7 @@ impl RpcEngine {
                     prompt: content,
                     history,
                     native_thread_id: thread.native_thread_id,
+                    workspace_root: thread.workspace_root.map(Into::into),
                     on_native_thread_id,
                     tools: frozen_tools,
                     dispatch_tool,
@@ -1142,6 +1187,7 @@ impl RpcEngine {
                     prompt: prompt.to_string(),
                     history,
                     native_thread_id: aslan_thread.native_thread_id,
+                    workspace_root: aslan_thread.workspace_root.map(Into::into),
                     on_native_thread_id,
                     tools: frozen_tools,
                     dispatch_tool,
@@ -1299,6 +1345,7 @@ impl RpcEngine {
             prompt: prompt.to_string(),
             history: vec![],
             native_thread_id: None,
+            workspace_root: None,
             on_native_thread_id: None,
             tools: frozen_tools,
             dispatch_tool,
@@ -1422,6 +1469,69 @@ mod tests {
             Arc::new(AtomicU64::new(0)),
         );
         (dir, engine, grant, session)
+    }
+
+    #[tokio::test]
+    async fn starting_folder_is_local_and_persists_per_thread() {
+        let (dir, engine, remote, _) = setup_engine().await;
+        let local = engine.store.ensure_local_companion_grant().unwrap();
+        let remote_provs = engine.providers_json_for_grant(&remote).await;
+        assert!(remote_provs.iter().all(|p| p.get("supportsStartingFolder").is_none()));
+        let local_provs = engine.providers_json_for_grant(&local).await;
+        assert_eq!(local_provs[0]["supportsStartingFolder"], json!(true));
+        assert!(!supports_starting_folder(&local, "ollama"));
+        assert!(!supports_starting_folder(&remote, "codex"));
+
+        let optional = engine
+            .handle_thread_create(
+                &local,
+                local.grant_generation,
+                &json!({"providerId":"codex", "model":"gpt-5.4", "clientRequestId":"optional"}),
+            )
+            .await
+            .unwrap();
+        assert!(optional["workspaceRoot"].is_null());
+
+        let mut args = json!({"providerId":"codex", "model":"gpt-5.4", "clientRequestId":"folder", "workspaceRoot":dir});
+        assert!(engine.handle_thread_create(&remote, 1, &args).await.is_err());
+        let result = engine.handle_thread_create(&local, local.grant_generation, &args).await.unwrap();
+        let tid = result["threadId"].as_str().unwrap();
+        let saved = engine.store.get_thread(tid).unwrap().unwrap();
+        assert_eq!(saved.workspace_root.as_deref(), dir.canonicalize().unwrap().to_str());
+        args["workspaceRoot"] = json!("/");
+        assert_eq!(engine.handle_thread_create(&local, local.grant_generation, &args).await.unwrap_err().code, rpc_error::IDEMPOTENCY_CONFLICT);
+        args["clientRequestId"] = json!("invalid");
+        for path in [json!("relative"), json!(dir.join("missing")), json!(false), json!("")] {
+            args["workspaceRoot"] = path;
+            assert!(engine.handle_thread_create(&local, local.grant_generation, &args).await.is_err());
+        }
+        if let Some(home) = std::env::var_os("HOME").map(std::path::PathBuf::from).filter(|p| p.is_dir()) {
+            let tilde = engine
+                .handle_thread_create(
+                    &local,
+                    local.grant_generation,
+                    &json!({"providerId":"codex", "model":"gpt-5.4", "clientRequestId":"tilde", "workspaceRoot":"~"}),
+                )
+                .await
+                .unwrap();
+            assert_eq!(tilde["workspaceRoot"].as_str(), home.canonicalize().unwrap().to_str());
+        }
+        let missing_ctx = crate::adapters::TurnRunContext {
+            provider_id: "codex".into(),
+            model: "gpt-5.4".into(),
+            prompt: "hi".into(),
+            history: vec![],
+            native_thread_id: None,
+            workspace_root: Some(dir.join("removed-folder")),
+            on_native_thread_id: None,
+            tools: vec![],
+            dispatch_tool: Arc::new(|_, _| Box::pin(async { json!({}) })),
+            emit: Arc::new(|_, _| {}),
+            cancel_rx: tokio::sync::watch::channel(false).1,
+        };
+        let err = crate::adapters::run_provider_turn(missing_ctx).await.unwrap_err();
+        assert!(err.to_string().contains("no longer available"));
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[tokio::test]

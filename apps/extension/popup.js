@@ -91,6 +91,8 @@ const dom = {
   btnCancelNewThreadFooter: document.getElementById("btn-cancel-new-thread-footer"),
   newThreadProvider: document.getElementById("new-thread-provider"),
   newThreadModel: document.getElementById("new-thread-model"),
+  newThreadFolder: document.getElementById("new-thread-folder"),
+  newThreadFolderField: document.getElementById("new-thread-folder-field"),
   newThreadTitle: document.getElementById("new-thread-title"),
   newThreadError: document.getElementById("new-thread-error"),
   btnCreateThread: document.getElementById("btn-create-thread"),
@@ -508,6 +510,7 @@ function renderEmpty(container, title, bodyNodeOrText) {
 function populateNewThreadModels(providerId, preferredModel = "") {
   clearNode(dom.newThreadModel);
   const provider = state.providers.find((p) => p && p.id === providerId) || null;
+  dom.newThreadFolderField.hidden = !provider?.supportsStartingFolder;
   const models = Array.isArray(provider?.models) ? provider.models : [];
 
   for (const model of models) {
@@ -527,6 +530,7 @@ function populateNewThreadModels(providerId, preferredModel = "") {
 function populateNewThreadProviders() {
   const prevProvider = dom.newThreadProvider.value;
   const prevModel = dom.newThreadModel.value;
+  dom.newThreadFolderField.hidden = true;
   clearNode(dom.newThreadProvider);
 
   const readyProviders = state.providers.filter(
@@ -578,6 +582,7 @@ function openNewThreadForm() {
 }
 
 function closeNewThreadForm() {
+  dom.newThreadFolder.value = "";
   dom.newThreadForm.hidden = true;
   dom.newThreadError.hidden = true;
   dom.newThreadError.textContent = "";
@@ -794,6 +799,9 @@ function renderThreads() {
     }
     if (thread.model) {
       pills.push(el("span", { className: "pill pill-mono", text: thread.model }));
+    }
+    if (thread.source === "aslan" && thread.workspaceRoot) {
+      pills.push(el("span", { className: "pill", title: thread.workspaceRoot, text: thread.workspaceRoot.split("/").pop() || "/" }));
     }
     const rel = formatRelativeTime(thread.updatedAt);
     if (rel) {
@@ -1490,6 +1498,13 @@ dom.newThreadProvider.addEventListener("change", () => {
   populateNewThreadModels(dom.newThreadProvider.value);
 });
 
+dom.newThreadFolder.addEventListener("input", () => {
+  if (!dom.newThreadError.hidden) {
+    dom.newThreadError.hidden = true;
+    dom.newThreadError.textContent = "";
+  }
+});
+
 dom.newThreadForm.addEventListener("submit", async (ev) => {
   ev.preventDefault();
   dom.newThreadError.hidden = true;
@@ -1507,8 +1522,10 @@ dom.newThreadForm.addEventListener("submit", async (ev) => {
   dom.btnCreateThread.disabled = true;
   dom.btnCreateThread.textContent = "Creating…";
   try {
+    const workspaceRoot = dom.newThreadFolderField.hidden ? "" : dom.newThreadFolder.value.trim();
     const created = await rpcCall("thread.create", {
       clientRequestId: generateRequestId("thr"),
+      ...(workspaceRoot ? { workspaceRoot } : {}),
       providerId,
       model,
       title,

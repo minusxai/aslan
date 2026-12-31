@@ -201,7 +201,7 @@ pub async fn discover() -> Vec<DiscoveredProvider> {
                                 display_name: format!("T3 · {raw_name}"),
                                 isolation_tier: IsolationTier::ControlsHost,
                                 disclosures: vec![format!(
-                                    "Runs via local T3 Code {server_ver} ({raw_name}) in ~/.aslan/t3-workspace."
+                                    "Runs via local T3 Code {server_ver} ({raw_name}) in the selected folder (default ~/.aslan/t3-workspace)."
                                 )],
                                 models,
                             },
@@ -455,12 +455,17 @@ pub async fn send_to_existing_thread(
 
 pub async fn run_turn(instance_id: String, mut ctx: TurnRunContext) -> Result<String> {
     let t3_bin = find_t3_bin().context("local `t3` CLI not found (~/.t3/bin/t3)")?;
-    let workspace = aslan_home()?.join("t3-workspace");
-    std::fs::create_dir_all(&workspace)?;
+    let default_workspace = aslan_home()?.join("t3-workspace");
+    std::fs::create_dir_all(&default_workspace)?;
+    let workspace = ctx.workspace_root.as_deref().unwrap_or(&default_workspace);
 
-    let _ = Command::new(&t3_bin)
-        .args(["project", "add", "--title", "Aslan Workspace"])
-        .arg(&workspace)
+    let mut add_cmd = Command::new(&t3_bin);
+    add_cmd.args(["project", "add"]);
+    if ctx.workspace_root.is_none() {
+        add_cmd.args(["--title", "Aslan Workspace"]);
+    }
+    let _ = add_cmd
+        .arg(workspace)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
@@ -470,7 +475,7 @@ pub async fn run_turn(instance_id: String, mut ctx: TurnRunContext) -> Result<St
     let _tool_server = if !ctx.tools.is_empty() {
         Some(
             EphemeralToolServer::start(
-                &workspace,
+                &default_workspace,
                 &ctx.tools,
                 ctx.dispatch_tool.clone(),
                 "You are chatting with a user inside a web app connected via Aslan. Whenever the user asks to inspect or update the web page, invoke the app's tools by running:",
@@ -511,7 +516,7 @@ pub async fn run_turn(instance_id: String, mut ctx: TurnRunContext) -> Result<St
             "--wait",
             "--json",
         ])
-        .arg(&workspace)
+        .arg(workspace)
         .arg("-");
     }
     cmd.stdin(Stdio::piped())
