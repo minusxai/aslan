@@ -335,6 +335,10 @@ pub(crate) async fn wait_cancelled(cancel_rx: &mut watch::Receiver<bool>) {
     std::future::pending::<()>().await;
 }
 
+fn shell_quote(s: &str) -> String {
+    format!("'{}'", s.replace('\'', "'\\''"))
+}
+
 /// Shared ephemeral loopback HTTP server + helper shell script used by CLI adapters
 /// (`t3`, `agy`) that expose Aslan consumer tools via a per-turn bearer token.
 pub(crate) struct EphemeralToolServer {
@@ -435,9 +439,15 @@ impl EphemeralToolServer {
             use std::os::unix::fs::PermissionsExt;
             let _ = std::fs::set_permissions(&script_path, std::fs::Permissions::from_mode(0o700));
         }
+        let script_path = script_path.canonicalize().unwrap_or(script_path);
+        let helper_cmd = shell_quote(
+            script_path
+                .to_str()
+                .ok_or_else(|| anyhow::anyhow!("tool helper path is not valid UTF-8"))?,
+        );
 
         let mut prompt_prefix = format!(
-            "[Aslan Consumer Tools]\n{intro}\n  ./{script_name} <tool_name> '<json_arguments>'\nAvailable tools:\n"
+            "[Aslan Consumer Tools]\n{intro}\n  {helper_cmd} <tool_name> '<json_arguments>'\nAvailable tools:\n"
         );
         for t in tools {
             prompt_prefix.push_str(&format!(
@@ -460,6 +470,7 @@ impl EphemeralToolServer {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::platform::create_private_temp_dir;
 
     #[test]
     fn prettifies_model_slugs_cleanly() {
@@ -477,5 +488,73 @@ mod tests {
         assert!(with_hist.contains("User: q1"));
         assert!(with_hist.contains("Assistant: a1"));
         assert!(with_hist.ends_with("Current user message:\nq2"));
+    }
+
+    #[test]
+    fn shell_quote_handles_spaces_and_single_quotes() {
+        assert_eq!(shell_quote("/tmp/simple/tool.sh"), "'/tmp/simple/tool.sh'");
+        assert_eq!(
+            shell_quote("/tmp/my dir/o'clock/tool.sh"),
+            "'/tmp/my dir/o'\\''clock/tool.sh'"
+        );
+    }
+
+    #[tokio::test]
+    async fn ephemeral_tool_server_uses_quoted_absolute_path_from_other_cwd() {
+        let root = TempDirGuard(create_private_temp_dir("aslan-tool-test").unwrap());
+        let script_dir = root.0.join("helper's private dir");
+        let other_cwd = root.0.join("user's project dir");
+        std::fs::create_dir_all(&script_dir).unwrap();
+        std::fs::create_dir_all(&other_cwd).unwrap();
+
+        let tools = vec![ToolSpec {
+            name: "browser_read_page".into(),
+            description: "Read page".into(),
+            access: "read".into(),
+            input_schema: json!({"type":"object","properties":{"maxChars":{"type":"integer"}}}),
+        }];
+        let dispatch: ToolDispatchFn = Arc::new(|name, args| {
+            Box::pin(async move { json!({"ok": true, "tool": name, "args": args}) })
+        });
+
+        let server = EphemeralToolServer::start(&script_dir, &tools, dispatch, "Run:", "\n")
+            .await
+            .unwrap();
+        let cmd_line = server
+            .prompt_prefix
+            .lines()
+            .find(|l| l.contains("aslan-tool-") && l.contains("<tool_name>"))
+            .expect("helper command line in prompt_prefix");
+        let helper_cmd = cmd_line.trim().strip_suffix(" <tool_name> '<json_arguments>'").unwrap();
+        assert!(!helper_cmd.starts_with("./"));
+        assert!(helper_cmd.contains("helper'\\''s private dir"));
+
+        // Ensure script was written only in script_dir, never in other_cwd.
+        assert_eq!(std::fs::read_dir(&other_cwd).unwrap().count(), 0);
+        assert_eq!(std::fs::read_dir(&script_dir).unwrap().count(), 1);
+
+        // Execute the exact advertised command from other_cwd via /bin/sh.
+        let out = tokio::process::Command::new("/bin/sh")
+            .args([
+                "-c",
+                &format!(r#"{helper_cmd} browser_read_page '{{"maxChars":42}}'"#),
+            ])
+            .current_dir(&other_cwd)
+            .output()
+            .await
+            .unwrap();
+        assert!(
+            out.status.success(),
+            "helper failed: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        let resp: Value = serde_json::from_slice(&out.stdout).unwrap();
+        assert_eq!(
+            resp,
+            json!({"ok": true, "tool": "browser_read_page", "args": {"maxChars": 42}})
+        );
+
+        drop(server);
+        assert_eq!(std::fs::read_dir(&script_dir).unwrap().count(), 0);
     }
 }

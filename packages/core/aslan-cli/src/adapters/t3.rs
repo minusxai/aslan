@@ -453,29 +453,40 @@ pub async fn send_to_existing_thread(
     Ok(stdout_str)
 }
 
-pub async fn run_turn(instance_id: String, mut ctx: TurnRunContext) -> Result<String> {
+pub async fn run_turn(instance_id: String, ctx: TurnRunContext) -> Result<String> {
     let t3_bin = find_t3_bin().context("local `t3` CLI not found (~/.t3/bin/t3)")?;
     let default_workspace = aslan_home()?.join("t3-workspace");
-    std::fs::create_dir_all(&default_workspace)?;
-    let workspace = ctx.workspace_root.as_deref().unwrap_or(&default_workspace);
+    run_turn_with_bin(&t3_bin, &default_workspace, instance_id, ctx).await
+}
 
-    let mut add_cmd = Command::new(&t3_bin);
-    add_cmd.args(["project", "add"]);
-    if ctx.workspace_root.is_none() {
-        add_cmd.args(["--title", "Aslan Workspace"]);
+async fn run_turn_with_bin(
+    t3_bin: &std::path::Path,
+    default_workspace: &std::path::Path,
+    instance_id: String,
+    mut ctx: TurnRunContext,
+) -> Result<String> {
+    std::fs::create_dir_all(default_workspace)?;
+    let workspace = ctx.workspace_root.as_deref().unwrap_or(default_workspace);
+
+    if ctx.native_thread_id.is_none() {
+        let mut add_cmd = Command::new(t3_bin);
+        add_cmd.args(["project", "add"]);
+        if ctx.workspace_root.is_none() {
+            add_cmd.args(["--title", "Aslan Workspace"]);
+        }
+        let _ = add_cmd
+            .arg(workspace)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .await;
     }
-    let _ = add_cmd
-        .arg(workspace)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status()
-        .await;
 
     let _tool_server = if !ctx.tools.is_empty() {
         Some(
             EphemeralToolServer::start(
-                &default_workspace,
+                default_workspace,
                 &ctx.tools,
                 ctx.dispatch_tool.clone(),
                 "You are chatting with a user inside a web app connected via Aslan. Whenever the user asks to inspect or update the web page, invoke the app's tools by running:",
@@ -492,7 +503,7 @@ pub async fn run_turn(instance_id: String, mut ctx: TurnRunContext) -> Result<St
         .unwrap_or("");
 
     let prompt_to_send = format!("{tool_instructions}{}", ctx.prompt);
-    let mut cmd = Command::new(&t3_bin);
+    let mut cmd = Command::new(t3_bin);
     if let Some(ref existing_tid) = ctx.native_thread_id {
         cmd.args(["thread", "send", "--wait", "--json", existing_tid, "-"]);
     } else {
@@ -595,4 +606,247 @@ pub async fn run_turn(instance_id: String, mut ctx: TurnRunContext) -> Result<St
         (ctx.emit)("text.delta", json!({ "delta": stdout_str }));
     }
     Ok(stdout_str)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::adapters::TempDirGuard;
+    use crate::platform::create_private_temp_dir;
+    use aslan_protocol::ToolSpec;
+    use std::os::unix::fs::PermissionsExt;
+    use std::sync::{Arc, Mutex};
+
+    #[tokio::test]
+    async fn custom_workspace_runs_tools_on_first_and_second_turns_and_skips_project_add_on_resume() {
+        let root = TempDirGuard(create_private_temp_dir("aslan-t3-test").unwrap());
+        let default_ws = root.0.join("aslan's default ws");
+        let user_ws = root.0.join("user's project dir");
+        std::fs::create_dir_all(&user_ws).unwrap();
+        let user_ws = user_ws.canonicalize().unwrap();
+        let log_path = root.0.join("t3-invocations.jsonl");
+        let t3_bin = root.0.join("t3");
+
+        let stub = format!(
+            r#"#!/bin/sh
+set -eu
+LOG={}
+WS={}
+if [ "$1" = "project" ]; then
+  node -e 'require("fs").appendFileSync(process.argv[1], JSON.stringify({{cmd:"project",args:process.argv.slice(2)}})+"\n")' "$LOG" "$@"
+  exit 0
+fi
+STDIN=$(cat)
+export QA_STDIN="$STDIN"
+node -e '
+const fs = require("fs");
+const {{ execSync }} = require("child_process");
+const logPath = process.argv[1];
+const wsDir = process.argv[2];
+const args = process.argv.slice(3);
+const stdin = process.env.QA_STDIN || "";
+const line = stdin.split("\n").find(l => l.includes("aslan-tool-") && l.includes("<tool_name>"));
+let toolOut = null;
+if (line) {{
+  const helper = line.trim().replace(/ <tool_name> .*/, "");
+  toolOut = execSync(`${{helper}} browser_read_page '\''{{"turn":"${{args[1]}}"}}'\''`, {{ cwd: wsDir, shell: "/bin/sh", encoding: "utf8" }}).trim();
+}}
+fs.appendFileSync(logPath, JSON.stringify({{ cmd: args.slice(0, 2).join(" "), args, toolOut }}) + "\n");
+console.log(JSON.stringify({{ threadId: "t3-native-1", status: "completed", reply: toolOut || "no-tool" }}));
+' "$LOG" "$WS" "$@"
+"#,
+            format!("'{}'", log_path.to_str().unwrap().replace('\'', "'\\''")),
+            format!("'{}'", user_ws.to_str().unwrap().replace('\'', "'\\''")),
+        );
+        std::fs::write(&t3_bin, stub).unwrap();
+        std::fs::set_permissions(&t3_bin, std::fs::Permissions::from_mode(0o700)).unwrap();
+
+        let dispatched: Arc<Mutex<Vec<(String, Value)>>> = Arc::new(Mutex::new(Vec::new()));
+        let dispatched_c = dispatched.clone();
+        let dispatch: crate::adapters::ToolDispatchFn = Arc::new(move |name, args| {
+            let dispatched_c = dispatched_c.clone();
+            Box::pin(async move {
+                dispatched_c.lock().unwrap().push((name.clone(), args.clone()));
+                json!({ "ok": true, "tool": name, "args": args })
+            })
+        });
+        let tools = vec![ToolSpec {
+            name: "browser_read_page".into(),
+            description: "Read tab".into(),
+            access: "read".into(),
+            input_schema: json!({"type":"object","properties":{}}),
+        }];
+
+        // Turn 1: starts thread in custom workspace, adds project once (without "Aslan Workspace" title), executes tool.
+        let captured_native = Arc::new(Mutex::new(None));
+        let captured_c = captured_native.clone();
+        let (_tx1, rx1) = watch::channel(false);
+        let reply1 = run_turn_with_bin(
+            &t3_bin,
+            &default_ws,
+            "codex-1".into(),
+            TurnRunContext {
+                provider_id: "t3:codex-1".into(),
+                model: "gpt-5.4".into(),
+                prompt: "first turn".into(),
+                history: vec![],
+                native_thread_id: None,
+                workspace_root: Some(user_ws.clone()),
+                on_native_thread_id: Some(Arc::new(move |id| {
+                    *captured_c.lock().unwrap() = Some(id);
+                })),
+                tools: tools.clone(),
+                dispatch_tool: dispatch.clone(),
+                emit: Arc::new(|_, _| {}),
+                cancel_rx: rx1,
+            },
+        )
+        .await
+        .unwrap();
+
+        let native_id = captured_native.lock().unwrap().clone().unwrap();
+        assert_eq!(native_id, "t3-native-1");
+        assert_eq!(
+            serde_json::from_str::<Value>(&reply1).unwrap(),
+            json!({ "ok": true, "tool": "browser_read_page", "args": { "turn": "start" } })
+        );
+
+        // Turn 2: resumes native thread, skips `t3 project add`, still executes tool from user_ws.
+        let (_tx2, rx2) = watch::channel(false);
+        let reply2 = run_turn_with_bin(
+            &t3_bin,
+            &default_ws,
+            "codex-1".into(),
+            TurnRunContext {
+                provider_id: "t3:codex-1".into(),
+                model: "gpt-5.4".into(),
+                prompt: "second turn".into(),
+                history: vec![("first turn".into(), reply1)],
+                native_thread_id: Some(native_id),
+                workspace_root: Some(user_ws.clone()),
+                on_native_thread_id: None,
+                tools,
+                dispatch_tool: dispatch,
+                emit: Arc::new(|_, _| {}),
+                cancel_rx: rx2,
+            },
+        )
+        .await
+        .unwrap();
+
+        assert_eq!(
+            serde_json::from_str::<Value>(&reply2).unwrap(),
+            json!({ "ok": true, "tool": "browser_read_page", "args": { "turn": "send" } })
+        );
+
+        // Verify invocations: project add ran ONCE (turn 1 only, no --title), then thread start, then thread send.
+        let log_entries: Vec<Value> = std::fs::read_to_string(&log_path)
+            .unwrap()
+            .lines()
+            .map(|l| serde_json::from_str(l).unwrap())
+            .collect();
+        assert_eq!(log_entries.len(), 3, "expected project add + thread start + thread send: {log_entries:?}");
+        assert_eq!(log_entries[0]["cmd"], "project");
+        assert_eq!(
+            log_entries[0]["args"],
+            json!(["project", "add", user_ws.to_str().unwrap()])
+        );
+        assert_eq!(log_entries[1]["cmd"], "thread start");
+        assert_eq!(log_entries[2]["cmd"], "thread send");
+
+        assert_eq!(dispatched.lock().unwrap().len(), 2);
+        // Helper scripts were placed in default_ws and cleaned up; user_ws stayed untouched.
+        assert_eq!(std::fs::read_dir(&user_ws).unwrap().count(), 0);
+        assert_eq!(std::fs::read_dir(&default_ws).unwrap().count(), 0);
+    }
+
+    #[tokio::test]
+    async fn default_workspace_keeps_aslan_workspace_title_on_first_turn_only() {
+        let root = TempDirGuard(create_private_temp_dir("aslan-t3-default-test").unwrap());
+        let default_ws = root.0.join("t3-workspace");
+        let log_path = root.0.join("t3-default.jsonl");
+        let t3_bin = root.0.join("t3");
+
+        let stub = format!(
+            r#"#!/bin/sh
+set -eu
+LOG={}
+if [ "$1" = "project" ]; then
+  node -e 'require("fs").appendFileSync(process.argv[1], JSON.stringify({{cmd:"project",args:process.argv.slice(2)}})+"\n")' "$LOG" "$@"
+  exit 0
+fi
+cat >/dev/null
+node -e 'require("fs").appendFileSync(process.argv[1], JSON.stringify({{cmd:process.argv.slice(2,4).join(" ")}})+"\n")' "$LOG" "$@"
+echo '{{"threadId":"t3-def-1","status":"completed","reply":"ok"}}'
+"#,
+            format!("'{}'", log_path.to_str().unwrap().replace('\'', "'\\''")),
+        );
+        std::fs::write(&t3_bin, stub).unwrap();
+        std::fs::set_permissions(&t3_bin, std::fs::Permissions::from_mode(0o700)).unwrap();
+
+        let dispatch: crate::adapters::ToolDispatchFn =
+            Arc::new(|_, _| Box::pin(async { json!({"ok": true}) }));
+        let (_tx1, rx1) = watch::channel(false);
+        run_turn_with_bin(
+            &t3_bin,
+            &default_ws,
+            "codex-1".into(),
+            TurnRunContext {
+                provider_id: "t3:codex-1".into(),
+                model: "gpt-5.4".into(),
+                prompt: "hi".into(),
+                history: vec![],
+                native_thread_id: None,
+                workspace_root: None,
+                on_native_thread_id: None,
+                tools: vec![],
+                dispatch_tool: dispatch.clone(),
+                emit: Arc::new(|_, _| {}),
+                cancel_rx: rx1,
+            },
+        )
+        .await
+        .unwrap();
+
+        let (_tx2, rx2) = watch::channel(false);
+        run_turn_with_bin(
+            &t3_bin,
+            &default_ws,
+            "codex-1".into(),
+            TurnRunContext {
+                provider_id: "t3:codex-1".into(),
+                model: "gpt-5.4".into(),
+                prompt: "again".into(),
+                history: vec![],
+                native_thread_id: Some("t3-def-1".into()),
+                workspace_root: None,
+                on_native_thread_id: None,
+                tools: vec![],
+                dispatch_tool: dispatch,
+                emit: Arc::new(|_, _| {}),
+                cancel_rx: rx2,
+            },
+        )
+        .await
+        .unwrap();
+
+        let log_entries: Vec<Value> = std::fs::read_to_string(&log_path)
+            .unwrap()
+            .lines()
+            .map(|l| serde_json::from_str(l).unwrap())
+            .collect();
+        assert_eq!(log_entries.len(), 3);
+        assert_eq!(
+            log_entries[0]["args"],
+            json!([
+                "project",
+                "add",
+                "--title",
+                "Aslan Workspace",
+                default_ws.to_str().unwrap()
+            ])
+        );
+        assert_eq!(log_entries[1]["cmd"], "thread start");
+        assert_eq!(log_entries[2]["cmd"], "thread send");
+    }
 }
