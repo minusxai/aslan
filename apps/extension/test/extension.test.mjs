@@ -31,7 +31,7 @@ test("manifest.json has valid MV3 structure, permissions, and existing assets", 
 
   assert.equal(manifest.manifest_version, 3);
   assert.equal(manifest.name, "Aslan");
-  assert.equal(manifest.version, "0.1.1");
+  assert.equal(manifest.version, "0.1.2");
   assert.ok(manifest.description && manifest.description.length > 10);
 
   for (const perm of ["nativeMessaging", "userScripts", "tabCapture", "offscreen", "storage", "alarms", "activeTab", "scripting", "notifications"]) {
@@ -1820,6 +1820,7 @@ async function scriptReview(t, overrides = {}) {
       id:"extension", getURL:path => "chrome-extension://extension/" + path,
       getContexts:async () => state.reviewOpen ? [{}] : [],
     },
+    storage:{local:{get:async () => ({})}},
     permissions:{contains:async () => true},
     tabs:{get:async () => tab, remove:async () => {}},
     windows:{create:async ({url}) => {
@@ -1888,3 +1889,50 @@ test("user script setup is scoped to the Scripts panel", () => {
   assert.ok(panel >= 0 && prompt > panel && prompt < html.indexOf("</section>", panel));
   assert.equal(html.match(/id="userscripts-banner"/g).length, 1);
 });
+
+test("agent domain rules check every frame and block wins in every mode", async () => {
+  const { decision, domainPattern } = await import("../lib/script-policy.js");
+  const policy = {mode:"sites", allow:[domainPattern("*.Example.com"), "localhost"], block:["pay.example.com"]};
+  const check = (...hosts) => decision(policy, hosts.map(host => ({url:"https://" + host + "/"})));
+  assert.equal(check("example.com"), "ask");
+  assert.equal(check("badexample.com"), "ask");
+  assert.equal(check("a.b.example.com", "localhost:123"), "allow");
+  assert.equal(check("a.example.com", "other.org"), "ask");
+  for (const mode of ["sites", "all", "ask"]) {
+    policy.mode = mode;
+    assert.equal(check("a.example.com", "pay.example.com."), "block");
+  }
+  assert.equal(check("a.example.com"), "ask");
+  policy.mode = "all";
+  assert.equal(check("other.org"), "allow");
+  for (const bad of ["*", "*.com", "a.*", "https://example.com", "example.com/x", "a..com", ".*"]) {
+    assert.throws(() => domainPattern(bad));
+  }
+});
+
+for (const change of ["none", "stop", "block", "host revoked", "navigation"]) {
+  test("automatic dispatch rechecks document and permissions: " + change, async t => {
+    const previous = globalThis.chrome;
+    t.after(() => { globalThis.chrome = previous; });
+    const tab = {id: 3, url:"https://example.org/page"};
+    let reads = 0, runs = 0;
+    globalThis.chrome = {
+      runtime:{getURL: path => path},
+      storage:{local:{get:async key => {
+        reads++;
+        return {[key]:{mode:reads > 1 && change === "stop" ? "ask" : "all",
+          allow:[], block:change === "block" ? ["example.org"] : []}};
+      }}},
+      permissions:{contains:async () => !(reads && change === "host revoked")},
+      scripting:{executeScript:async () => [{frameId:0, result:tab.url,
+        documentId:reads && change === "navigation" ? "other" : "original"}]},
+      tabs:{get:async () => tab},
+      userScripts:{execute:async () => { runs++; return []; }},
+    };
+    const result = await createReviewQueue().request({tab, code:"document.title", world:"USER_SCRIPT",
+      allFrames:false, isCurrent:() => true, deadline:Date.now()+1000});
+    assert.equal(result.ok, change === "none");
+    assert.equal(runs, change === "none" ? 1 : 0);
+    if (change === "block") assert.equal(result.error, "blocked_by_domain_rule");
+  });
+}

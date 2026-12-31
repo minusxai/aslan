@@ -984,3 +984,10 @@ body {
 
 #site-access { overflow-wrap: anywhere; white-space: normal; min-width: 0 }
 #tab-access { flex-shrink: 0 }
+
+#auto-bar { display:flex; flex:none; align-items:center; justify-content:space-between; background:#fff2dc; color:#913908; padding:6px 12px; font-size:12px }
+#agent-policy { flex:none; padding:10px; border:1px solid var(--border); background:white; border-radius:10px; max-height:255px; overflow:auto }
+#agent-policy summary { font-weight:650; cursor:pointer }
+#agent-policy > * + * { margin-top:8px }
+#domain-list span { overflow-wrap:anywhere; min-width:0 }
+#rule-feedback { color:#ad2c24 }

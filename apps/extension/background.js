@@ -7,6 +7,7 @@
  * pages to the local Aslan daemon, and maintains the pending-events action badge & toasts.
  */
 
+import { POLICY, getPolicy } from "./lib/script-policy.js";
 import { approveScript, approvedScripts, createReviewQueue } from "./lib/script-review.js";
 import { AslanRpcClient } from "./lib/aslan-ws.js";
 import {
@@ -92,7 +93,7 @@ const BROWSER_TOOLS = [
   {
     name: "browser_run_script",
     description:
-      "Ask the user to review, edit and run a script once in a browser tab. Returns per-frame results only after approval. Do not retry a declined request.",
+      "Run a script in a browser tab subject to the user’s script permissions. Returns per-frame results. Do not retry a declined request.",
     access: "write",
     inputSchema: {
       type: "object",
@@ -183,6 +184,10 @@ async function getConfig() {
 }
 
 async function saveConfig({ connected, baseUrl, token }) {
+  const previous = await getConfig();
+  if (previous.token !== token || previous.baseUrl !== normalizeBaseUrl(baseUrl)) {
+    await chrome.storage.local.remove(POLICY);
+  }
   await chrome.storage.local.set({
     [STORAGE_KEYS.connected]: Boolean(connected),
     [STORAGE_KEYS.baseUrl]: normalizeBaseUrl(baseUrl),
@@ -195,6 +200,7 @@ async function clearConfig() {
   cachedOverview = null;
   cachedPendingCount = 0;
   await chrome.storage.local.remove([
+    POLICY,
     STORAGE_KEYS.connected,
     STORAGE_KEYS.baseUrl,
     STORAGE_KEYS.token,
@@ -547,9 +553,11 @@ async function unregisterAllAslanScripts() {
 async function setBadgeCount(count) {
   cachedPendingCount = Math.max(0, Number(count) || 0);
   try {
-    await chrome.action.setBadgeBackgroundColor({ color: "#6366f1" });
+    const {mode, allow} = await getPolicy();
+    const auto = mode === "all" || (mode === "sites" && allow.length > 0);
+    await chrome.action.setBadgeBackgroundColor({ color: auto ? "#b43c16" : "#6366f1" });
     await chrome.action.setBadgeText({
-      text: cachedPendingCount > 0 ? String(cachedPendingCount > 99 ? "99+" : cachedPendingCount) : "",
+      text: auto ? "AUTO" : cachedPendingCount > 0 ? String(cachedPendingCount > 99 ? "99+" : cachedPendingCount) : "",
     });
   } catch {
     // Ignore badge API errors.
@@ -887,6 +895,13 @@ if (chrome?.runtime?.onUserScriptConnect) {
     });
   });
 }
+
+chrome.storage.onChanged?.addListener((changes, area) => {
+  if (area === "local" && changes[POLICY]) {
+    reviews.cancelIf(() => true, "script_permission_changed");
+    void setBadgeCount(cachedPendingCount);
+  }
+});
 
 function invalidateTab(tabId) {
   reviews.cancelIf(item => item.reviewTab === tabId || item.tab.id === tabId, "review_closed_or_target_changed");

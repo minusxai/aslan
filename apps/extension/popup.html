@@ -26,6 +26,10 @@
         </div>
       </header>
 
+      <div id="auto-bar" hidden>
+        <strong id="auto-label"></strong>
+        <button id="stop-auto" class="btn btn-danger-soft btn-xs" type="button">Stop auto-approval</button>
+      </div>
       <section id="connect-bar" class="connect-bar" hidden>
         <div class="muted-text">Aslan sends messages and shared page data to your local agent, which may use a cloud provider. <a href="https://minusxai.github.io/aslan/privacy.html" target="_blank" rel="noopener">Privacy</a></div>
         <form id="connect-form" class="connect-form">
@@ -161,6 +165,25 @@
             </button>
           </section>
 
+          <details id="agent-policy">
+            <summary>Agent browser access</summary>
+            <div class="muted-text">Automatic scripts can act as you and send page data elsewhere. This applies to all connected agents. Saved scripts and page reads have separate permissions.</div>
+            <select class="select" id="agent-mode" aria-label="Agent script approvals">
+              <option value="ask">Ask every time</option>
+              <option value="sites">Always allow on specific sites</option>
+              <option value="all">Always allow on all permitted sites</option>
+            </select>
+            <div id="mode-note" class="muted-text"></div>
+            <button id="every-host" class="btn btn-ghost btn-xs" type="button" hidden></button>
+            <form id="rule-form" class="connect-form">
+              <input class="input input-sm" id="agent-domain" required aria-label="Domain" placeholder="example.com or *.example.com">
+              <button class="btn btn-ghost btn-xs" value="allow">Allow</button>
+              <button class="btn btn-danger-soft btn-xs" value="block">Block</button>
+            </form>
+            <div id="rule-feedback" role="alert"></div>
+            <div class="muted-text">Block wins in every mode. *.example.com covers subdomains only. Rules apply across ports. Removing a rule keeps Chrome site permissions.</div>
+            <div id="domain-list"></div>
+          </details>
           <div class="panel-toolbar panel-toolbar-split">
             <span id="scripts-summary" class="muted-text">0 scripts</span>
             <button id="btn-new-script" class="btn btn-primary btn-xs" type="button">+ New Script</button>
@@ -319,6 +342,7 @@
       </main>
     </div>
 
+    <script type="module" src="policy-ui.js"></script>
     <script type="module" src="popup.js"></script>
   </body>
 </html>

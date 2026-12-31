@@ -1,5 +1,6 @@
-// A saved script grant covers the exact behavior reviewed in the popup. An
-// agent request instead belongs to one live review document and never persists.
+// Saved script grants cover the exact behavior reviewed in the popup.
+// Agent calls use domain rules or one live, document-bound review.
+import { decision, getPolicy } from "./script-policy.js";
 import { prepareTabScriptCode } from "./shim.js";
 
 function approvalKey(script) {
@@ -85,6 +86,14 @@ export function createReviewQueue() {
       item.ready = (async () => {
         item.frames = await snapshot(tab, allFrames);
         if (!pending.has(id) || !isCurrent()) throw new Error("review_stale");
+        const action = decision(await getPolicy(), item.frames);
+        if (action === "block") throw Error("blocked_by_domain_rule");
+        if (action === "allow") {
+          item.deciding = true;
+          await dispatch(id, item, item.code);
+          return;
+        }
+        if (!pending.has(id)) return;
         const win = await chrome.windows.create({url, type:"popup", width:680, height:720, focused:true});
         item.reviewTab = win.tabs[0].id;
         if (!pending.has(id)) await chrome.tabs.remove(item.reviewTab);
@@ -110,24 +119,31 @@ export function createReviewQueue() {
       item.finish({ok:false, error:"review_rejected"});
       return {ok:true};
     }
+    return dispatch(msg.id, item, msg.code);
+  }
+
+  async function dispatch(id, item, code) {
     try {
       const frames = await snapshot(item.tab, item.allFrames);
-      const [reviewer] = await chrome.runtime.getContexts({documentIds:[item.reviewer], tabIds:[item.reviewTab]});
+      const reviewer = !item.reviewer || (await chrome.runtime.getContexts({
+        documentIds:[item.reviewer], tabIds:[item.reviewTab],
+      })).length > 0;
       const target = await chrome.tabs.get(item.tab.id);
-      if (!pending.has(msg.id) || !item.isCurrent() || Date.now() >= item.deadline ||
+      const action = decision(await getPolicy(), frames);
+      if (action === "block" || (!item.reviewer && action !== "allow")) throw Error("script_permission_changed");
+      if (!pending.has(id) || !item.isCurrent() || Date.now() >= item.deadline ||
           !reviewer || target.url !== item.tab.url || target.pendingUrl ||
           JSON.stringify(frames) !== JSON.stringify(item.frames)) throw new Error("review_stale");
-      // Consume the grant synchronously before dispatch. Only the source from
-      // the editor goes to Chrome, including any edits the user made.
+      // Dispatch only to the documents checked above.
       const result = chrome.userScripts.execute({
         target: {tabId:item.tab.id, documentIds:frames.map(f => f.documentId)},
-        world:item.world, injectImmediately:true, js:[{code:msg.code}],
+        world:item.world, injectImmediately:true, js:[{code}],
       });
       item.finish(result.then(results => ({ok:true, results}), err => ({ok:false, error:err.message})));
       return {ok:true};
     } catch (err) {
       item.finish({ok:false, error:err.message || "review_stale"});
-      return stale;
+      return {ok:false, error:"review_stale"};
     }
   }
 
