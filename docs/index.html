@@ -8,14 +8,14 @@
   <link rel="icon" href="./aslan.svg">
   <link rel="stylesheet" href="./theme.css">
   <link rel="stylesheet" href="./protocol.css?v=guide">
-  <link rel="stylesheet" href="./setup-preview.css">
-  <script src="./setup-preview.js?v=windows" defer></script>
-  <link rel="stylesheet" href="./chrome-guide.css">
-  <script src="./chrome-guide.js" defer></script>
+  <link rel="stylesheet" href="./setup-preview.css?v=winpreview">
+  <script src="./setup-preview.js?v=winpreview" defer></script>
+  <link rel="stylesheet" href="./chrome-guide.css?v=winpreview">
+  <script src="./chrome-guide.js?v=winpreview" defer></script>
   <link rel="stylesheet" href="./try-tasks.css">
   <script src="./try-tasks.js?v=3" defer></script>
   <script src="./speech.js" defer></script>
-  <script src="./protocol.js?v=windows" defer></script>
+  <script src="./protocol.js?v=winpreview" defer></script>
   <script src="./copy.js" defer></script>
 </head>
 <body>
@@ -165,6 +165,7 @@
               <div class="choices">
                 <label>My computer<select id="os"><option value="" disabled>Choose a computer</option><option value="mac">Mac</option><option value="linux">Linux</option><option value="windows">Windows</option></select></label>
               </div>
+              <p class="note" id="windows-preview" hidden>Windows preview · Explore the steps now. The installer is still in testing.</p>
               <fieldset id="ai">
                 <legend>My AI tools <span>(select all that apply)</span></legend>
                 <label><input type="checkbox" value="Codex"><span>Codex</span></label>
@@ -183,12 +184,13 @@
             </div>
             <div id="step-1" class="step" hidden>
               <h3>Install and start Aslan</h3>
-              <p>Open <strong>Terminal</strong>. Paste this command and press <strong>Enter</strong>.</p>
+              <p class="note" id="preview-install" hidden>Preview only. Wait for the Windows release before running these commands.</p>
+              <p>Open <strong data-shell>Terminal</strong>. Paste this command and press <strong>Enter</strong>.</p>
               <div class="command"><span>Run</span><pre id="install">curl -fsSL https://minusxai.github.io/aslan/install.sh | sh</pre><button data-copy-target="install">Copy</button></div>
               <p>When you see “Aslan is installed”, run this in the same window.</p>
               <div class="command"><span>Run</span><pre id="bridge">~/.local/bin/aslan --web</pre><button data-copy-target="bridge">Copy</button></div>
-              <p>Aslan opens a page in your browser. Keep it and Terminal open.</p>
-              <details><summary>Where’s Terminal?</summary><p id="terminal-help"></p></details>
+              <p>Aslan opens a page in your browser. Keep it and <span data-shell>Terminal</span> open.</p>
+              <details><summary><span>Where’s <span data-shell>Terminal</span>?</span></summary><p id="terminal-help"></p></details>
             </div>
             <div id="step-2" class="step" hidden>
               <div data-stage="developer">

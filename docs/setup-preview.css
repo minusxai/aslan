@@ -64,3 +64,5 @@
   .sp-install .sp-idle { animation: none }
   .sp-install .sp-replay { display: none }
 }
+.sp-install .sp-windows { background: #012456; color: white }
+.sp-windows .sp-bar .sp-title { margin-right: 38px }

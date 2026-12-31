@@ -12,7 +12,7 @@
 .cg-controls i { width: 10px; height: 10px; border-radius: 50%; background: #ff5f57 }
 .cg-controls i:nth-child(2) { background: #febc2e }
 .cg-controls i:nth-child(3) { background: #28c840 }
-.cg-linux .cg-controls { order: 3; margin: 0 0 0 auto; gap: 14px; color: #474b55; font-size: 14px }
+:is(.cg-linux, .cg-windows) .cg-controls { order: 3; margin: 0 0 0 auto; gap: 14px; color: #474b55; font-size: 14px }
 .cg-tab { display: flex; justify-content: space-between; align-items: center; gap: 8px; width: 146px; height: 30px; padding: 0 11px; border-radius: 9px 9px 0 0; background: white; white-space: nowrap }
 .cg-tab small { font-size: 13px; color: #5f6368 }
 .cg-newtab { padding: 0 11px; line-height: 30px; font-size: 16px; color: #474b55 }

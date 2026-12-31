@@ -7,15 +7,24 @@ const platform = navigator.userAgentData?.platform || navigator.platform;
 os.value = /Android|iPhone|iPad|CrOS/.test(navigator.userAgent) || (/mac/i.test(platform) && navigator.maxTouchPoints > 1)
   ? "" : /^Win/i.test(platform) ? "windows" : /mac/i.test(platform) ? "mac" : /Linux/.test(platform) ? "linux" : "";
 
+const unixInstall = byId("install").textContent;
+const unixStart = byId("bridge").textContent;
+
 function updateSetup() {
   const mac = os.value === "mac";
-  const supported = mac || os.value === "linux";
+  const windows = os.value === "windows";
+  const supported = windows || mac || os.value === "linux";
+  byId("windows-preview").hidden = byId("preview-install").hidden = !windows;
+  document.querySelectorAll("#step-1 button[data-copy-target]").forEach(button => button.hidden = windows);
+  document.querySelectorAll("[data-shell]").forEach(label => label.textContent = windows ? "PowerShell" : "Terminal");
+  byId("install").textContent = windows ? "irm https://minusxai.github.io/aslan/install.ps1 | iex" : unixInstall;
+  byId("bridge").textContent = windows ? String.raw`& "$HOME\Aslan\aslan.exe" --web` : unixStart;
   ai.hidden = byId("checks").hidden = byId("next").hidden = !supported;
   byId("try-demo").hidden = supported;
   const selected = [...ai.querySelectorAll("input:checked")].map(input => input.value);
   if (current < 2) renderSetupPreview(byId("diagram"), stages[current][0], os.value, supported ? selected : []);
   const hints = [];
-  if (selected.includes("Codex")) hints.push(mac ? "Aslan can find the Codex app on your Mac." : "Sign in to Codex in Terminal.");
+  if (selected.includes("Codex")) hints.push(mac ? "Aslan can find the Codex app on your Mac." : windows ? "Sign in to Codex in PowerShell." : "Sign in to Codex in Terminal.");
   if (selected.includes("Claude Code")) hints.push("Claude Desktop also needs Claude Code.");
   if (selected.includes("Ollama")) hints.push("Open Ollama and download a model first.");
   if (selected.includes("T3 Code") || selected.includes("Antigravity")) hints.push("T3 Code and Antigravity need permission to work with files on your computer.");
@@ -25,10 +34,9 @@ function updateSetup() {
   byId("ai-check").textContent = !selected.includes("Ollama") ? signIn + "." :
     accounts.length ? signIn + " and started Ollama with a model." : "Ollama is running with a model.";
   byId("hint").textContent = !supported ?
-    (os.value === "windows" ? "Aslan isn’t available on Windows yet. " : "") +
     "Use a Mac or Linux computer to install Aslan, or try the demo here without installing anything." :
     hints.join(" ") || "Aslan finds supported AI tools automatically.";
-  byId("terminal-help").textContent = mac ? "Press Command + Space, type “Terminal” and press Return." : "Search your apps for “Terminal”.";
+  byId("terminal-help").textContent = windows ? "Open Start, type “PowerShell” and press Enter." : mac ? "Press Command + Space, type “Terminal” and press Return." : "Search your apps for “Terminal”.";
   const ready = supported && byId("chrome-ready").checked && byId("signed").checked;
   byId("next").disabled = current === 0 && !ready;
   buttons.forEach((button, index) => { button.disabled = index > 0 && !ready; });
@@ -58,7 +66,8 @@ function selectStep(index, position = 0) {
   byId("back").disabled = index === 0;
   byId("next").textContent = stage === "try" ? "Start over" : "Next →";
   byId("progress").textContent = stages[index].length > 1 ? (part + 1) + " of " + stages[index].length : "";
-  byId("folder-help").textContent = os.value === "mac" ?
+  byId("folder-help").textContent = os.value === "windows" ?
+    String.raw`In the folder window, press Alt+D, type %USERPROFILE%\Aslan and press Enter. Select extension and click Select Folder.` : os.value === "mac" ?
     "On a Mac, press ⌘ Shift H to open your home folder." : "Choose Home in the sidebar to find Aslan.";
   updateSetup();
   if (index === 2 || index === 3) renderChromeGuide(preview, stage, os.value);

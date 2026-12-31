@@ -12,7 +12,7 @@
   const folder = `<svg class="cg-folder" viewBox="0 0 24 20"><path fill="#4ba3e8" d="M1 3q0-2 2-2h6l2.5 3H21q2 0 2 2v11q0 2-2 2H3q-2 0-2-2z"/><path fill="#7cc4f7" d="M1 7h22v10q0 2-2 2H3q-2 0-2-2z"/></svg>`;
 
   function chrome(os, tab, address, body) {
-    const controls = os === "linux" ? `<span class="cg-linux">–</span><span class="cg-linux">□</span><span class="cg-linux">×</span>` : "<i></i><i></i><i></i>";
+    const controls = os !== "mac" ? `<span class="cg-linux">–</span><span class="cg-linux">□</span><span class="cg-linux">×</span>` : "<i></i><i></i><i></i>";
     return `<div class="cg-window cg-${os}">
       <div class="cg-tabs"><span class="cg-controls">${controls}</span><span class="cg-tab"><span data-cg="tab">${tab}</span><small>×</small></span><span class="cg-newtab">+</span></div>
       <div class="cg-bar">${icon("back")}${icon("reload")}<span class="cg-address" data-cg="address"><span data-cg="url">${address}</span></span><span class="cg-puzzle" data-cg="puzzle">${icon("puzzle")}</span>${icon("more")}</div>
@@ -33,13 +33,13 @@
   const newTab = `<div class="cg-new"><b><i>G</i><i>o</i><i>o</i><i>g</i><i>l</i><i>e</i></b><span>${icon("search")}Search Google or type a URL</span></div>`;
   function picker(os) {
     const row = (name, target = "") => `<span class="cg-file"${target && ` data-cg="${target}"`}>${folder}${name}</span>`;
-    const buttons = `<span class="cg-choice">Cancel</span><span class="cg-choice cg-confirm" data-cg="confirm">${os === "linux" ? "Open" : "Select"}</span>`;
+    const buttons = `<span class="cg-choice">Cancel</span><span class="cg-choice cg-confirm" data-cg="confirm">${os === "windows" ? "Select Folder" : os === "linux" ? "Open" : "Select"}</span>`;
     return `<div class="cg-picker">
       <div class="cg-picker-title"><b>Select the extension directory</b>${os === "linux" ? buttons : ""}</div>
       <div class="cg-files"><div class="cg-places"><span class="cg-here">${icon("home")}Home</span><span>${icon("desk")}Desktop</span><span>${icon("doc")}Documents</span><span>${icon("down")}Downloads</span></div>
-        <div class="cg-list"><span class="cg-path">Home<span class="cg-in-aslan"> › <b>Aslan</b></span></span>
+        <div class="cg-list"><span class="cg-path">${os === "windows" ? "This PC › Users › you" : "Home"}<span class="cg-in-aslan"> › <b>Aslan</b></span></span>
           <div class="cg-home">${row("Aslan", "aslan")}${row("Desktop")}${row("Documents")}</div>
-          <div class="cg-aslan">${row("extension", "extension")}${row("v0.1.4-" + (os === "linux" ? "Linux-x86_64" : "Darwin-arm64"))}</div>
+          <div class="cg-aslan">${row("extension", "extension")}${os === "windows" ? "" : row("v0.1.4-" + (os === "linux" ? "Linux-x86_64" : "Darwin-arm64"))}</div>
         </div></div>
       ${os === "linux" ? "" : `<div class="cg-picker-foot">${buttons}</div>`}
     </div>`;
@@ -113,14 +113,14 @@
     runs.get(container)?.();
     const scene = stages[stage];
     if (!scene) throw Error(`Unknown Chrome guide stage: ${stage}`);
-    const system = os === "linux" ? "linux" : "mac";
+    const system = os;
     const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
     const root = document.createElement("div");
     root.className = "cg";
     root.innerHTML = `<div class="cg-stage" role="img"></div><div class="cg-caption"><span></span><button type="button" class="cg-replay">↻ Replay</button></div>`;
     const [picture, caption] = root.children;
     picture.setAttribute("aria-label", "Example. " + scene.label);
-    caption.firstChild.textContent = scene.caption;
+    caption.firstChild.textContent = stage === "folder" && os === "windows" ? "%USERPROFILE% → Aslan → extension" : scene.caption;
     caption.lastChild.hidden = still;
 
     let timers = [];

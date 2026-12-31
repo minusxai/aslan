@@ -52,7 +52,7 @@
     }
 
     const names = [...new Set(selected || [])].map((name) => tools[name] ? name : "Other AI");
-    const wanted = !os || os === "windows" ? ["Chrome"] : ["Chrome", ...(names.length ? names : ["Your AI"])];
+    const wanted = !os ? ["Chrome"] : ["Chrome", ...(names.length ? names : ["Your AI"])];
     // Keep the tiles already shown so only a newly picked tool moves.
     const shown = new Map([...root.querySelectorAll(".sp-app")].map((node) => [node.dataset.name, node]));
     root.querySelector(".sp-apps").replaceChildren(...wanted.map((name) => {
@@ -69,14 +69,22 @@
 
   function renderInstall(container, os, selected) {
     const mac = os === "mac";
+    const windows = os === "windows";
     const command = (id) => document.getElementById(id).textContent.trim();
     const install = command("install");
     const start = command("bridge");
-    const home = mac ? "/Users/you" : "/home/you";
+    const home = windows ? String.raw`C:\Users\you` : mac ? "/Users/you" : "/home/you";
     const build = mac ? "Darwin-arm64" : "Linux-x86_64";
     const ready = Object.keys(tools).filter((name) => selected?.includes(name)).map((name) => tools[name][1]);
     // [text, pause before it appears in ms, is a typed command]
-    const script = [
+    const script = windows ? [
+      [install, 500, true],
+      ["Downloading Aslan for Windows...", 450],
+      ["Checking the download...", 900],
+      ["Aslan is installed.", 500],
+      [start, 1200, true],
+      ["Local Control Panel: http://127.0.0.1:4311/?token=…", 900],
+    ] : [
       [install, 500, true],
       [`Downloading Aslan v0.1.4 for ${build}...`, 450],
       ["Checking the download...", 1000],
@@ -93,14 +101,14 @@
     const cursor = el("span", "sp-cursor");
     const lines = script.map(([text, , typed]) => {
       if (!typed) return el("div", "sp-line", text);
-      const prompt = mac ? el("span", "sp-prompt", "you@Mac ~ % ")
+      const prompt = windows ? el("span", "sp-prompt", `PS ${home}> `) : mac ? el("span", "sp-prompt", "you@Mac ~ % ")
         : el("span", "sp-prompt", el("b", "sp-user", "you@computer"), ":", el("b", "sp-path", "~"), "$ ");
       return el("div", "sp-line", prompt, el("span", "sp-typed", text), el("span", "sp-rest"));
     });
     const last = el("div", "sp-line", "");
     const dots = el("span", "sp-dots", el("i", ""), el("i", ""), el("i", ""));
-    const terminal = el("div", "sp-terminal " + (mac ? "sp-mac" : "sp-linux"),
-      el("div", "sp-bar", dots, el("span", "sp-title", mac ? "you — -zsh" : "you@computer: ~")),
+    const terminal = el("div", "sp-terminal " + (windows ? "sp-linux sp-windows" : mac ? "sp-mac" : "sp-linux"),
+      el("div", "sp-bar", dots, el("span", "sp-title", windows ? "Windows PowerShell" : mac ? "you — -zsh" : "you@computer: ~")),
       el("div", "sp-output", ...lines, last));
     terminal.setAttribute("role", "img");
     terminal.setAttribute("aria-label", "Example Terminal. The install command downloads and checks Aslan, then says "
