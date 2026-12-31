@@ -65,7 +65,7 @@
           <div aria-live="polite">
             <div id="step-1" class="step">
               <h3>Install Aslan</h3>
-              <p>Run this in Terminal on macOS or Linux to install Aslan and get the Chrome extension. Follow any PATH instructions it prints.</p>
+              <p>On macOS or Linux, run this in Terminal and follow any PATH instructions. You’ll need an agent such as Codex, Claude Code or Ollama. Step 2 helps you set one up.</p>
               <div class="command"><span>Run</span><pre id="install">curl -fsSL https://minusxai.github.io/aslan/install.sh | sh</pre><button data-copy-target="install">Copy</button></div>
               <p class="note"><a href="./install.sh">Inspect the script</a> · <a href="https://github.com/minusxai/aslan/releases/latest">Downloads</a> · x86-64 and ARM64</p>
               <details><summary>Install from source</summary>
@@ -77,10 +77,17 @@ cargo install --locked --path packages/core/aslan-cli</pre><button data-copy-tar
               </details>
             </div>
             <div id="step-2" class="step" hidden>
-              <h3>Start your agent connection</h3>
-              <p>Find the agents on your computer. Check that at least one provider is ready. If none are ready, sign in to an agent or start a local model and try again.</p>
+              <h3>Find an agent</h3>
+              <p>Look for a provider marked <strong>ready</strong> with a model listed. The Chrome extension allows <code>tools_only</code> providers by default.</p>
               <div class="command"><span>Run</span><pre id="init">aslan init</pre><button data-copy-target="init">Copy</button></div>
-              <p>Open the control panel. Leave the terminal running and keep its private URL handy.</p>
+              <details>
+                <summary>No ready provider? Set up Ollama</summary>
+                <p><a href="https://ollama.com/download" target="_blank" rel="noopener">Install Ollama</a> and open it. On Linux, if the service isn’t running, run <code>ollama serve</code> in another terminal. Download a local model (about 2 GB).</p>
+                <div class="command"><span>Run</span><pre id="pull">ollama pull llama3.2</pre><button data-copy-target="pull">Copy</button></div>
+                <p>Check that <strong>ollama</strong> now says <strong>ready</strong> and lists <strong>llama3.2</strong>.</p>
+                <div class="command"><span>Run</span><pre id="providers">aslan providers</pre><button data-copy-target="providers">Copy</button></div>
+              </details>
+              <p>Start the control panel. Leave this terminal open and keep its private URL handy.</p>
               <div class="command"><span>Run</span><pre id="bridge">aslan --web</pre><button data-copy-target="bridge">Copy</button></div>
             </div>
             <div id="step-3" class="step" hidden>
@@ -100,6 +107,10 @@ cargo install --locked --path packages/core/aslan-cli</pre><button data-copy-tar
               <h3>Ask about a page</h3>
               <p>Open <strong>Threads → + New Thread</strong>. Choose a provider and model, then click <strong>Create Thread</strong>. Use <strong>+ Page URL</strong> to attach the tab’s title and address.</p>
               <div class="command"><span>Send</span><pre id="prompt">Based on this title and URL, what questions should I ask about this page?</pre><button data-copy-target="prompt">Copy</button></div>
+              <details>
+                <summary>No providers in Chrome?</summary>
+                <p>Click <strong>Refresh</strong> in the control panel. If Local Providers is empty, follow step 2. If a provider is ready, check <strong>Aslan Browser Companion → Configure</strong> for allowed providers, models and isolation tier. Reopen the extension after changes.</p>
+              </details>
               <p>For a summary of the text, open <strong>Connection</strong> and allow this site. Choose a provider that supports browser tools and enable <strong>Allow consumer tools</strong> in the control panel.</p>
             </div>
           </div>

@@ -2,7 +2,7 @@
 # Install Aslan for the current user. No sudo or shell profile changes.
 set -eu
 install_aslan() (
-  version=v0.1.0
+  version=v0.1.1
   platform=$(uname -s)-$(uname -m)
   case "$platform" in
     Darwin-arm64|Darwin-x86_64|Linux-x86_64|Linux-aarch64) ;;
@@ -17,8 +17,9 @@ install_aslan() (
   trap 'rm -rf "$tmp"' EXIT
   cd "$tmp"
   echo "Downloading Aslan $version for ${platform}..."
-  curl -fsSL --proto '=https' --proto-redir '=https' "$url/$asset" -o "$asset"
-  curl -fsSL --proto '=https' --proto-redir '=https' "$url/SHA256SUMS" -o sums
+  curl -fsSL --retry 2 --connect-timeout 15 --speed-limit 1 --speed-time 30 --proto '=https' --proto-redir '=https' "$url/$asset" -o "$asset"
+  echo "Checking the download..."
+  curl -fsSL --retry 2 --connect-timeout 15 --speed-limit 1 --speed-time 30 --proto '=https' --proto-redir '=https' "$url/SHA256SUMS" -o sums
   awk -v file="$asset" '$2 == file { print $1 "  " file }' sums > check
   if command -v sha256sum >/dev/null; then
     sha256sum -c check

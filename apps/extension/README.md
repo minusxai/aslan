@@ -10,26 +10,13 @@ Read the [extension privacy notice](../../docs/privacy.html). Your local agent m
 
 The extension is not yet listed on the Chrome Web Store, so load it directly from this directory:
 
-1. **Start your local Aslan daemon:**
-   ```bash
-   aslan --web
-   ```
-   Keep the terminal running and note the printed `http://127.0.0.1:<port>/?token=...` URL.
-2. **Load the unpacked extension in Chrome:**
-   - Open `chrome://extensions` in Chrome.
-   - Toggle **Developer mode** on (top-right corner).
-   - Click **Load unpacked** and select this folder (`apps/extension`).
-   - Copy the generated **Extension ID** shown on the Aslan card.
-3. **Allow User Scripts (required for the Scripts tab):**
-   - Click **Details** on the **Aslan** extension in `chrome://extensions`.
-   - Turn on **Allow User Scripts**.
-4. **Connect to Aslan (choose either option):**
-   - **Auto-connect (recommended):** register the Chrome Native Messaging host once:
-     ```bash
-     aslan ext install-host --ext-id <extension-id>
-     ```
-     Reload the extension once — it will automatically discover and connect to `aslan --web`.
-   - **Manual connect:** click the Aslan toolbar icon, click **Connect**, and paste the `aslan --web` URL (or token).
+1. Run `aslan init` and look for a ready provider. If needed, [install and start Ollama](https://ollama.com/download), run `ollama pull llama3.2` (about 2 GB), then check `aslan providers`.
+2. Run `aslan --web`. Keep the terminal open and the printed URL private.
+3. Open `chrome://extensions`, turn on **Developer mode** and click **Load unpacked**. Select `~/Aslan/extension` for the one-line install or `apps/extension` in a source checkout.
+4. On an HTTPS page, open Aslan, paste the URL printed by the terminal and click **Connect**.
+
+For optional automatic connection, copy the extension ID from Chrome, run
+`aslan ext install-host --ext-id <extension-id>` and reload the extension.
 
 ## Three Workflows You Can Try Right Away
 
@@ -42,6 +29,8 @@ The extension is not yet listed on the Chrome Web Store, so load it directly fro
 5. Press **⌘/Ctrl+Enter** (or click **Send**) and watch the reply stream live into the popup.
 
 ### 2. Watch any page for updates with a generic user script
+Enable **Allow User Scripts** under Aslan’s **Details** in Chrome for this workflow only. Chat and **+ Page URL** work without it.
+
 1. Open the **Scripts** tab and click **+ New Script**.
 2. Give it a name (for example, `Heading watcher`), click **+ Current tab** to add the site's URL match pattern, and choose a target thread (or leave as **Aslan default**).
 3. Paste a small generic watcher script:

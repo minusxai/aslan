@@ -51,7 +51,6 @@ curl -fsSL https://minusxai.github.io/aslan/install.sh | sh
 
 [Inspect the installer](docs/install.sh) or [download a release](https://github.com/minusxai/aslan/releases/latest).
 The CLI goes in `~/.local/bin`. Follow the printed PATH instructions if needed.
-In Chrome’s extension settings, turn on Developer mode and load `~/Aslan/extension` unpacked.
 
 <details>
 <summary>Install from source</summary>
@@ -67,7 +66,18 @@ cargo install --locked --path packages/core/aslan-cli
 
 </details>
 
-### 2. Run the Notes integration example
+### 2. Connect Chrome
+
+Run `aslan init`. Look for a ready `tools_only` provider such as Codex, Claude Code or Ollama.
+If none are ready, [install and start Ollama](https://ollama.com/download), run
+`ollama pull llama3.2` (about 2 GB), then check `aslan providers`.
+
+Run `aslan --web` and leave the terminal open. In `chrome://extensions`, enable Developer mode
+and load `~/Aslan/extension` unpacked (from source, select `apps/extension`).
+Open Aslan on an HTTPS page, paste the private URL from the terminal and click **Connect**.
+Choose **Threads → + New Thread** to chat. See the [Chrome setup guide](https://minusxai.github.io/aslan/#quick-start).
+
+### 3. Optional website integration example
 
 Run `aslan init` and look for a ready provider. Run `aslan --demo` and leave that terminal open.
 The CLI opens http://127.0.0.1:4310/demo. The single-user demo needs Node.js 22+ on PATH.
@@ -80,11 +90,6 @@ switch to a forest theme. Press Ctrl+C in the first terminal to stop the demo.
 
 See the [illustrated walkthrough](https://minusxai.github.io/aslan/#websites)
 or run `aslan --help` for the [CLI reference](docs/cli.txt).
-
-### 3. Connect the Chrome extension
-
-Follow the [Chrome setup guide](https://minusxai.github.io/aslan/#extension) or the
-[extension README](apps/extension/README.md). The extension works independently of Notes.
 
 ### 4. Run Full Verification
 ```bash
