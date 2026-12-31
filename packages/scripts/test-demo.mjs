@@ -1,7 +1,7 @@
 // Exercise an installed CLI with no workspace, pnpm or development server.
 import { createServer } from "node:http";
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { spawn, execFileSync } from "node:child_process";
 import { once } from "node:events";
 import { copyFile, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -51,6 +51,14 @@ test("installed aslan --demo opens a loopback Notes example", { timeout: 20000 }
     children.push(child);
     return child;
   }
+  const cleanEnv = { ...env };
+  delete cleanEnv.ASLAN_OPENAI_KEY;
+  const intro = execFileSync(cli, ["init"], { cwd: dir, env: cleanEnv, encoding: "utf8" });
+  assert.match(intro, /No ready provider/);
+  assert.match(intro, /ollama pull llama3\.2/);
+  assert.match(intro, /~\/Aslan\/extension/);
+  assert.match(intro, /private URL/);
+  assert.doesNotMatch(intro, /--demo|install-host/);
   const child = run("--demo");
   const exit = once(child, "exit");
   let output = "";

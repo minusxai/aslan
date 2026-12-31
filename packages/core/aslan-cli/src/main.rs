@@ -283,7 +283,7 @@ async fn main() -> Result<()> {
         Commands::McpStdio { socket } => run_mcp_stdio(&socket).await,
         Commands::NativeHost { .. } => run_native_host(&home),
         Commands::Init { name } => cmd_init(&home, name).await,
-        Commands::Providers => cmd_providers().await,
+        Commands::Providers => cmd_providers(true).await,
         Commands::Add {
             url,
             name,
@@ -317,16 +317,22 @@ async fn cmd_init(home: &std::path::Path, name: Option<String>) -> Result<()> {
 
     println!("Initialized Aslan at {}", home.display());
     println!("Bridge name: {bridge_name}\n");
-    cmd_providers().await?;
-    println!("\n{QUICK_START}");
+    cmd_providers(false).await?;
+    println!("\n{}", QUICK_START.split("\n\n").next().unwrap_or_default());
     Ok(())
 }
 
-async fn cmd_providers() -> Result<()> {
+async fn cmd_providers(show_setup: bool) -> Result<()> {
     let found = discover_all_providers().await;
-    if found.is_empty() {
-        println!("No local providers detected.");
-        return Ok(());
+    if !found.iter().any(|p| p.ready && !p.info.models.is_empty()) {
+        println!("No ready provider.");
+        if show_setup {
+            println!("Install and start Ollama from https://ollama.com/download");
+            println!("Run ollama pull llama3.2 (about 2 GB), then aslan providers.");
+        }
+        if found.is_empty() {
+            return Ok(());
+        }
     }
     println!("{:<18} {:<10} {:<14} {}", "PROVIDER", "STATUS", "ISOLATION", "DETAIL");
     println!("{}", "-".repeat(84));

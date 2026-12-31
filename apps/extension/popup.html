@@ -52,18 +52,6 @@
         <div id="connect-feedback" class="inline-feedback" hidden></div>
       </section>
 
-      <section id="userscripts-banner" class="alert-banner" hidden>
-        <div class="alert-copy">
-          <div class="alert-title">Enable "Allow User Scripts" for Aslan in Chrome</div>
-          <div class="alert-body">
-            Chrome requires this toggle in extension details before user scripts can run on matched pages.
-          </div>
-        </div>
-        <button id="btn-open-ext-settings" class="btn btn-warn btn-xs" type="button">
-          Open Settings
-        </button>
-      </section>
-
       <nav class="tabs" role="tablist" aria-label="Aslan sections">
         <button id="tab-btn-threads" class="tab-btn is-active" type="button" role="tab" aria-selected="true" data-tab="threads">
           <span>Threads</span>
@@ -161,6 +149,18 @@
 
         <!-- SCRIPTS TAB -->
         <section id="panel-scripts" class="panel" role="tabpanel" hidden>
+          <section id="userscripts-banner" class="alert-banner" hidden>
+            <div class="alert-copy">
+              <div class="alert-title">Want to run scripts?</div>
+              <div class="alert-body">
+                Enable “Allow User Scripts” in Chrome’s extension details. Chat and + Page URL work without it.
+              </div>
+            </div>
+            <button id="btn-open-ext-settings" class="btn btn-warn btn-xs" type="button">
+              Open Settings
+            </button>
+          </section>
+
           <div class="panel-toolbar panel-toolbar-split">
             <span id="scripts-summary" class="muted-text">0 scripts</span>
             <button id="btn-new-script" class="btn btn-primary btn-xs" type="button">+ New Script</button>

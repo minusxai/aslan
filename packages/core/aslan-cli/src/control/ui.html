@@ -980,8 +980,14 @@
         return `${p.info.id} ${p.info.displayName} ${p.info.isolationTier} ${models}`.toLowerCase().includes(q);
       });
 
+      if (!q && !totalModels) {
+        box.append(el("div", { class: "empty" }, "Need a provider? ",
+          el("a", { href: "https://ollama.com/download", target: "_blank", rel: "noreferrer" }, "Install Ollama"),
+          " and start it. In another terminal run ", el("code", {}, "ollama pull llama3.2"),
+          " (about 2 GB), then click Refresh. Look for Ollama marked ready."));
+      }
       if (!filtered.length) {
-        box.append(el("div", { class: "empty" }, "No matching local providers."));
+        if (q) box.append(el("div", { class: "empty" }, "No matching local providers. Clear the filter to see all providers."));
         return;
       }
 

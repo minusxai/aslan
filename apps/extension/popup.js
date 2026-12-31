@@ -499,8 +499,13 @@ function populateNewThreadProviders() {
     dom.newThreadProvider.appendChild(el("option", { value: "", text: "No allowed providers" }));
     clearNode(dom.newThreadModel);
     dom.newThreadModel.appendChild(el("option", { value: "", text: "—" }));
-    dom.newThreadError.textContent =
-      "No ready providers are currently allowed for this companion. Check your providers in aslan --web.";
+    dom.newThreadError.textContent = "Run aslan providers. None ready? ";
+    dom.newThreadError.appendChild(el("a", {
+      href: "https://ollama.com/download", target: "_blank", rel: "noreferrer", text: "Install Ollama",
+    }));
+    dom.newThreadError.appendChild(el("span", {
+      text: ", start it and run ollama pull llama3.2. Click Refresh in the control panel and reopen Aslan. Already ready? Check Aslan Browser Companion → Configure for allowed providers, models and isolation tier.",
+    }));
     dom.newThreadError.hidden = false;
     dom.btnCreateThread.disabled = true;
     return;

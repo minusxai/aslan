@@ -31,7 +31,7 @@ test("manifest.json has valid MV3 structure, permissions, and existing assets", 
 
   assert.equal(manifest.manifest_version, 3);
   assert.equal(manifest.name, "Aslan");
-  assert.equal(manifest.version, "0.1.0");
+  assert.equal(manifest.version, "0.1.1");
   assert.ok(manifest.description && manifest.description.length > 10);
 
   for (const perm of ["nativeMessaging", "userScripts", "tabCapture", "offscreen", "storage", "alarms", "activeTab", "scripting", "notifications"]) {
@@ -1879,3 +1879,12 @@ for (const reason of ["reject", "navigation", "disconnect", "close", "expiry", "
     assert.deepEqual(state.runs, []);
   });
 }
+
+
+test("user script setup is scoped to the Scripts panel", () => {
+  const html = fs.readFileSync(path.join(EXT_DIR, "popup.html"), "utf8");
+  const panel = html.indexOf('id="panel-scripts"');
+  const prompt = html.indexOf('id="userscripts-banner"');
+  assert.ok(panel >= 0 && prompt > panel && prompt < html.indexOf("</section>", panel));
+  assert.equal(html.match(/id="userscripts-banner"/g).length, 1);
+});

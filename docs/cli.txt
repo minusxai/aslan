@@ -1,3 +1,23 @@
+Use Aslan in Chrome
+  1. Check aslan providers for a ready tools_only provider (Codex, Claude Code or Ollama).
+     Need one? Install and start Ollama from https://ollama.com/download
+     Run ollama pull llama3.2 (about 2 GB), then aslan providers.
+  2. Run aslan --web and leave this terminal open.
+  3. Open chrome://extensions, enable Developer mode and click Load unpacked.
+     Select ~/Aslan/extension (from source, select apps/extension in the checkout).
+  4. Open Aslan on an HTTPS page. Paste the private URL printed by aslan --web
+     into the extension and click Connect. Choose Threads > + New Thread.
+  Guide: https://minusxai.github.io/aslan/#quick-start
+
+Optional Chrome settings
+  In Connection, allow a site or tab listing. Review scripts in Scripts.
+  For automatic connection, run aslan ext install-host --ext-id <extension-id>
+  and reload the extension. Existing threads are private by default.
+  aslan ext threads                     Find a thread ID.
+  aslan ext allow-thread <thread-id>    Share one thread with the companion.
+  aslan ext allowed-threads             Check what is shared.
+  aslan ext disallow-thread <thread-id> Stop sharing that thread.
+
 Try the local Notes example
   aslan init                  Find installed agents. Look for a ready provider.
   aslan --demo                Start the Notes example and leave it running (Node.js 22+).
@@ -15,13 +35,3 @@ Share an agent with another site
   aslan add <site-url> --providers <id> --models <id>/<model>
   tools_only limits the agent to site tools. A controls_host provider can
   use local tools, including files and shell commands. Only trust known sites.
-
-Use the Chrome companion
-  Load apps/extension unpacked in chrome://extensions with Developer mode on.
-  aslan ext install-host --ext-id <extension-id>
-  Reload the extension with aslan --web running. Existing threads are private.
-  Open Connection for site access or tab listing. Review scripts in Scripts before running.
-  aslan ext threads                     Find a thread ID.
-  aslan ext allow-thread <thread-id>    Share one thread with the companion.
-  aslan ext allowed-threads             Check what is shared.
-  aslan ext disallow-thread <thread-id> Stop sharing that thread.
