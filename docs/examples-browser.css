@@ -1,0 +1,25 @@
+/* Back, forward and reload in the simulated browser. Load after examples.css. */
+.examples .browser-nav { display: flex; flex: none; gap: 2px; margin-left: -6px }
+.examples .browser-nav button { display: grid; place-items: center; width: 28px; height: 28px; min-height: 0; padding: 0; border: 0; border-radius: 50%; background: none; color: #454b5e; cursor: pointer }
+.examples .browser-nav button:hover { background: #e8ebf4 }
+.examples .browser-nav button:active { background: #d9deec }
+.examples .browser-nav button[aria-disabled=true] { background: none; color: #b3b8c6; cursor: default }
+.examples .browser-nav button:focus-visible { outline: 2px solid #2a3fce; outline-offset: 0 }
+.examples .browser-nav .ic { width: 16px; height: 16px }
+.examples .address { position: relative }
+.browser-status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
+
+.browser-loading .conversations { background: white }
+.browser-loading .conversations .scene { opacity: 0; animation: none }
+.browser-loading .address::after { content: ""; position: absolute; left: 0; bottom: -1px; width: 100%; height: 2px; background: #2a3fce; transform-origin: 0 50% }
+@media (prefers-reduced-motion: no-preference) {
+  .browser-loading .address::after { animation: browser-load .75s ease-out both }
+  @keyframes browser-load { from { transform: scaleX(0) } 60% { transform: scaleX(.75) } }
+}
+@media (forced-colors: active) {
+  .examples .browser-nav button[aria-disabled=true] { color: GrayText }
+}
+@container demo (max-width: 430px) {
+  .examples .address { gap: 8px }
+  .examples .browser-nav { gap: 0 }
+}
