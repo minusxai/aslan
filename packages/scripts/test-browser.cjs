@@ -74,11 +74,14 @@ const { chromium } = require("playwright"),
     const p = await ctx.newPage();
     p.setDefaultTimeout(12000);
     await p.goto(new URL("popup.html", sw.url()).href);
-    phase = "connect";
-    if (!(await p.isVisible("#connect-input")))
-      await p.click("#btn-toggle-connect");
+    // A fresh profile opens the form after the initial status request.
+    // Toggling it during that request can close it before the first fill.
+    phase = "waiting for pairing form";
+    await p.locator("#connect-input").waitFor();
+    phase = "entering pairing link";
     await p.fill("#connect-input", pair);
     await p.click("#btn-connect-submit");
+    phase = "waiting for WebSocket";
     await p.waitForFunction(
       () =>
         document.querySelector("#status-label").textContent === "WS connected",
@@ -100,8 +103,7 @@ const { chromium } = require("playwright"),
         document.querySelector("#status-label").textContent === "WS connected",
     );
     phase = "disconnect";
-    if (!(await p.isVisible("#btn-disconnect")))
-      await p.click("#btn-toggle-connect");
+    await p.getByRole("button", { name: "Connection", exact: true }).click();
     p.on("dialog", (d) => d.accept());
     await p.click("#btn-disconnect");
     await p.waitForFunction(
