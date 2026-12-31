@@ -141,7 +141,8 @@
                     $request = [System.Net.HttpWebRequest][System.Net.WebRequest]::Create($currentUri)
                     $request.Method = 'GET'
                     $request.AllowAutoRedirect = $false
-                    $request.Timeout = 15000
+                    $request.KeepAlive = $false
+                    $request.Timeout = 45000
                     $request.ReadWriteTimeout = 30000
                     $request.UserAgent = "aslan-installer/$VersionTag"
 
