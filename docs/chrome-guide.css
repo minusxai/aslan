@@ -1,0 +1,189 @@
+/* Animated Chrome setup pictures from chrome-guide.js. State classes start with cg-is-. */
+.cg { width: 100%; max-width: 550px; container: cg / inline-size; text-align: left; color: #1f1f1f; font: 12px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif }
+.cg *, .cg *::before { box-sizing: border-box }
+.cg p { margin: 0; max-width: none; font-size: inherit; line-height: inherit; color: inherit }
+.cg :is(i, em) { font-style: normal }
+.cg u { text-decoration: none }
+.cg-icon { display: block; flex: none; width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round }
+.cg-logo { display: block; flex: none; width: 24px; height: 24px }
+.cg-window { position: relative; display: flex; flex-direction: column; height: 376px; overflow: hidden; border-radius: 11px; background: white; box-shadow: 0 0 0 1px #aab3cc, 0 14px 34px #1c285426 }
+.cg-tabs { flex: none; display: flex; align-items: end; height: 37px; padding: 0 11px; background: #dde3ee }
+.cg-controls { display: flex; align-items: center; gap: 6px; height: 34px; margin-right: 12px }
+.cg-controls i { width: 10px; height: 10px; border-radius: 50%; background: #ff5f57 }
+.cg-controls i:nth-child(2) { background: #febc2e }
+.cg-controls i:nth-child(3) { background: #28c840 }
+.cg-linux .cg-controls { order: 3; margin: 0 0 0 auto; gap: 14px; color: #474b55; font-size: 14px }
+.cg-tab { display: flex; justify-content: space-between; align-items: center; gap: 8px; width: 146px; height: 30px; padding: 0 11px; border-radius: 9px 9px 0 0; background: white; white-space: nowrap }
+.cg-tab small { font-size: 13px; color: #5f6368 }
+.cg-newtab { padding: 0 11px; line-height: 30px; font-size: 16px; color: #474b55 }
+.cg-bar { flex: none; display: flex; align-items: center; gap: 10px; height: 38px; padding: 0 9px 0 12px; border-bottom: 1px solid #dfe1e5; color: #474b55 }
+.cg-address { flex: 1; min-width: 0; height: 26px; padding: 0 12px; border: 2px solid transparent; border-radius: 20px; background: #edf1f8; color: #202124; line-height: 22px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.cg-puzzle { display: grid; place-items: center; flex: none; width: 27px; height: 27px; border-radius: 50% }
+.cg-body { position: relative; flex: 1; min-height: 0; overflow: hidden }
+.cg-pressed:not(.cg-cursor) { filter: brightness(.86) }
+.cg-cursor { position: absolute; z-index: 9; left: 62%; top: 82%; width: 19px; height: 23px; margin: -2px 0 0 -2px; overflow: visible; fill: #111; stroke: white; stroke-width: 2; stroke-linejoin: round; filter: drop-shadow(0 1px 2px #0006); pointer-events: none }
+.cg-cursor.cg-pressed { transform: scale(.8) }
+.cg-switch { position: relative; flex: none; width: 28px; height: 16px; border-radius: 9px; background: #c4c7cc }
+.cg-switch::before { content: ""; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%; background: white; box-shadow: 0 1px 2px #0004 }
+.cg-is-developer .cg-dev .cg-switch, .cg-switch-on { background: #0b57d0 }
+.cg-is-developer .cg-dev .cg-switch::before, .cg-switch-on::before { transform: translateX(12px) }
+
+/* New tab, then chrome://extensions */
+.cg-new { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; gap: 18px; padding: 48px 28px; background: white }
+.cg-new b { font: 500 42px/1 "Product Sans", "Google Sans", Futura, sans-serif; letter-spacing: -2px }
+.cg-new i { color: #4285f4 }
+.cg-new i:nth-child(2), .cg-new i:nth-child(6) { color: #ea4335 }
+.cg-new i:nth-child(3) { color: #fbbc05 }
+.cg-new i:nth-child(5) { color: #34a853 }
+.cg-new span { display: flex; align-items: center; gap: 10px; width: min(100%, 320px); height: 38px; padding: 0 14px; border-radius: 20px; box-shadow: 0 1px 6px #20212438; color: #5f6368; white-space: nowrap; overflow: hidden }
+.cg-is-opened .cg-new, .cg-stage:not(.cg-is-opened) .cg-ext { display: none }
+.cg-ext { height: 100%; background: #f8f9fc }
+.cg-ext-head { display: flex; align-items: center; gap: 12px; height: 45px; padding: 0 14px; background: white; border-bottom: 1px solid #e3e5e9 }
+.cg-ext-head b { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 500 }
+.cg-ext-head b .cg-icon { color: #0b57d0 }
+.cg-search { flex: 1; min-width: 0; display: flex; align-items: center; gap: 7px; height: 26px; padding: 0 11px; border-radius: 20px; background: #edf1f8; color: #5f6368; white-space: nowrap; overflow: hidden }
+.cg-dev { display: flex; align-items: center; gap: 9px; margin-left: auto; white-space: nowrap }
+.cg-dev-row { display: flex; align-items: center; gap: 8px; height: 0; padding: 0 14px; background: white; overflow: hidden }
+.cg-dev-row span { padding: 4px 12px; border: 1px solid #a8c0e8; border-radius: 20px; color: #0b57d0; font-weight: 500; white-space: nowrap }
+.cg-is-developer .cg-dev-row { height: 43px; border-bottom: 1px solid #e3e5e9 }
+.cg-ext-main { padding: 16px 14px }
+.cg-empty { padding-top: 34px; text-align: center; color: #5f6368; font-size: 13px; line-height: 1.6 }
+.cg-empty u { color: #0b57d0 }
+.cg-installed { display: none }
+.cg-is-installed .cg-installed { display: block }
+.cg-is-installed .cg-empty { display: none }
+.cg-installed > b { font-size: 13px; font-weight: 500 }
+.cg-card { max-width: 330px; margin-top: 9px; padding: 14px; border: 1px solid #d5dae4; border-radius: 10px; background: white; box-shadow: 0 1px 3px #0001 }
+.cg-card > div { display: flex; gap: 11px; color: #5f6368 }
+.cg-card > div b { color: #1f1f1f; font-size: 13px }
+.cg-card .cg-logo { width: 30px; height: 30px }
+.cg-card > div + div { align-items: center; gap: 7px; margin-top: 15px }
+.cg-pill { padding: 3px 12px; border: 1px solid #a8c0e8; border-radius: 20px; color: #0b57d0; font-weight: 500 }
+.cg-card .cg-switch { margin-left: auto }
+
+/* Folder window */
+.cg-picker { display: none; position: absolute; z-index: 3; inset: 93px 6% auto; height: 196px; flex-direction: column; overflow: hidden; border: 1px solid #b9bdc7; border-radius: 10px; background: white; box-shadow: 0 16px 44px #0006 }
+.cg-is-picking .cg-picker { display: flex }
+.cg-is-picking .cg-ext { filter: brightness(.9) }
+.cg-picker-title { flex: none; display: flex; align-items: center; justify-content: center; min-height: 34px; padding: 0 10px; background: #f3f3f5; border-bottom: 1px solid #dcdde1; white-space: nowrap }
+.cg-picker-title b { font-weight: 600 }
+.cg-files { flex: 1; min-height: 0; display: flex }
+.cg-places { flex: none; width: 112px; padding: 8px 6px; background: #ecedf1 }
+.cg-places span { display: flex; align-items: center; gap: 7px; height: 27px; padding: 0 8px; border-radius: 6px }
+.cg-places .cg-icon { width: 13px; color: #1677e8 }
+.cg-places .cg-here { background: #d2d4da }
+.cg-list { flex: 1; min-width: 0; padding: 8px }
+.cg-path { display: block; padding: 0 8px 6px; color: #666a73 }
+.cg-path b { font-weight: 600; color: #1f1f1f }
+.cg-file { white-space: nowrap; overflow: hidden; display: flex; align-items: center; gap: 9px; height: 28px; padding: 0 8px; border-radius: 6px; font-size: 13px }
+.cg-folder { flex: none; width: 19px; height: 16px }
+.cg-stage:not(.cg-is-in-aslan) :is(.cg-aslan, .cg-in-aslan), .cg-is-in-aslan .cg-home { display: none }
+.cg-file.cg-pressed, .cg-is-chosen [data-cg=extension] { background: #0a64d8; color: white; filter: none }
+.cg-picker-foot { flex: none; display: flex; justify-content: end; gap: 8px; padding: 9px 11px; border-top: 1px solid #dcdde1; background: #f8f8fa }
+.cg-choice { padding: 3px 14px; border-radius: 6px; background: white; box-shadow: 0 0 0 1px #c9cbd1, 0 1px 1px #0002 }
+.cg-confirm { opacity: .45 }
+.cg-is-chosen .cg-confirm { opacity: 1; background: #0a64d8; color: white; box-shadow: none }
+.cg-linux .cg-picker { border-radius: 12px }
+.cg-linux .cg-picker-title { justify-content: space-between; min-height: 42px; background: #ebebeb }
+.cg-linux .cg-picker-title b { flex: 1; order: 1; text-align: center; overflow: hidden; text-overflow: ellipsis; padding: 0 8px }
+.cg-linux .cg-picker .cg-confirm { order: 2 }
+.cg-linux .cg-places { background: #f6f5f4 }
+.cg-linux .cg-places .cg-icon { color: #4a4a4a }
+.cg-is-chosen .cg-linux :is(.cg-confirm, [data-cg=extension]) { background: #3584e4 }
+
+/* Aslan control panel */
+.cg-panel { height: 100%; background: #0b0e14; color: #eef2f7 }
+.cg-panel-head { display: flex; align-items: center; gap: 9px; height: 46px; padding: 0 16px; border-bottom: 1px solid #94a3b824 }
+.cg-panel-head i { display: grid; place-items: center; width: 24px; height: 24px; border: 1px solid #f59e0b59; border-radius: 7px; background: #f59e0b24; color: #f59e0b; font-weight: 700 }
+.cg-panel-head b { font-size: 14px; font-weight: 650 }
+.cg-panel-head span { display: flex; align-items: center; gap: 6px; padding: 2px 9px; border: 1px solid #94a3b824; border-radius: 20px; background: #121721; color: #94a3b8; font-size: 11px }
+.cg-panel-head u { width: 6px; height: 6px; border-radius: 50%; background: #22c55e }
+.cg-panel-head em { margin-left: auto; padding: 4px 11px; border: 1px solid #94a3b842; border-radius: 8px; background: #171d2a; font-size: 11.5px }
+.cg-panel-card { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin: 14px 16px 0; padding: 14px 15px; border: 1px solid #94a3b824; border-radius: 12px; background: #121721 }
+.cg-panel-card > div { flex: 1 1 150px }
+.cg-panel-card b { font-size: 13.5px; font-weight: 650 }
+.cg-panel-card small { margin-left: 4px; padding: 1px 8px; border-radius: 20px; background: #94a3b824; color: #94a3b8 }
+.cg-panel-card p { margin-top: 3px; color: #94a3b8 }
+.cg-copy { padding: 8px 13px; border-radius: 8px; background: #f59e0b; color: #14100a; font-weight: 650; white-space: nowrap }
+.cg-panel-card .cg-copied { flex: 1 0 100%; margin: 0; color: #86efac; visibility: hidden }
+.cg-is-copied .cg-copied { visibility: visible }
+
+/* Puzzle piece menu and the Aslan extension */
+.cg-site { padding: 26px 24px; color: #152044 }
+.cg-site b { font: 700 22px "DM Sans", sans-serif }
+.cg-site i { display: block; height: 11px; width: 38%; margin-top: 15px; border-radius: 6px; background: #e6eafa }
+.cg-site i:nth-of-type(2) { width: 46% }
+.cg-site i:nth-of-type(3) { width: 30% }
+.cg-is-menu .cg-puzzle, .cg-is-popup .cg-puzzle { background: #d9e2f5; color: #0b57d0 }
+.cg-menu, .cg-popup { display: none; position: absolute; z-index: 3; top: 3px; right: 8px; border-radius: 11px; background: white; box-shadow: 0 0 0 1px #c9cfdd, 0 12px 32px #0003 }
+.cg-is-menu .cg-menu, .cg-is-popup .cg-popup { display: block }
+.cg-menu { width: 224px; padding: 7px 0 }
+.cg-menu > b { display: block; padding: 5px 14px 9px; font-size: 13px; font-weight: 600 }
+.cg-menu-item { display: flex; align-items: center; gap: 11px; height: 38px; padding: 0 14px; background: white; font-size: 13px }
+.cg-menu-item > span { display: flex; gap: 11px; margin-left: auto; color: #5f6368 }
+.cg-manage { margin-top: 6px; border-top: 1px solid #e3e5e9; padding-top: 4px; height: 40px }
+.cg-manage .cg-icon { margin: 0 4px; color: #5f6368 }
+.cg-popup { width: min(318px, calc(100% - 16px)); height: 262px; overflow: hidden; background: #f3f6ff; color: #152044 }
+.cg-popup-head { display: flex; align-items: center; gap: 8px; padding: 10px 12px; background: white; border-bottom: 1px solid #d9deef }
+.cg-popup-head > span { line-height: 1.2 }
+.cg-popup-head b { display: block; font-size: 13.5px; font-weight: 650 }
+.cg-popup-head small { font-size: 10.5px; color: #576687 }
+.cg-status { display: flex; align-items: center; gap: 5px; margin-left: auto; padding: 3px 9px; border: 1px solid #d9deef; border-radius: 20px; background: #f6f7fa; color: #4a5774; font-size: 11px; font-weight: 550; white-space: nowrap }
+.cg-status i { width: 6px; height: 6px; border-radius: 50%; background: #576687 }
+.cg-is-connected .cg-status { border-color: #10b98159; background: #d8f3e9; color: #06765e }
+.cg-is-connected .cg-status i { background: #06765e; box-shadow: 0 0 8px #10b981 }
+.cg-connect { padding: 13px 12px; background: #f6f8ff; border-bottom: 1px solid #d9deef; color: #4a5774 }
+.cg-connect > div { display: flex; gap: 7px; margin-top: 9px }
+.cg-input { flex: 1; min-width: 0; height: 32px; padding: 0 9px; border: 1px solid #bcc8e4; border-radius: 6px; background: white; color: #152044; line-height: 30px; white-space: nowrap; overflow: hidden }
+.cg-hint { color: #69779a }
+.cg-dots, .cg-is-pasted .cg-hint { display: none }
+.cg-is-pasted .cg-dots { display: inline; letter-spacing: 1px }
+.cg-is-pasted .cg-input { border-color: #364dea; box-shadow: 0 0 0 2px #364dea29 }
+.cg-submit, .cg-threads > span { padding: 0 13px; border-radius: 6px; background: #364dea; color: white; font-weight: 600; line-height: 32px }
+.cg-is-connected .cg-connect { display: none }
+.cg-popup-tabs { display: flex; background: white; border-bottom: 1px solid #d9deef; color: #4a5774; font-weight: 600 }
+.cg-popup-tabs > * { flex: 1; padding: 8px 0 7px; text-align: center; border-bottom: 2px solid transparent }
+.cg-popup-tabs b { color: #152044; border-color: #364dea; font-weight: 650 }
+.cg-threads { padding: 11px 12px; text-align: right }
+.cg-threads > span { display: inline-block; line-height: 28px }
+.cg-threads > div { margin-top: 11px; padding: 20px 14px; border: 1px dashed #bcc8e4; border-radius: 8px; color: #576687; text-align: center }
+.cg-threads div b { display: block; margin-bottom: 3px; color: #152044; font-size: 13px }
+
+.cg-caption { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 40px; padding-top: 9px; color: #4a5774; font: 13px/1.35 "DM Sans", system-ui, sans-serif }
+.cg-replay { flex: none; padding: 5px 10px; border: 1px solid #b9c4df; border-radius: 8px; background: white; color: #364dea; font: 600 12.5px "DM Sans", system-ui, sans-serif; cursor: pointer }
+.cg-replay:hover { background: #e9edff }
+.cg-replay[hidden], .cg-still .cg-cursor { display: none }
+/* Keep the thing to click marked when nothing moves. */
+.cg-still .cg-dev, .cg-still .cg-copy, .cg-still.cg-is-picking [data-cg=load] { outline: 2px solid #ed7826; outline-offset: 4px; border-radius: 8px }
+.cg-still.cg-is-picking .cg-dev, .cg-still.cg-is-installed .cg-dev { outline: 0 }
+
+@media (prefers-reduced-motion: no-preference) {
+  .cg-cursor { transition: left .6s cubic-bezier(.4, 0, .2, 1), top .6s cubic-bezier(.4, 0, .2, 1), transform .12s, opacity .4s }
+  .cg-is-finished .cg-cursor { opacity: 0 }
+  .cg-switch, .cg-switch::before { transition: .18s }
+  .cg-dev-row { transition: height .22s }
+  .cg-is-picking .cg-picker, .cg-is-menu .cg-menu, .cg-is-popup .cg-popup { animation: cg-open .18s ease-out }
+  .cg-is-installed .cg-card, .cg-is-copied .cg-copied, .cg-is-connected .cg-status { animation: cg-arrive .35s ease-out }
+  @keyframes cg-open { from { opacity: 0; transform: translateY(-6px) scale(.98) } }
+  @keyframes cg-arrive { from { opacity: 0; transform: scale(.94) } }
+}
+@container cg (max-width: 430px) {
+  .cg-search { display: none }
+  .cg-tab { width: 124px }
+}
+@container cg (max-width: 340px) {
+  .cg-ext-head, .cg-dev-row { padding-inline: 10px }
+  .cg-dev-row { gap: 5px }
+  .cg-dev-row span { padding: 4px 10px }
+  .cg-dev-row span:last-child, .cg-bar .cg-icon:nth-child(2), .cg-popup-head small { display: none }
+  .cg-bar { gap: 6px; padding-inline: 8px 5px }
+  .cg-address { padding: 0 9px }
+  .cg-picker { inset-inline: 7px }
+  .cg-places { width: 90px; padding-inline: 4px }
+  .cg-places span { padding-inline: 5px; gap: 5px; font-size: 11px }
+  .cg-linux .cg-picker-title { font-size: 11px }
+  .cg-choice { padding-inline: 9px }
+  .cg-panel-card { margin-inline: 10px; padding: 12px }
+  .cg-panel-head { padding-inline: 10px }
+  .cg-popup-head { padding-inline: 10px }
+}

@@ -1,0 +1,946 @@
+/* Scoped styles for the quick-start task selector (left) and simulated preview (right). */
+
+.tt-left,
+.tt-right {
+  width: 100%;
+  min-width: 0;
+  color: var(--ink, #152044);
+  font-family: "DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  line-height: 1.5;
+  text-align: left;
+}
+
+.tt-left {
+  container: tt-controls / inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  margin-top: 10px;
+}
+
+.tt-right {
+  container: tt-preview / inline-size;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.tt-left *,
+.tt-right * {
+  box-sizing: border-box;
+}
+
+.tt-left :focus-visible,
+.tt-right :focus-visible {
+  outline: 3px solid #ed7826;
+  outline-offset: 2px;
+}
+
+.tt-left p,
+.tt-right p {
+  margin: 0;
+  max-width: none;
+}
+
+.tt-left ul,
+.tt-right ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tt-left li,
+.tt-right li {
+  display: block;
+  padding: 0;
+  font-weight: inherit;
+}
+
+.tt-left li::before,
+.tt-right li::before {
+  content: none;
+}
+
+/* Setup instruction */
+.tt-left .tt-setup {
+  font-size: 14.5px;
+  line-height: 1.45;
+  color: var(--body, #4a5774);
+}
+
+.tt-left .tt-setup strong {
+  color: var(--ink, #152044);
+  font-weight: 650;
+}
+
+/* Task picker tabs */
+.tt-left .tt-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.tt-left .tt-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 36px;
+  padding: 6px 12px;
+  border: 1px solid var(--line, #d9deef);
+  border-radius: 9px;
+  background: #ffffff;
+  color: var(--ink, #152044);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.2;
+  cursor: pointer;
+  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.tt-left .tt-tab:hover {
+  border-color: #aebaf0;
+  background: var(--sky, #f3f6ff);
+  color: var(--blue, #364dea);
+}
+
+.tt-left .tt-tab[aria-pressed="true"] {
+  background: var(--blue, #364dea);
+  border-color: var(--blue, #364dea);
+  color: #ffffff;
+  box-shadow: inset 0 -2px #192eae;
+}
+
+.tt-left .tt-tab svg {
+  width: 15px;
+  height: 15px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* Short task description */
+.tt-left .tt-summary {
+  font-size: 14px;
+  color: var(--body, #4a5774);
+  line-height: 1.45;
+}
+
+.tt-left .tt-summary code {
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: #e7ecff;
+  color: var(--ink, #152044);
+  font-family: var(--mono, ui-monospace, Menlo, Consolas, monospace);
+  font-size: 0.9em;
+  font-weight: 650;
+}
+
+/* Fruit selector (Slack task) */
+.tt-left .tt-fruits-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.tt-left .tt-fruits-label {
+  font-size: 12.5px;
+  font-weight: 650;
+  color: var(--body, #4a5774);
+  margin-right: 2px;
+}
+
+.tt-left .tt-fruits {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.tt-left .tt-fruit {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 30px;
+  padding: 4px 10px;
+  border: 1px solid var(--line, #d9deef);
+  border-radius: 999px;
+  background: #ffffff;
+  color: var(--ink, #152044);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.2;
+  cursor: pointer;
+  transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+}
+
+.tt-left .tt-fruit:hover {
+  border-color: #9baaf0;
+  background: var(--sky, #f3f6ff);
+}
+
+.tt-left .tt-fruit[aria-pressed="true"] {
+  background: #e6ebff;
+  border-color: var(--blue, #364dea);
+  color: var(--blue, #364dea);
+}
+
+/* Copy-ready prompt card */
+.tt-left .tt-prompt-card {
+  background: var(--ink, #152044);
+  border-radius: 11px;
+  padding: 10px 13px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.tt-left .tt-prompt-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.tt-left .tt-prompt-tag {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #c1cffd;
+}
+
+.tt-left .tt-copy {
+  flex: none;
+  min-width: 72px;
+  padding: 5px 11px;
+  border: 1px solid #7587b0;
+  border-radius: 7px;
+  background: transparent;
+  color: #ffffff;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.2;
+  cursor: pointer;
+  transition: background-color 0.14s ease, border-color 0.14s ease;
+}
+
+.tt-left .tt-copy:hover {
+  background: #34436e;
+}
+
+.tt-left .tt-copy.tt-copied {
+  border-color: #54d1a8;
+  background: #134b42;
+  color: #c5ffe9;
+}
+
+.tt-left .tt-prompt-text {
+  margin: 0;
+  color: #eef3ff;
+  font: 13.5px/1.5 var(--mono, ui-monospace, Menlo, Consolas, monospace);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+/* Test it in Slack callout */
+.tt-left .tt-test-box {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 10px 12px;
+  border: 1px solid #cdd6f0;
+  border-radius: 10px;
+  background: var(--sky, #f3f6ff);
+}
+
+.tt-left .tt-test-desc {
+  font-size: 13px;
+  line-height: 1.42;
+  color: var(--body, #4a5774);
+}
+
+.tt-left .tt-test-desc strong {
+  color: var(--ink, #152044);
+  font-weight: 650;
+}
+
+.tt-left .tt-test-desc code {
+  padding: 0 4px;
+  border-radius: 4px;
+  background: #ffffff;
+  border: 1px solid var(--line, #d9deef);
+  color: var(--ink, #152044);
+  font-family: var(--mono, ui-monospace, Menlo, Consolas, monospace);
+  font-size: 0.9em;
+}
+
+.tt-left .tt-test-cmd {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 9px;
+  border: 1px solid #c9d3ee;
+  border-radius: 8px;
+  background: #ffffff;
+}
+
+.tt-left .tt-test-msg {
+  min-width: 0;
+  flex: 1;
+  font: 12.5px/1.4 var(--mono, ui-monospace, Menlo, Consolas, monospace);
+  color: var(--ink, #152044);
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+.tt-left .tt-copy-light {
+  border-color: #b9c4df;
+  background: #ffffff;
+  color: var(--ink, #152044);
+  min-width: 62px;
+  padding: 4px 9px;
+  font-size: 12.5px;
+}
+
+.tt-left .tt-copy-light:hover {
+  background: #e9edff;
+  border-color: #9baaf0;
+}
+
+.tt-left .tt-copy-light.tt-copied {
+  border-color: var(--mint, #097b67);
+  background: #e6f7f3;
+  color: var(--mint, #097b67);
+}
+
+/* Tucked permissions details for non-email tasks */
+.tt-left .tt-perms-details {
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--line, #d9deef);
+  border-radius: 9px;
+  background: #f8faff;
+}
+
+.tt-left .tt-perms-details[open] {
+  padding-bottom: 10px;
+}
+
+.tt-left .tt-perms-summary {
+  list-style: none;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 11px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink, #152044);
+}
+
+.tt-left .tt-perms-summary::-webkit-details-marker {
+  display: none;
+}
+
+.tt-left .tt-perms-summary::after {
+  content: "+";
+  color: var(--blue, #364dea);
+  font-weight: 700;
+  font-size: 15px;
+  line-height: 1;
+}
+
+.tt-left .tt-perms-details[open] .tt-perms-summary::after {
+  content: "−";
+}
+
+.tt-left .tt-perms-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.tt-left .tt-perms-label svg {
+  width: 15px;
+  height: 15px;
+  flex: none;
+  color: var(--mint, #097b67);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.tt-left .tt-perms-body {
+  padding: 2px 11px 0;
+  font-size: 12.5px;
+  line-height: 1.48;
+  color: var(--body, #4a5774);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.tt-left .tt-perms-body strong {
+  color: var(--ink, #152044);
+  font-weight: 650;
+}
+
+.tt-left .tt-perms-body code {
+  padding: 0 4px;
+  border-radius: 4px;
+  background: #edf1ff;
+  color: var(--ink, #152044);
+  font-family: var(--mono, ui-monospace, Menlo, Consolas, monospace);
+  font-size: 0.92em;
+}
+
+/* =========================================================
+   Right side: realistic simulated preview card
+   ========================================================= */
+
+.tt-right .tt-card {
+  width: 100%;
+  max-width: 440px;
+  background: #ffffff;
+  border: 1.5px solid #c3cee9;
+  border-radius: 14px;
+  overflow: hidden;
+  box-shadow: 0 10px 26px rgba(21, 32, 68, 0.1);
+}
+
+.tt-right .tt-preview-note {
+  width: 100%;
+  max-width: 440px;
+  font-size: 12px;
+  color: var(--body, #4a5774);
+  text-align: center;
+}
+
+/* Shared window chrome */
+.tt-right .tt-winbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  background: #eef2fc;
+  border-bottom: 1px solid #d9e0f2;
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--ink, #152044);
+}
+
+.tt-right .tt-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+}
+
+.tt-right .tt-dots i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #c5cde2;
+  display: block;
+}
+
+.tt-right .tt-winbar-title {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tt-right .tt-pill {
+  flex: none;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 650;
+  background: #e3e9ff;
+  color: #273cc9;
+}
+
+.tt-right .tt-pill-mint {
+  background: #def6ef;
+  color: #096b59;
+}
+
+/* Email preview */
+.tt-right .tt-email-meta {
+  padding: 8px 14px;
+  border-bottom: 1px solid #edf0f7;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 12px;
+}
+
+.tt-right .tt-email-row {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+}
+
+.tt-right .tt-email-row span {
+  width: 48px;
+  flex: none;
+  color: #65718d;
+  font-weight: 500;
+}
+
+.tt-right .tt-email-row strong {
+  color: var(--ink, #152044);
+  font-weight: 600;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.tt-right .tt-email-body {
+  padding: 12px 14px 14px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: #27324f;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.tt-right .tt-email-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 14px;
+  background: #f8faff;
+  border-top: 1px solid #e7ecf7;
+  font-size: 11.5px;
+  color: var(--body, #4a5774);
+}
+
+.tt-right .tt-fake-btn {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 11px;
+  border-radius: 7px;
+  background: #dfe5f7;
+  color: #465479;
+  font-size: 11.5px;
+  font-weight: 650;
+}
+
+/* Calendar preview */
+.tt-right .tt-cal-body {
+  padding: 13px 14px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.tt-right .tt-cal-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.tt-right .tt-cal-bar {
+  width: 4px;
+  align-self: stretch;
+  min-height: 22px;
+  border-radius: 4px;
+  background: var(--blue, #364dea);
+  flex: none;
+}
+
+.tt-right .tt-cal-title {
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--ink, #152044);
+}
+
+.tt-right .tt-cal-sub {
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--body, #4a5774);
+}
+
+.tt-right .tt-cal-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  font-size: 12.5px;
+  color: #27324f;
+}
+
+.tt-right .tt-cal-row svg {
+  width: 15px;
+  height: 15px;
+  margin-top: 2px;
+  flex: none;
+  color: #5c6a8d;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.tt-right .tt-cal-guests {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.tt-right .tt-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--sky, #f3f6ff);
+  border: 1px solid #d5ddf3;
+  font-size: 11.5px;
+  font-weight: 550;
+  color: var(--ink, #152044);
+}
+
+.tt-right .tt-cal-agenda {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: #f8faff;
+  border: 1px solid #e4eaf8;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.tt-right .tt-cal-agenda strong {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #5c6a8d;
+}
+
+.tt-right .tt-cal-agenda li {
+  padding-left: 11px;
+  position: relative;
+}
+
+.tt-right .tt-cal-agenda li::before {
+  content: "•";
+  position: absolute;
+  left: 0;
+  color: var(--blue, #364dea);
+  font-weight: 700;
+}
+
+/* Slack keyword preview */
+.tt-right .tt-slack-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  background: #3f0e40;
+  color: #f4ebf5;
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.tt-right .tt-slack-ws {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.tt-right .tt-slack-badge {
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  background: #f6d8b8;
+  color: #7a3115;
+  font-size: 10.5px;
+  font-weight: 800;
+  flex: none;
+}
+
+.tt-right .tt-slack-scope {
+  flex: none;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.16);
+  color: #f9f1fa;
+  font-size: 10.5px;
+  font-weight: 600;
+}
+
+.tt-right .tt-slack-chan {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 13px;
+  border-bottom: 1px solid #e7e5e8;
+  font-size: 12.5px;
+  color: #1d1c1d;
+}
+
+.tt-right .tt-slack-chan strong {
+  font-weight: 800;
+}
+
+.tt-right .tt-slack-chan span {
+  font-size: 11px;
+  color: #616061;
+}
+
+.tt-right .tt-slack-feed {
+  padding: 11px 13px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  font-size: 12.5px;
+  line-height: 1.42;
+  color: #1d1c1d;
+}
+
+.tt-right .tt-slack-msg {
+  display: flex;
+  gap: 9px;
+  align-items: flex-start;
+}
+
+.tt-right .tt-slack-av {
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  background: #dce3ff;
+  color: #2437b8;
+  display: grid;
+  place-items: center;
+  font-size: 11px;
+  font-weight: 800;
+  flex: none;
+}
+
+.tt-right .tt-slack-msg-body {
+  min-width: 0;
+  flex: 1;
+}
+
+.tt-right .tt-slack-author {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin-bottom: 2px;
+}
+
+.tt-right .tt-slack-author strong {
+  font-weight: 800;
+  font-size: 12.5px;
+}
+
+.tt-right .tt-slack-author time {
+  font-size: 10.5px;
+  color: #616061;
+}
+
+.tt-right .tt-mention {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 0 6px;
+  margin-right: 4px;
+  border-radius: 5px;
+  background: #e6f2fb;
+  color: #1264a3;
+  font-weight: 700;
+  box-shadow: inset 0 0 0 1px #b8dbf4;
+}
+
+.tt-right .tt-aslan-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: var(--sky, #f3f6ff);
+  border: 1px solid #cdd7f5;
+  font-size: 11.5px;
+  color: var(--ink, #152044);
+}
+
+.tt-right .tt-aslan-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--mint, #097b67);
+  flex: none;
+}
+
+.tt-right .tt-slack-composer {
+  margin: 0 12px 12px;
+  border: 1.5px solid #b5b4b6;
+  border-radius: 9px;
+  overflow: hidden;
+  background: #ffffff;
+}
+
+.tt-right .tt-slack-composer-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 10px;
+  background: #f8f8f8;
+  border-bottom: 1px solid #ececec;
+  font-size: 11px;
+  color: #616061;
+}
+
+.tt-right .tt-slack-composer-top strong {
+  color: var(--mint, #097b67);
+  font-weight: 700;
+}
+
+.tt-right .tt-slack-draft {
+  padding: 8px 10px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: #1d1c1d;
+}
+
+.tt-right .tt-slack-composer-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 8px 6px 10px;
+  border-top: 1px solid #f0f0f0;
+  font-size: 11px;
+  color: #616061;
+}
+
+.tt-right .tt-slack-send-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: #e6f4ef;
+  color: #00664b;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .tt-right .tt-card {
+    animation: tt-fade 0.2s ease-out;
+  }
+
+  .tt-right .tt-pulse {
+    animation: tt-pop 0.26s ease-out;
+  }
+
+  @keyframes tt-fade {
+    from {
+      opacity: 0.45;
+      transform: translateY(3px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
+  @keyframes tt-pop {
+    0% {
+      transform: scale(0.95);
+    }
+    60% {
+      transform: scale(1.04);
+    }
+    100% {
+      transform: scale(1);
+    }
+  }
+}
+
+/* Container-responsive adjustments */
+@container tt-controls (max-width: 420px) {
+  .tt-left .tt-tabs {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 5px;
+  }
+
+  .tt-left .tt-tab {
+    justify-content: center;
+    padding: 7px 6px;
+    font-size: 12.5px;
+    gap: 5px;
+    text-align: center;
+  }
+
+  .tt-left .tt-tab svg {
+    display: none;
+  }
+
+  .tt-left .tt-prompt-card {
+    padding: 10px 11px 11px;
+  }
+
+  .tt-left .tt-prompt-text {
+    font-size: 12.5px;
+  }
+
+  .tt-left .tt-test-cmd {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .tt-left .tt-copy-light {
+    align-self: flex-end;
+  }
+}
+
+@container tt-preview (max-width: 340px) {
+  .tt-right .tt-winbar,
+  .tt-right .tt-slack-bar,
+  .tt-right .tt-slack-chan,
+  .tt-right .tt-email-meta,
+  .tt-right .tt-email-body,
+  .tt-right .tt-email-foot,
+  .tt-right .tt-cal-body,
+  .tt-right .tt-slack-feed {
+    padding-inline: 10px;
+  }
+
+  .tt-right .tt-slack-composer {
+    margin: 0 10px 10px;
+  }
+
+  .tt-right .tt-slack-scope {
+    display: none;
+  }
+}

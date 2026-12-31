@@ -1,7 +1,7 @@
 * { box-sizing: border-box }
 [hidden] { display: none !important }
 body { margin: 0; font: 16px/1.55 "DM Sans", sans-serif; color: var(--ink); -webkit-font-smoothing: antialiased }
-nav, .intro, section, footer { width: min(1112px, 90%); margin-inline: auto }
+nav, .intro, section, footer { width: min(1180px, 90%); margin-inline: auto }
 nav, footer, .section-head, .actions, .brand, .github, .assurance, .primary, .secondary, .steps, .steps button, .switch {
   display: flex; align-items: center;
 }
@@ -24,7 +24,7 @@ nav a, .brand { color: inherit }
 .brand { font-size: 28px; font-weight: 780; letter-spacing: -.023em; gap: 8px }
 .github { gap: 7px; font-size: 15px }
 .sky { background: var(--sky); border-bottom: 1px solid var(--line) }
-.intro { display: grid; grid-template-columns: 49% 51%; align-items: center; padding-block: clamp(40px, 4.5vw, 72px) }
+.intro { display: grid; grid-template-columns: 42% 58%; align-items: center; padding-block: clamp(40px, 4.5vw, 72px) }
 .intro p { margin: 22px 0 26px; max-width: 494px; font-size: clamp(18px, 1.52vw, 21px); line-height: 1.48; letter-spacing: -.015em }
 .computer { width: 100%; height: auto; background: radial-gradient(#cfd6f4 .95px, transparent 1px) center / 17px 17px; border-radius: 30% }
 .actions { gap: 12px }
@@ -49,14 +49,6 @@ section + section, footer { border-top: 1px solid var(--line) }
 .walkthrough { border: 1px solid #cfd7ef; border-radius: 18px; overflow: hidden }
 .story p { max-width: 61ch; margin-top: 8px }
 #diagram { display: flex; align-items: center; justify-content: center; padding: 16px; min-height: 200px; border-left: 1px solid var(--line); background: radial-gradient(#cfd7ed 1px, transparent 1.1px) center / 16px 16px, var(--sky) }
-.node { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; text-align: center; background: white; border: 1.5px solid #8194ee; box-shadow: 0 4px #cbd4ff; border-radius: 12px; width: 32%; font-size: 14px; min-height: 110px; font-weight: 650 }
-.node svg { width: 44px; fill: #dce1ff; stroke: var(--ink); stroke-width: 2.4; stroke-linejoin: round; stroke-linecap: round }
-.edge { position: relative; width: 34%; text-align: center; border-top: 2px solid var(--blue); color: var(--blue) }
-#edge-label { position: absolute; left: 0; right: 0; bottom: 9px; font-size: 14px; font-weight: 600 }
-.edge::after { content: ""; position: absolute; top: -6px; right: 1px; border: solid var(--blue); border-width: 2px 2px 0 0; width: 8px; height: 8px; transform: rotate(45deg) }
-#code-sample { background: #e0e6ff; border-radius: 6px; padding: 6px; font-weight: 650 }
-.forest svg { fill: #77e3b8 }
-.forest { background: #cefce8; border-color: var(--mint); box-shadow: 0 4px #86dfc3 }
 .switch { border: 1px solid var(--line); padding: 4px; background: var(--sky); border-radius: 12px }
 .switch button { border-radius: 8px; padding: 9px 16px; font-size: 15px; color: var(--body) }
 .switch [aria-pressed=true] { background: white; color: var(--blue); box-shadow: 0 1px 4px #17265330 }
@@ -81,7 +73,7 @@ details p + p { margin-top: 12px }
 footer { padding-block: 30px; flex-wrap: wrap }
 @media (max-width: 970px) {
   .section-head { align-items: start; flex-direction: column }
-  .intro { grid-template-columns: 55% 45% }
+  .intro { grid-template-columns: 44% 56% }
   .primary, .secondary { padding-inline: 14px }
   .assurance { font-size: 13px }
   .mode { gap: 24px; padding: 24px }
@@ -113,9 +105,6 @@ footer { padding-block: 30px; flex-wrap: wrap }
   .story p { font-size: 15px }
   h3 { font-size: 22px }
   #diagram { padding: 20px 10px; min-height: 160px }
-  .node { width: 34%; font-size: 13px; padding-inline: 3px }
-  .edge { width: 32% }
-  #edge-label { font-size: 12px }
   .switch { width: 100% }
   .switch button { flex: auto; font-size: 14px; padding: 9px 6px }
   .snippet { flex-direction: column-reverse; padding: 14px; font-size: 14px }
@@ -127,7 +116,7 @@ footer { padding-block: 30px; flex-wrap: wrap }
 }
 
 
-.walkthrough { display: grid; grid-template-columns: minmax(0, 1.36fr) minmax(0,1fr) }
+.walkthrough { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0,1fr) }
 .story { padding: 30px; display: flex; flex-direction: column; justify-content: space-between; min-height: 350px }
 .story > div { min-width: 0 }
 .story p, #websites h2 + p { margin-top: 12px }
@@ -157,8 +146,6 @@ figure img { width: 100%; height: auto; display: block; border: 1px solid #bcc8e
 @media(max-width: 1040px) {
   .walkthrough { grid-template-columns: minmax(0,1fr) }
   #diagram { border-top: 1px solid var(--line); border-left: 0; min-height: 162px }
-  .node { max-width: 150px }
-  .edge { max-width: 180px }
   .flow { grid-template-columns: repeat(2,minmax(0,1fr)) }
 }
 @media(max-width: 820px) {
@@ -171,10 +158,8 @@ figure img { width: 100%; height: auto; display: block; border: 1px solid #bcc8e
   .command pre { grid-column: 1/-1; font-size: 13px }
   .command button { grid-area: 1/2 }
   .flow { grid-template-columns: minmax(0,1fr) }
-  .node { font-size: 12px; overflow-wrap: anywhere }
   .steps button { font-size: 12px }
   #diagram { padding: 10px }
-  #edge-label { font-size: 11px }
 }
 #websites h3 { margin: 30px 0 12px }
 #websites p + p, #websites details { margin-top: 16px }
@@ -221,6 +206,18 @@ figure img { width: 100%; height: auto; display: block; border: 1px solid #bcc8e
 #ai input:checked + span::before { content: "✓ " }
 .steps button:disabled, #next:disabled { opacity: .5; cursor: default }
 .steps { flex-wrap: wrap }
+#progress { font-size: 14px; color: var(--body) }
+#diagram { min-width: 0 }
+#diagram > * { min-width: 0; max-width: 100% }
+@media(max-width: 1040px) {
+  .story { display: contents }
+  .story > div, .navigation { padding: 18px }
+  .navigation { order: 3; margin-top: 0 }
+  #diagram { border-bottom: 1px solid var(--line) }
+}
+@media(max-width: 370px) {
+  .steps button { font-size: 11px }
+}
 
 .chrome-hero { max-width: 14ch; text-wrap: balance }
 #extension p { max-width: 35ch }

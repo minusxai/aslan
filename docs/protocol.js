@@ -10,6 +10,7 @@ os.value = /Android|iPhone|iPad|CrOS/.test(navigator.userAgent) || (/mac/i.test(
 function updateSetup() {
   const mac = os.value === "mac";
   const selected = [...ai.querySelectorAll("input:checked")].map(input => input.value);
+  if (current < 2) renderSetupPreview(byId("diagram"), stages[current][0], os.value, selected);
   const hints = [];
   if (selected.includes("Codex")) hints.push(mac ? "Aslan can find the Codex app on your Mac." : "Sign in to Codex in Terminal.");
   if (selected.includes("Claude Code")) hints.push("Claude Desktop also needs Claude Code.");
@@ -28,39 +29,41 @@ ai.onchange = () => { byId("signed").checked = false; updateSetup(); };
 os.onchange = updateSetup;
 byId("checks").onchange = updateSetup;
 
-const steps = [
-  ["Your computer", "Runs", "Chrome"],
-  ["Aslan", "Install", "Your computer"],
-  ["Terminal", "Opens", "Aslan page"],
-  ["Aslan folder", "Load into", "Chrome"],
-  ["Aslan page", "Copy link", "Chrome"],
-  ["Your AI", "Replies", "Chrome"],
+const stages = [
+  ["ready"], ["install"], ["developer", "load", "folder"], ["copy", "paste"], ["try"]
 ];
 const buttons = document.querySelectorAll(".steps button");
 let current = 0;
-function selectStep(index) {
+let part = 0;
+function selectStep(index, position = 0) {
   current = index;
-  updateSetup();
+  part = position;
+  const stage = stages[index][part];
+  const preview = byId("diagram");
+  preview.replaceChildren();
   buttons.forEach((button, i) => {
     byId(button.getAttribute("aria-controls")).hidden = i !== index;
     if (i === index) button.setAttribute("aria-current", "step");
     else button.removeAttribute("aria-current");
   });
+  document.querySelectorAll("[data-stage]").forEach(el => el.hidden = el.dataset.stage !== stage);
   byId("back").disabled = index === 0;
-  byId("next").textContent = index === steps.length - 1 ? "Start over" : "Next →";
-  const [local, label, remote] = steps[index];
-  byId("local-label").textContent = local;
-  byId("edge-label").textContent = label;
-  byId("remote-label").textContent = remote;
-  byId("mark").hidden = index !== 1;
-  byId("local").querySelector("svg").toggleAttribute("hidden", index === 1);
-  byId("remote").querySelector("svg").toggleAttribute("hidden", index === 3);
-  byId("code-sample").hidden = index !== 3;
-  byId("remote").classList.toggle("forest", index === 5);
+  byId("next").textContent = stage === "try" ? "Start over" : "Next →";
+  byId("progress").textContent = stages[index].length > 1 ? (part + 1) + " of " + stages[index].length : "";
+  byId("folder-help").textContent = os.value === "mac" ?
+    "On a Mac, press ⌘ Shift H to open your home folder." : "Choose Home in the sidebar to find Aslan.";
+  updateSetup();
+  if (index === 2 || index === 3) renderChromeGuide(preview, stage, os.value);
+  if (stage === "try") {
+    byId("task-choices").replaceChildren();
+    renderTryTasks(byId("task-choices"), preview);
+  }
 }
 buttons.forEach((button, i) => button.onclick = () => selectStep(i));
-byId("next").onclick = () => selectStep((current + 1) % steps.length);
-byId("back").onclick = () => selectStep(current - 1);
+byId("next").onclick = () => part + 1 < stages[current].length
+  ? selectStep(current, part + 1) : selectStep((current + 1) % stages.length);
+byId("back").onclick = () => part ? selectStep(current, part - 1)
+  : selectStep(current - 1, stages[current - 1].length - 1);
 selectStep(0);
 
 function showAudience() {
@@ -113,90 +116,3 @@ bindSwitch("how-it-works", (technical) => {
     protocol.hidden = !technical;
   }
 });
-
-// These simulated tasks run entirely in the page. They never contact Aslan or the apps shown.
-const examples = document.querySelector(".examples");
-const tabs = examples.querySelectorAll(".example-tab");
-const conversations = examples.querySelectorAll("article");
-const rotate = byId("rotate");
-const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
-let active = 0;
-let playing = !reducedMotion.matches;
-let timer;
-let demoTimer;
-function resetDemo(article) {
-  clearTimeout(demoTimer);
-  delete article.dataset.state;
-  article.querySelector(".ask-status").textContent = "";
-  article.querySelector(".draft")?.replaceChildren();
-  const button = article.querySelector(".ask-button");
-  button.textContent = "Ask Aslan";
-  button.removeAttribute("aria-disabled");
-}
-function runDemo(article) {
-  const status = article.querySelector(".ask-status");
-  const button = article.querySelector(".ask-button");
-  const draft = article.querySelector(".draft");
-  const words = draft?.dataset.draft.split(" ") || [];
-  article.dataset.state = "thinking";
-  status.textContent = status.dataset.thinking;
-  button.textContent = "Working…";
-  // Keep focus on the button while it cannot be used.
-  button.setAttribute("aria-disabled", "true");
-  function finish() {
-    article.dataset.state = "done";
-    status.textContent = status.dataset.done;
-    // The scene is a picture to screen readers, so announce the result here.
-    const result = document.createElement("span");
-    result.className = "spoken";
-    result.textContent = " " + (draft?.dataset.draft || status.dataset.result);
-    status.append(result);
-    button.textContent = "↺ Reset";
-    button.removeAttribute("aria-disabled");
-  }
-  function write(count) {
-    article.dataset.state = "writing";
-    draft.textContent = words.slice(0, count).join(" ");
-    if (count < words.length) demoTimer = setTimeout(() => write(count + 1), 55);
-    else finish();
-  }
-  demoTimer = setTimeout(() => {
-    if (draft) write(reducedMotion.matches ? words.length : 1);
-    else finish();
-  }, 1200);
-}
-function showExample(index) {
-  resetDemo(conversations[active]);
-  active = index;
-  byId("example-url").textContent = tabs[index].dataset.url;
-  tabs.forEach((tab, i) => {
-    tab.setAttribute("aria-pressed", String(i === index));
-    conversations[i].hidden = i !== index;
-  });
-}
-function playExamples(enabled) {
-  playing = enabled;
-  clearInterval(timer);
-  rotate.textContent = playing ? "Ⅱ" : "▶";
-  rotate.setAttribute("aria-label", playing ? "Pause examples" : "Play examples");
-  if (playing && !document.hidden && !examples.hidden) {
-    timer = setInterval(() => {
-      // Hold still while someone is pointing at or tabbing through an example.
-      if (!examples.querySelector(".conversations:is(:hover, :focus-within)")) showExample((active + 1) % tabs.length);
-    }, 7000);
-  }
-}
-tabs.forEach((tab, i) => tab.onclick = () => {
-  playExamples(false);
-  if (i !== active) showExample(i);
-});
-conversations.forEach((article) => article.querySelector(".ask-button").onclick = () => {
-  playExamples(false);
-  if (article.dataset.state === "done") resetDemo(article);
-  else if (!article.dataset.state) runDemo(article);
-});
-rotate.onclick = () => playExamples(!playing);
-reducedMotion.onchange = () => playExamples(!reducedMotion.matches);
-document.addEventListener("visibilitychange", () => playExamples(playing));
-window.addEventListener("hashchange", () => playExamples(playing));
-playExamples(playing);

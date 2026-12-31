@@ -7,8 +7,15 @@
   <meta name="description" content="Bring your AI assistant into Chrome. Draft customer replies, compare quotes and turn notes into a to-do list with Aslan.">
   <link rel="icon" href="./aslan.svg">
   <link rel="stylesheet" href="./theme.css">
-  <link rel="stylesheet" href="./protocol.css?v=scene">
-  <script src="./protocol.js?v=scene" defer></script>
+  <link rel="stylesheet" href="./protocol.css?v=guide">
+  <link rel="stylesheet" href="./setup-preview.css">
+  <script src="./setup-preview.js" defer></script>
+  <link rel="stylesheet" href="./chrome-guide.css">
+  <script src="./chrome-guide.js" defer></script>
+  <link rel="stylesheet" href="./try-tasks.css">
+  <script src="./try-tasks.js" defer></script>
+  <script src="./speech.js" defer></script>
+  <script src="./protocol.js?v=guide" defer></script>
   <script src="./copy.js" defer></script>
 </head>
 <body>
@@ -41,7 +48,8 @@
           </div>
         </div>
         <section class="examples" data-chrome aria-label="Interactive examples of tasks for Aslan">
-          <link rel="stylesheet" href="./examples.css?v=1">
+          <link rel="stylesheet" href="./examples.css?v=2">
+          <script src="./examples.js" defer></script>
           <svg width="0" height="0" class="sprite" aria-hidden="true"><defs>
 <symbol id="i-home" viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/></symbol>
 <symbol id="i-chat" viewBox="0 0 24 24"><path d="M4 5h16v12H10l-4 3v-3H4z"/></symbol>
@@ -70,82 +78,71 @@
             <button class="example-tab" aria-pressed="false" data-url="meet.google.com/abc-defg-hij"><svg viewBox="0 0 87.5 72" aria-hidden="true"><path fill="#00832d" d="M49.5 36l8.53 9.75 11.47 7.33 2-17.02-2-16.64-11.69 6.44z"/><path fill="#0066da" d="M0 51.5V66c0 3.315 2.685 6 6 6h14.5l3-10.96-3-9.54-9.95-3z"/><path fill="#e94235" d="M20.5 0L0 20.5l10.55 3 9.95-3 2.95-9.41z"/><path fill="#2684fc" d="M20.5 20.5H0v31h20.5z"/><path fill="#00ac47" d="M82.6 8.68L69.5 19.42v33.66l13.16 10.79c1.97 1.54 4.85.135 4.85-2.37V11c0-2.535-2.945-3.925-4.91-2.32zM49.5 36v15.5h-29V72h43c3.315 0 6-2.685 6-6V53.08z"/><path fill="#ffba00" d="M63.5 0h-43v20.5h29V36l20-16.57V6c0-3.315-2.685-6-6-6z"/></svg>Meet</button>
             <button id="rotate" aria-label="Pause examples">Ⅱ</button>
           </div>
-          <div class="address"><span aria-hidden="true">←&ensp;→&ensp;↻</span><span id="example-url" aria-hidden="true">app.slack.com/client/shop-floor</span><strong>Interactive demo</strong></div>
+          <div class="address"><span aria-hidden="true">←&ensp;→&ensp;↻</span><span id="example-url" aria-hidden="true">app.slack.com/client/shop-floor</span><strong>Fictional demo</strong></div>
           <div class="conversations">
             <article class="slack" aria-label="Slack example">
-              <div class="scene" role="img" aria-label="A Slack channel called shop-floor. Maya says the last blue mug just sold. Leo asks what to tell customers.">
-                <div class="slack-top"><span><svg class="ic"><use href="#i-search"/></svg>Search Juniper Pottery</span></div>
-                <div class="slack-rail"><b>JP</b><span class="on"><svg class="ic"><use href="#i-home"/></svg>Home</span><span><svg class="ic"><use href="#i-chat"/></svg>DMs</span><span><svg class="ic"><use href="#i-bell"/></svg>Activity</span><span><svg class="ic"><use href="#i-file"/></svg>Files</span></div>
-                <div class="slack-side">
+              <div class="scene">
+                <div class="slack-top" aria-hidden="true"><span><svg class="ic"><use href="#i-search"/></svg>Search Juniper Pottery</span></div>
+                <div class="slack-rail" aria-hidden="true"><b>JP</b><span class="on"><svg class="ic"><use href="#i-home"/></svg>Home</span><span><svg class="ic"><use href="#i-chat"/></svg>DMs</span><span><svg class="ic"><use href="#i-bell"/></svg>Activity</span><span><svg class="ic"><use href="#i-file"/></svg>Files</span></div>
+                <div class="slack-side" aria-hidden="true">
                   <div class="workspace">Juniper Pottery <small>⌄</small></div>
                   <h4>▾ Channels</h4>
                   <div class="chan bold"><i>#</i><span>news</span></div><div class="chan bold"><i>#</i><span>deliveries</span><u>2</u></div><div class="chan on"><i>#</i><span>shop-floor</span></div><div class="chan"><i>#</i><span>studio</span></div><div class="chan"><i>#</i><span>weekend-shifts</span></div>
                   <h4>▾ Direct messages</h4>
-                  <div class="chan"><svg class="av maya" viewBox="0 0 48 48"><use href="#person-a"/></svg><span>Maya Reed</span></div><div class="chan"><svg class="av leo" viewBox="0 0 48 48"><use href="#person-a"/></svg><span>Leo Park</span></div>
+                  <div class="chan"><img class="av" src="./avatars/sam.svg" alt=""><span>Sam Altman</span></div><div class="chan"><img class="av" src="./avatars/elon.svg" alt=""><span>Elon Musk</span></div>
                 </div>
                 <div class="slack-main">
                   <div class="slack-head"><b># shop-floor</b><span><svg class="ic"><use href="#i-people"/></svg>8</span></div>
-                  <div class="slack-tabs"><b>Messages</b><span>Files</span><span>+</span></div>
-                  <div class="feed">
+                  <div class="slack-tabs" aria-hidden="true"><b>Messages</b><span>Files</span><span>+</span></div>
+                  <div class="feed" role="log" tabindex="0" aria-label="Messages in shop-floor">
                     <div class="day"><span>Today ⌄</span></div>
-                    <div class="msg"><svg class="av maya" viewBox="0 0 48 48"><use href="#person-a"/></svg><div><b>Maya Reed</b> <time>9:41 AM</time><div>Last blue mug just sold! 🎉</div><div class="react"><span>🙌 4</span><span>💙 2</span></div></div></div>
-                    <div class="msg"><svg class="av leo" viewBox="0 0 48 48"><use href="#person-a"/></svg><div><b>Leo Park</b> <time>9:43 AM</time><div>Nice! What should we tell people who ask? The next delivery is Friday.</div></div></div>
+                    <div class="msg"><img class="av" src="./avatars/sam.svg" alt=""><div><b>Sam Altman</b> <time>9:41 AM</time><div>Last blue mug just sold! 🎉</div><div class="react"><span>🙌 4</span><span>💙 2</span></div></div></div>
+                    <div class="msg"><img class="av" src="./avatars/elon.svg" alt=""><div><b>Elon Musk</b> <time>9:43 AM</time><div>Nice! What should we tell people who ask? The next delivery is Friday.</div></div></div>
                   </div>
-                  <div class="composer"><div class="format"><b>B</b><i>I</i><s>S</s><span>🔗</span><span>≔</span></div><div class="field"><span class="placeholder">Message #shop-floor</span><span class="draft" data-draft="We’re out of blue mugs until Friday. If a customer asks, please offer to set one aside from the next delivery."></span></div><div class="tools"><svg class="ic"><use href="#i-plus"/></svg><span>Aa</span><svg class="ic"><use href="#i-smile"/></svg><span>@</span><em><svg class="ic"><use href="#i-send"/></svg></em></div></div>
+                  <form class="composer"><div class="format" aria-hidden="true"><b>B</b><i>I</i><s>S</s><span>🔗</span><span>≔</span></div><textarea rows="1" maxlength="300" aria-label="Message shop-floor" placeholder="Message #shop-floor" enterkeyhint="send" autocomplete="off"></textarea><div class="tools"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg><span aria-hidden="true">Aa</span><svg class="ic" aria-hidden="true"><use href="#i-smile"/></svg><button type="button" class="insert-mention" aria-label="Mention Aslan">@</button><button type="submit" class="send" aria-label="Send message"><svg class="ic" aria-hidden="true"><use href="#i-send"/></svg></button></div></form>
                 </div>
               </div>
-              <div class="ask">
-                <img src="./aslan.svg" alt="" width="34" height="34">
-                <div class="ask-text"><b class="ask-line">You ask Aslan</b><b class="ask-from">Aslan</b><span class="ask-line">“Write the team a reply.”</span><span class="ask-status" role="status" data-thinking="Writing a reply" data-done="Draft ready. You check it and press send."></span></div>
-                <button class="ask-button">Ask Aslan</button>
-              </div>
+              <p class="demo-note"><b role="status">Press Enter to send your message.</b>Fictional chat. The people named aren’t involved and don’t endorse Aslan. Nothing is sent.</p>
             </article>
             <article class="whatsapp" aria-label="WhatsApp example" hidden>
-              <div class="scene" role="img" aria-label="A WhatsApp chat with Sam Rivera, who asks for a birthday cake for Saturday.">
-                <div class="wa-rail"><svg class="ic on"><use href="#i-chat"/></svg><svg class="ic"><use href="#i-status"/></svg><svg class="ic"><use href="#i-people"/></svg></div>
-                <div class="wa-list">
+              <div class="scene">
+                <div class="wa-rail" aria-hidden="true"><svg class="ic on"><use href="#i-chat"/></svg><svg class="ic"><use href="#i-status"/></svg><svg class="ic"><use href="#i-people"/></svg></div>
+                <div class="wa-list" aria-hidden="true">
                   <div class="wa-title">WhatsApp <svg class="ic"><use href="#i-plus"/></svg><svg class="ic"><use href="#i-more"/></svg></div>
                   <div class="wa-search"><svg class="ic"><use href="#i-search"/></svg>Search or start a new chat</div>
                   <div class="pills"><span class="on">All</span><span>Unread</span><span>Groups</span></div>
-                  <div class="row on"><svg class="av sam" viewBox="0 0 48 48"><use href="#person-a"/></svg><div><b>Sam Rivera</b><time>10:24</time><span>Could you make a cake…</span></div></div><div class="row unread"><svg class="av priya" viewBox="0 0 48 48"><use href="#person-b"/></svg><div><b>Priya Shah</b><time>10:02</time><span>Thank you! 😍</span><u>1</u></div></div><div class="row"><svg class="av leo" viewBox="0 0 48 48"><use href="#person-a"/></svg><div><b>Leo Park</b><time>9:15</time><span>Flour is here</span></div></div><div class="row"><svg class="av ana" viewBox="0 0 48 48"><use href="#person-b"/></svg><div><b>Ana Costa</b><time>Yesterday</time><span>See you Monday!</span></div></div>
+                  <div class="row on"><span class="av group"><svg class="ic" aria-hidden="true"><use href="#i-people"/></svg></span><div><b>Bakery team</b><time>10:24</time><span>Elon: What should we ask?</span></div></div><div class="row unread"><img class="av" src="./avatars/sam.svg" alt=""><div><b>Sam Altman</b><time>10:02</time><span>Flour is here</span><u>1</u></div></div><div class="row"><svg class="av jo" viewBox="0 0 48 48"><use href="#person-a"/></svg><div><b>Jo Rivera</b><time>9:58</time><span>Could you make a cake…</span></div></div><div class="row"><svg class="av ana" viewBox="0 0 48 48"><use href="#person-b"/></svg><div><b>Ana Costa</b><time>Yesterday</time><span>See you Monday!</span></div></div>
                 </div>
                 <div class="wa-chat">
-                  <div class="wa-head"><svg class="av sam" viewBox="0 0 48 48"><use href="#person-a"/></svg><div><b>Sam Rivera</b><small>online</small></div><svg class="ic"><use href="#i-cam"/></svg><svg class="ic"><use href="#i-phone"/></svg><svg class="ic"><use href="#i-more"/></svg></div>
-                  <div class="wall">
+                  <div class="wa-head"><span class="av group"><svg class="ic" aria-hidden="true"><use href="#i-people"/></svg></span><div><b>Bakery team</b><small>Sam, Elon, Dario, You</small></div><svg class="ic"><use href="#i-cam"/></svg><svg class="ic"><use href="#i-phone"/></svg><svg class="ic"><use href="#i-more"/></svg></div>
+                  <div class="wall" role="log" tabindex="0" aria-label="Messages in Bakery team">
                     <div class="wa-day">Today</div>
-                    <div class="bubble in first">Hi! Is this Clover Bakery? 🍰<time>10:21</time></div>
-                    <div class="bubble out first">It is! How can we help?<time>10:22 <i>✓✓</i></time></div>
-                    <div class="bubble in first">Could you make a birthday cake for Saturday?<time>10:24</time></div>
+                    <div class="bubble in"><b class="from">Dario Amodei</b><div class="text">Jo would like a birthday cake for Saturday 🍰</div><time>10:21</time></div>
+                    <div class="bubble out"><span class="spoken">You: </span><div class="text">We have room for one more!</div><time>10:22 <i>✓✓</i></time></div>
+                    <div class="bubble in"><b class="from elon-name">Elon Musk</b><div class="text">Great. What should we ask?</div><time>10:24</time></div>
                   </div>
-                  <div class="wa-compose"><div><svg class="ic"><use href="#i-plus"/></svg><svg class="ic"><use href="#i-smile"/></svg><div class="field"><span class="placeholder">Type a message</span><span class="draft" data-draft="Hi Sam! We’d love to. How many people are you expecting, and what flavor would you like?"></span></div><em><svg class="ic when-empty"><use href="#i-mic"/></svg><svg class="ic when-draft"><use href="#i-send"/></svg></em></div></div>
+                  <form class="wa-compose"><div><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg><svg class="ic" aria-hidden="true"><use href="#i-smile"/></svg><textarea rows="1" maxlength="300" aria-label="Message Bakery team" placeholder="Type a message" enterkeyhint="send" autocomplete="off"></textarea><button type="submit" class="send" aria-label="Send message"><svg class="ic when-empty" aria-hidden="true"><use href="#i-mic"/></svg><svg class="ic when-draft" aria-hidden="true"><use href="#i-send"/></svg></button></div></form>
                 </div>
               </div>
-              <div class="ask">
-                <img src="./aslan.svg" alt="" width="34" height="34">
-                <div class="ask-text"><b class="ask-line">You ask Aslan</b><b class="ask-from">Aslan</b><span class="ask-line">“Reply to Sam. Ask how many guests and what flavor.”</span><span class="ask-status" role="status" data-thinking="Writing a reply" data-done="Draft ready. You check it and press send."></span></div>
-                <button class="ask-button">Ask Aslan</button>
-              </div>
+              <p class="demo-note"><b role="status">Press Enter to send your message.</b>Fictional chat. The people named aren’t involved and don’t endorse Aslan. Nothing is sent.</p>
             </article>
             <article class="meet" aria-label="Google Meet example" hidden>
-              <div class="scene" role="img" aria-label="A Google Meet call with Ana, Leo, Priya and you. In the call messages, Ana offers to call the supplier today and you offer to send the quote tomorrow.">
-                <div class="grid"><div class="tile ana-room talking"><svg class="cam ana" viewBox="0 0 48 48"><use href="#person-b"/></svg><span>Ana Costa</span><em><i></i><i></i><i></i></em></div><div class="tile leo-room"><svg class="cam leo" viewBox="0 0 48 48"><use href="#person-a"/></svg><span>Leo Park</span><em><svg class="ic"><use href="#i-micoff"/></svg></em></div><div class="tile priya-room"><svg class="cam priya" viewBox="0 0 48 48"><use href="#person-b"/></svg><span>Priya Shah</span><em><svg class="ic"><use href="#i-micoff"/></svg></em></div><div class="tile you-room"><svg class="cam you" viewBox="0 0 48 48"><use href="#person-a"/></svg><span>You</span><em><svg class="ic"><use href="#i-mic"/></svg></em></div></div>
-                <div class="call-chat"><h4>In-call messages <span>×</span></h4>
-                  <div><b>Ana Costa</b> <time>2:14 PM</time><br>I’ll call the supplier today.</div>
-                  <div><b>You</b> <time>2:15 PM</time><br>I’ll send the quote tomorrow.</div>
-                  <div class="late"><b>Leo Park</b> <time>2:16 PM</time><br>Great, thanks both!</div>
-                  <div class="call-input">Send a message <svg class="ic"><use href="#i-send"/></svg></div>
+              <div class="scene">
+                <div class="grid"><div class="tile dario-room talking"><img class="cam" src="./avatars/dario.svg" alt=""><span>Dario Amodei</span><em><i></i><i></i><i></i></em></div><div class="tile elon-room"><img class="cam" src="./avatars/elon.svg" alt=""><span>Elon Musk</span><em><svg class="ic"><use href="#i-micoff"/></svg></em></div><div class="tile sam-room"><img class="cam" src="./avatars/sam.svg" alt=""><span>Sam Altman</span><em><svg class="ic"><use href="#i-micoff"/></svg></em></div><div class="tile you-room"><svg class="cam you" viewBox="0 0 48 48"><use href="#person-a"/></svg><span>You</span><em><svg class="ic mic-on" aria-hidden="true"><use href="#i-mic"/></svg><svg class="ic mic-off" aria-hidden="true"><use href="#i-micoff"/></svg></em></div></div>
+                <div class="captions" role="group" aria-label="Live captions"><div class="lines" tabindex="0" aria-label="Caption text" role="group"><div><img class="av" src="./avatars/dario.svg" alt=""><p><b>Dario Amodei</b><span>So, who’s doing what?</span></p></div></div><button type="button" class="sample" data-caption="Aslan, what are the next steps?"><span aria-hidden="true">▶</span> Try “Aslan, what are the next steps?”</button></div>
+                <div class="call-chat"><h4>In-call messages <span aria-hidden="true">×</span></h4>
+                  <div class="call-log" role="log" tabindex="0" aria-label="In-call messages">
+                    <div><b>Dario Amodei</b> <time>2:14 PM</time><div class="text">I’ll call the supplier today.</div></div>
+                    <div><b>You</b> <time>2:15 PM</time><div class="text">I’ll send the quote tomorrow.</div></div>
+                  </div>
+                  <form class="call-input"><textarea rows="1" maxlength="300" aria-label="Message everyone in the call" placeholder="Send a message" enterkeyhint="send" autocomplete="off"></textarea><button type="submit" class="send" aria-label="Send message"><svg class="ic" aria-hidden="true"><use href="#i-send"/></svg></button></form>
                 </div>
-                <div class="controls"><span class="when">2:16 PM <i>|</i> Catch-up</span><div><span class="pair"><small>⌃</small><svg class="ic"><use href="#i-mic"/></svg></span><span class="pair"><small>⌃</small><svg class="ic"><use href="#i-cam"/></svg></span><span class="cc">CC</span><span><svg class="ic"><use href="#i-smile"/></svg></span><span><svg class="ic"><use href="#i-share"/></svg></span><span><svg class="ic"><use href="#i-hand"/></svg></span><span class="slim"><svg class="ic"><use href="#i-more"/></svg></span><span class="end"><svg class="ic"><use href="#i-hangup"/></svg></span></div><span class="side"><svg class="ic"><use href="#i-people"/></svg><svg class="ic on"><use href="#i-chat"/></svg></span></div>
-                <div class="notes"><div><img src="./aslan.svg" alt="" width="18" height="18"><b>Meeting notes</b></div><h5>Next steps</h5><span><i></i><b>Ana</b> calls the supplier<small>Today</small></span><span><i></i><b>You</b> send the quote<small>Tomorrow</small></span></div>
+                <div class="mic-ask" role="group" aria-label="Microphone" hidden><b>Talk to Aslan?</b><p id="mic-disclosure">Your browser may send audio to its speech service.</p><div><button type="button" class="mic-start" aria-describedby="mic-disclosure">Start listening</button><button type="button" class="mic-cancel">Not now</button></div></div>
+                <div class="controls"><span class="when">2:17 PM <i>|</i> Catch-up</span><div><span class="pair"><small aria-hidden="true">⌃</small><button type="button" class="mic" aria-label="Turn on microphone"><svg class="ic mic-on" aria-hidden="true"><use href="#i-mic"/></svg><svg class="ic mic-off" aria-hidden="true"><use href="#i-micoff"/></svg></button></span><span class="pair extra" aria-hidden="true"><small>⌃</small><svg class="ic"><use href="#i-cam"/></svg></span><button type="button" class="cc" aria-label="Captions" aria-pressed="true">CC</button><span class="extra" aria-hidden="true"><svg class="ic"><use href="#i-smile"/></svg></span><span class="extra" aria-hidden="true"><svg class="ic"><use href="#i-share"/></svg></span><span aria-hidden="true"><svg class="ic"><use href="#i-hand"/></svg></span><span class="slim" aria-hidden="true"><svg class="ic"><use href="#i-more"/></svg></span><span class="end" aria-hidden="true"><svg class="ic"><use href="#i-hangup"/></svg></span></div><span class="side" aria-hidden="true"><svg class="ic"><use href="#i-people"/></svg><svg class="ic on"><use href="#i-chat"/></svg></span></div>
               </div>
-              <div class="ask">
-                <img src="./aslan.svg" alt="" width="34" height="34">
-                <div class="ask-text"><b class="ask-line">You ask Aslan</b><b class="ask-from">Aslan</b><span class="ask-line">“Turn these messages into next steps.”</span><span class="ask-status" role="status" data-thinking="Finding next steps" data-done="Next steps ready for you to check." data-result="Ana calls the supplier today. You send the quote tomorrow."></span></div>
-                <button class="ask-button">Ask Aslan</button>
-              </div>
+              <p class="demo-note"><b role="status">Turn on the mic, or try the sample caption.</b>Fictional call. The people named aren’t involved and don’t endorse Aslan. If you turn on the mic, your browser may send audio to its speech service.</p>
             </article>
           </div>
-          <div class="demo-note">Simulated example with made-up people. Nothing is sent.</div>
         </section>
         <img data-dev hidden class="computer" src="./pairing.svg" width="600" height="424" alt="A smiling desktop computer connected by an orange cable to a web browser.">
       </div>
@@ -156,11 +153,10 @@
         <h2>Quick start</h2>
         <div class="steps" role="group" aria-label="Chrome setup steps">
           <button aria-controls="step-0"><b>0</b>Ready?</button>
-          <button aria-controls="step-1"><b>1</b>Install</button>
-          <button aria-controls="step-2"><b>2</b>Start</button>
-          <button aria-controls="step-3"><b>3</b>Load</button>
-          <button aria-controls="step-4"><b>4</b>Connect</button>
-          <button aria-controls="step-5"><b>5</b>Try it</button>
+          <button aria-controls="step-1"><b>1</b>Install &amp; setup</button>
+          <button aria-controls="step-2"><b>2</b>Chrome</button>
+          <button aria-controls="step-3"><b>3</b>Connect</button>
+          <button aria-controls="step-4"><b>4</b>Try it</button>
         </div>
       </div>
       <div class="walkthrough">
@@ -188,34 +184,45 @@
               <p id="hint" class="note"></p>
             </div>
             <div id="step-1" class="step" hidden>
-              <h3>Install Aslan in Terminal</h3>
-              <p>Open <strong>Terminal</strong>. Copy this command, paste it there and press <strong>Enter</strong>.</p>
+              <h3>Install and start Aslan</h3>
+              <p>Open <strong>Terminal</strong>. Paste this command and press <strong>Enter</strong>.</p>
               <div class="command"><span>Run</span><pre id="install">curl -fsSL https://minusxai.github.io/aslan/install.sh | sh</pre><button data-copy-target="install">Copy</button></div>
-              <details><summary>Where’s Terminal?</summary>
-                <p id="terminal-help"></p>
-              </details>
+              <p>When you see “Aslan is installed”, run this in the same window.</p>
+              <div class="command"><span>Run</span><pre id="bridge">~/.local/bin/aslan --web</pre><button data-copy-target="bridge">Copy</button></div>
+              <p>Aslan opens a page in your browser. Keep it and Terminal open.</p>
+              <details><summary>Where’s Terminal?</summary><p id="terminal-help"></p></details>
             </div>
             <div id="step-2" class="step" hidden>
-              <h3>Start Aslan in Terminal</h3>
-              <p>Paste this into the same window and press <strong>Enter</strong>. Leave Terminal open while you use Aslan.</p>
-              <div class="command"><span>Run</span><pre id="bridge">~/.local/bin/aslan --web</pre><button data-copy-target="bridge">Copy</button></div>
-              <p>Aslan opens a page in your browser and finds your AI tools. Keep that page open for step 4.</p>
+              <div data-stage="developer">
+                <h3>Turn on Developer mode</h3>
+                <p>Open a new Chrome tab. Paste this into the address bar and press <strong>Enter</strong>.</p>
+                <div class="command"><span>Open</span><pre id="chrome-url">chrome://extensions</pre><button data-copy-target="chrome-url">Copy</button></div>
+                <p>Turn on <strong>Developer mode</strong> in the top right.</p>
+              </div>
+              <div data-stage="load" hidden>
+                <h3>Click Load unpacked</h3>
+                <p>In the top left of Chrome’s Extensions page, click <strong>Load unpacked</strong>. A window opens so you can choose a folder.</p>
+              </div>
+              <div data-stage="folder" hidden>
+                <h3>Choose the extension folder</h3>
+                <p>In your home folder, open <strong>Aslan</strong>. Select <strong>extension</strong> and confirm. You should see Aslan on Chrome’s Extensions page.</p>
+                <p id="folder-help"></p>
+              </div>
             </div>
             <div id="step-3" class="step" hidden>
-              <h3>Add Aslan to Chrome</h3>
-              <p>Open a new Chrome tab. Paste this into the address bar and press <strong>Enter</strong>.</p>
-              <div class="command"><span>Open</span><pre id="chrome-url">chrome://extensions</pre><button data-copy-target="chrome-url">Copy</button></div>
-              <p>Turn on <strong>Developer mode</strong> and click <strong>Load unpacked</strong>. In your home folder, open <strong>Aslan</strong> and select the <strong>extension</strong> folder.</p>
+              <div data-stage="copy">
+                <h3>Copy your Chrome link</h3>
+                <p>Return to the page Aslan opened in step 1. Click <strong>Copy Chrome link</strong>.</p>
+                <p>Keep this link private. It works once and expires in five minutes.</p>
+              </div>
+              <div data-stage="paste" hidden>
+                <h3>Paste the link in Aslan</h3>
+                <p>On this tab in Chrome, click the puzzle piece beside the address bar, then <strong>Aslan</strong>.</p>
+                <p>Paste the link and click <strong>Connect</strong>. Look for <strong>WS connected</strong>.</p>
+              </div>
             </div>
             <div id="step-4" class="step" hidden>
-              <h3>Connect Aslan to Chrome</h3>
-              <p>On the page Aslan opened, click <strong>Copy Chrome link</strong>. Keep this link private. It works once and expires in five minutes.</p>
-              <p>Come back to this tab in Chrome. Click the puzzle piece next to the address bar, then <strong>Aslan</strong>. Paste the link and click <strong>Connect</strong>.</p>
-            </div>
-            <div id="step-5" class="step" hidden>
-              <h3>Try your first task</h3>
-              <p>In Aslan, click <strong>+ New Thread</strong>. Choose your AI and model, then click <strong>Create Thread</strong>. Paste this message and click <strong>Send</strong>.</p>
-              <div class="command"><span>Try</span><pre id="prompt">Write a friendly email telling a customer their order will arrive on Friday instead of Wednesday.</pre><button data-copy-target="prompt">Copy</button></div>
+              <div id="task-choices"></div>
               <details><summary>Can’t find your AI?</summary>
                 <p>Sign in to your AI tool and click <strong>Refresh</strong> on the Aslan page. If you use Claude Desktop, you’ll also need <a href="https://code.claude.com/docs/en/setup">Claude Code</a>.</p>
                 <p>If your AI appears there but not in Chrome, open <strong>Aslan Browser Companion → Configure</strong> and check which tools you’ve allowed.</p>
@@ -224,22 +231,11 @@
           </div>
           <div class="navigation">
             <button id="back" disabled>Back</button>
+            <span id="progress"></span>
             <button class="primary" id="next" disabled>Next →</button>
           </div>
         </div>
-        <div id="diagram" aria-label="Connection diagram">
-          <div class="node" id="local">
-            <svg viewBox="0 0 40 40" aria-hidden="true"><rect x="4" y="5" width="32" height="24" rx="4"/><path d="M16 29v6m8-6v6M11 35h18M12 13l4 4-4 4m8 0h8"/></svg>
-            <img id="mark" src="./aslan.svg" width="44" height="44" alt="">
-            <span id="local-label">Your computer</span>
-          </div>
-          <div class="edge"><span id="edge-label">Finds</span></div>
-          <div class="node" id="remote">
-            <svg viewBox="0 0 40 40" aria-hidden="true"><rect x="3" y="5" width="34" height="30" rx="4"/><path d="M3 14h34M9 10h1m4 0h1m-4 11h18m-18 6h9"/></svg>
-            <code id="code-sample" hidden>+</code>
-            <span id="remote-label">Chrome</span>
-          </div>
-        </div>
+        <div id="diagram" role="group" aria-label="Setup preview"></div>
       </div>
     </section>
 

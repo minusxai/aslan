@@ -1,0 +1,66 @@
+/* Pictures drawn by setup-preview.js. Every class starts with sp- and sits inside .setup-preview. */
+.setup-preview { width: 100%; min-width: 0; color: #152044; text-align: left }
+.setup-preview img { display: block; border: 0; border-radius: 0; object-fit: contain }
+
+.sp-ready { width: min(100%, 430px); container-type: inline-size }
+.sp-ready .sp-screen {
+  display: grid; align-content: center; gap: 22px; min-height: 250px; padding: 24px 14px;
+  background: linear-gradient(#fff, #e8edff); border: 7px solid #152044; border-radius: 16px;
+}
+.sp-ready .sp-stand { width: 26%; height: 20px; margin: auto; background: #152044; clip-path: polygon(16% 0, 84% 0, 88% 65%, 100% 65%, 100% 100%, 0 100%, 0 65%, 12% 65%) }
+.sp-ready .sp-computer { display: flex; align-items: center; justify-content: center; gap: 11px; font-size: 22px; font-weight: 700; line-height: 1.2 }
+.sp-ready .sp-computer img { width: 38px; height: 42px }
+.sp-ready .sp-monitor { width: 38px; height: 28px; border: 3px solid #4a5774; border-radius: 5px }
+.sp-ready .sp-apps { display: flex; flex-wrap: wrap; justify-content: center; gap: 14px 4px }
+.sp-ready .sp-app { width: 82px; display: grid; align-content: start; justify-items: center; gap: 7px; text-align: center }
+.sp-ready .sp-name { font-size: 13px; font-weight: 600; line-height: 1.2 }
+.sp-ready .sp-tile { display: grid; place-items: center; width: 52px; height: 52px; border-radius: 12px; background: #fff; box-shadow: 0 0 0 1px #15204414, 0 2px 5px #15204426 }
+.sp-ready .sp-tile img { width: 34px; height: 34px }
+.sp-ready :is([data-name="Codex"], [data-name="T3 Code"]) .sp-tile img { width: 52px; height: 52px }
+.sp-ready .sp-empty .sp-tile { background: none; box-shadow: none; border: 2px dashed #8794b8 }
+.sp-ready .sp-empty .sp-name { color: #4a5774 }
+.sp-ready .sp-other .sp-tile::before { content: "•••"; color: #4a5774; font-size: 15px; letter-spacing: 1px }
+@container (max-width: 300px) {
+  .sp-ready .sp-screen { padding-inline: 6px }
+  .sp-ready .sp-apps { column-gap: 0 }
+  .sp-ready .sp-app { width: 74px }
+}
+
+.sp-install { width: min(100%, 550px) }
+.sp-install .sp-terminal { overflow: hidden; border-radius: 11px; box-shadow: 0 0 0 1px #0005, 0 12px 28px #15204447 }
+.sp-install .sp-bar { position: relative; display: flex; align-items: center; justify-content: center; height: 32px; padding: 0 74px; font-size: 13px; font-weight: 600 }
+.sp-install .sp-title { overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
+.sp-install .sp-dots { position: absolute; display: flex; gap: 8px }
+.sp-install .sp-dots i { width: 12px; height: 12px; border-radius: 50% }
+.sp-install .sp-output { padding: 10px 12px 12px; font: 12.5px/1.5 ui-monospace, Menlo, Consolas, monospace }
+.sp-install .sp-line { position: relative; min-height: 1.5em; white-space: pre-wrap; word-break: break-all }
+.sp-install .sp-hidden, .sp-install .sp-rest { visibility: hidden }
+.sp-install .sp-cursor { display: inline-block; width: .6em; height: 1.2em; margin-right: -.6em; vertical-align: -.22em; background: currentColor; opacity: .75 }
+.sp-install .sp-floating { position: absolute; margin-top: .15em }
+.sp-install .sp-idle { animation: sp-blink 1.1s steps(1) infinite }
+@keyframes sp-blink { 50% { opacity: 0 } }
+
+.sp-install .sp-mac { background: #1e1e1e; color: #f2f2f2 }
+.sp-install .sp-mac .sp-bar { background: #38383a; color: #d2d2d4 }
+.sp-install .sp-mac .sp-dots { left: 11px }
+.sp-install .sp-mac i:nth-child(1) { background: #ff5f57 }
+.sp-install .sp-mac i:nth-child(2) { background: #febc2e }
+.sp-install .sp-mac i:nth-child(3) { background: #28c840 }
+
+.sp-install .sp-linux { background: #300a24; color: #fff }
+.sp-install .sp-linux .sp-bar { background: #2c2c2c; color: #f2f2f2 }
+.sp-install .sp-linux .sp-dots { right: 9px; gap: 7px }
+.sp-install .sp-linux i { display: grid; place-items: center; width: 17px; height: 17px; background: #484848; font: 11px/1 sans-serif }
+.sp-install .sp-linux i:nth-child(1)::before { content: "–" }
+.sp-install .sp-linux i:nth-child(2)::before { content: ""; width: 6px; height: 6px; border: 1px solid }
+.sp-install .sp-linux i:nth-child(3)::before { content: "×"; font-size: 14px }
+.sp-install .sp-user { color: #8ae234 }
+.sp-install .sp-path { color: #83aee0 }
+
+.sp-install .sp-replay { display: block; margin: 10px auto 0; padding: 5px 11px; font-size: 14px; color: #364dea; background: #fff; border: 1px solid #cfd7ef; border-radius: 8px; visibility: hidden }
+.sp-install .sp-replay:hover { background: #e9edff }
+.sp-install .sp-shown { visibility: visible }
+@media (prefers-reduced-motion: reduce) {
+  .sp-install .sp-idle { animation: none }
+  .sp-install .sp-replay { display: none }
+}
