@@ -13,7 +13,7 @@
   <link rel="stylesheet" href="./chrome-guide.css">
   <script src="./chrome-guide.js" defer></script>
   <link rel="stylesheet" href="./try-tasks.css">
-  <script src="./try-tasks.js" defer></script>
+  <script src="./try-tasks.js?v=3" defer></script>
   <script src="./speech.js" defer></script>
   <script src="./protocol.js?v=guide" defer></script>
   <script src="./copy.js" defer></script>
@@ -48,8 +48,8 @@
           </div>
         </div>
         <section class="examples" data-chrome aria-label="Interactive examples of tasks for Aslan">
-          <link rel="stylesheet" href="./examples.css?v=2">
-          <script src="./examples.js" defer></script>
+          <link rel="stylesheet" href="./examples.css?v=3">
+          <script src="./examples.js?v=3" defer></script>
           <svg width="0" height="0" class="sprite" aria-hidden="true"><defs>
 <symbol id="i-home" viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/></symbol>
 <symbol id="i-chat" viewBox="0 0 24 24"><path d="M4 5h16v12H10l-4 3v-3H4z"/></symbol>
@@ -70,7 +70,6 @@
 <symbol id="i-send" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M3 4l19 8-19 8 2.5-7L14 12l-8.5-1z"/></symbol>
 <symbol id="i-hangup" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M12 8.5c-4 0-7.5 1.3-10 3.7-.5.5-.5 1.2 0 1.7l2.3 2.3c.5.5 1.2.5 1.7.1l2.3-1.7c.4-.3.6-.7.6-1.1v-2.3a11 11 0 016.2 0v2.3c0 .4.2.8.6 1.1l2.3 1.7c.5.4 1.2.4 1.7-.1l2.3-2.3c.5-.5.5-1.2 0-1.7-2.5-2.4-6-3.7-10-3.7z"/></symbol>
 <symbol id="person-a" viewBox="0 0 48 48"><path fill="var(--top)" d="M6 50q0-15 18-15t18 15z"/><path fill="var(--skin)" d="M19 28h10v8q-5 5-10 0z"/><ellipse fill="var(--skin)" cx="24" cy="21" rx="9" ry="10.5"/><path fill="var(--hair)" d="M14 21Q12 8 24 8t10 13l-2-1q0-5-4-6-6 2-12 1-1 2-2 6z"/><path d="M20.5 21v1m7-1v1" stroke="#2b2020" stroke-width="1.6" stroke-linecap="round"/><path d="M20.5 26q3.5 3 7 0" fill="none" stroke="#7b3528" stroke-width="1.4" stroke-linecap="round"/></symbol>
-<symbol id="person-b" viewBox="0 0 48 48"><path fill="var(--hair)" d="M13 36Q10 7 24 7t11 29z"/><path fill="var(--top)" d="M6 50q0-15 18-15t18 15z"/><path fill="var(--skin)" d="M19.5 28h9v8q-4.5 5-9 0z"/><ellipse fill="var(--skin)" cx="24" cy="21.5" rx="8.5" ry="10"/><path fill="var(--hair)" d="M14.5 23Q13 9 24 9t9.5 14q-2-7-7-10-4 7-12 10z"/><path d="M20.5 21.5v1m7-1v1" stroke="#2b2020" stroke-width="1.6" stroke-linecap="round"/><path d="M20.5 26.5q3.5 3 7 0" fill="none" stroke="#7b3528" stroke-width="1.4" stroke-linecap="round"/></symbol>
 </defs></svg>
           <div class="example-bar">
             <button class="example-tab" aria-pressed="true" data-url="app.slack.com/client/shop-floor"><svg viewBox="0 0 24 24" aria-hidden="true"><g><path fill="#e01e5a" d="M5.042 15.165a2.528 2.528 0 0 1-2.52 2.523A2.528 2.528 0 0 1 0 15.165a2.527 2.527 0 0 1 2.522-2.52h2.52zm1.271 0a2.527 2.527 0 0 1 5.042 0v6.313a2.528 2.528 0 0 1-5.042 0z"/><path fill="#36c5f0" d="M8.834 5.042a2.528 2.528 0 1 1 2.521-2.52v2.52zm0 1.271a2.528 2.528 0 0 1 0 5.042H2.522a2.528 2.528 0 0 1 0-5.042z"/></g><g transform="rotate(180 12 12)"><path fill="#2eb67d" d="M5.042 15.165a2.528 2.528 0 0 1-2.52 2.523A2.528 2.528 0 0 1 0 15.165a2.527 2.527 0 0 1 2.522-2.52h2.52zm1.271 0a2.527 2.527 0 0 1 5.042 0v6.313a2.528 2.528 0 0 1-5.042 0z"/><path fill="#ecb22e" d="M8.834 5.042a2.528 2.528 0 1 1 2.521-2.52v2.52zm0 1.271a2.528 2.528 0 0 1 0 5.042H2.522a2.528 2.528 0 0 1 0-5.042z"/></g></svg>Slack</button>
@@ -89,15 +88,15 @@
                   <h4>▾ Channels</h4>
                   <div class="chan bold"><i>#</i><span>news</span></div><div class="chan bold"><i>#</i><span>deliveries</span><u>2</u></div><div class="chan on"><i>#</i><span>shop-floor</span></div><div class="chan"><i>#</i><span>studio</span></div><div class="chan"><i>#</i><span>weekend-shifts</span></div>
                   <h4>▾ Direct messages</h4>
-                  <div class="chan"><img class="av" src="./avatars/sam.svg" alt=""><span>Sam Altman</span></div><div class="chan"><img class="av" src="./avatars/elon.svg" alt=""><span>Elon Musk</span></div>
+                  <div class="chan"><i class="av portrait sam" aria-hidden="true"></i><span>Sam Altman</span></div><div class="chan"><i class="av portrait elon" aria-hidden="true"></i><span>Elon Musk</span></div>
                 </div>
                 <div class="slack-main">
                   <div class="slack-head"><b># shop-floor</b><span><svg class="ic"><use href="#i-people"/></svg>8</span></div>
                   <div class="slack-tabs" aria-hidden="true"><b>Messages</b><span>Files</span><span>+</span></div>
                   <div class="feed" role="log" tabindex="0" aria-label="Messages in shop-floor">
                     <div class="day"><span>Today ⌄</span></div>
-                    <div class="msg"><img class="av" src="./avatars/sam.svg" alt=""><div><b>Sam Altman</b> <time>9:41 AM</time><div>Last blue mug just sold! 🎉</div><div class="react"><span>🙌 4</span><span>💙 2</span></div></div></div>
-                    <div class="msg"><img class="av" src="./avatars/elon.svg" alt=""><div><b>Elon Musk</b> <time>9:43 AM</time><div>Nice! What should we tell people who ask? The next delivery is Friday.</div></div></div>
+                    <div class="msg"><i class="av portrait sam" aria-hidden="true"></i><div><b>Sam Altman</b> <time>9:41 AM</time><div>Last blue mug just sold! 🎉</div><div class="react"><span>🙌 4</span><span>💙 2</span></div></div></div>
+                    <div class="msg"><i class="av portrait elon" aria-hidden="true"></i><div><b>Elon Musk</b> <time>9:43 AM</time><div>Nice! What should we tell people who ask? The next delivery is Friday.</div></div></div>
                   </div>
                   <form class="composer"><div class="format" aria-hidden="true"><b>B</b><i>I</i><s>S</s><span>🔗</span><span>≔</span></div><textarea rows="1" maxlength="300" aria-label="Message shop-floor" placeholder="Message #shop-floor" enterkeyhint="send" autocomplete="off"></textarea><div class="tools"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg><span aria-hidden="true">Aa</span><svg class="ic" aria-hidden="true"><use href="#i-smile"/></svg><button type="button" class="insert-mention" aria-label="Mention Aslan">@</button><button type="submit" class="send" aria-label="Send message"><svg class="ic" aria-hidden="true"><use href="#i-send"/></svg></button></div></form>
                 </div>
@@ -111,10 +110,10 @@
                   <div class="wa-title">WhatsApp <svg class="ic"><use href="#i-plus"/></svg><svg class="ic"><use href="#i-more"/></svg></div>
                   <div class="wa-search"><svg class="ic"><use href="#i-search"/></svg>Search or start a new chat</div>
                   <div class="pills"><span class="on">All</span><span>Unread</span><span>Groups</span></div>
-                  <div class="row on"><span class="av group"><svg class="ic" aria-hidden="true"><use href="#i-people"/></svg></span><div><b>Bakery team</b><time>10:24</time><span>Elon: What should we ask?</span></div></div><div class="row unread"><img class="av" src="./avatars/sam.svg" alt=""><div><b>Sam Altman</b><time>10:02</time><span>Flour is here</span><u>1</u></div></div><div class="row"><svg class="av jo" viewBox="0 0 48 48"><use href="#person-a"/></svg><div><b>Jo Rivera</b><time>9:58</time><span>Could you make a cake…</span></div></div><div class="row"><svg class="av ana" viewBox="0 0 48 48"><use href="#person-b"/></svg><div><b>Ana Costa</b><time>Yesterday</time><span>See you Monday!</span></div></div>
+                  <div class="row on"><span class="av group"><svg class="ic" aria-hidden="true"><use href="#i-people"/></svg></span><div><b>Bakery team</b><time>10:24</time><span>Elon: What should we ask?</span></div></div><div class="row unread"><i class="av portrait sam" aria-hidden="true"></i><div><b>Sam Altman</b><time>10:02</time><span>Flour is here</span><u>1</u></div></div><div class="row"><svg class="av jo" viewBox="0 0 48 48"><use href="#person-a"/></svg><div><b>Jo Rivera</b><time>9:58</time><span>Could you make a cake…</span></div></div><div class="row"><i class="av portrait demis" aria-hidden="true"></i><div><b>Demis Hassabis</b><span>See you Monday!</span></div></div>
                 </div>
                 <div class="wa-chat">
-                  <div class="wa-head"><span class="av group"><svg class="ic" aria-hidden="true"><use href="#i-people"/></svg></span><div><b>Bakery team</b><small>Sam, Elon, Dario, You</small></div><svg class="ic"><use href="#i-cam"/></svg><svg class="ic"><use href="#i-phone"/></svg><svg class="ic"><use href="#i-more"/></svg></div>
+                  <div class="wa-head"><span class="av group"><svg class="ic" aria-hidden="true"><use href="#i-people"/></svg></span><div><b>Bakery team</b><small>Sam, Elon, Dario, Aslan, You</small></div><svg class="ic"><use href="#i-cam"/></svg><svg class="ic"><use href="#i-phone"/></svg><svg class="ic"><use href="#i-more"/></svg></div>
                   <div class="wall" role="log" tabindex="0" aria-label="Messages in Bakery team">
                     <div class="wa-day">Today</div>
                     <div class="bubble in"><b class="from">Dario Amodei</b><div class="text">Jo would like a birthday cake for Saturday 🍰</div><time>10:21</time></div>
@@ -128,8 +127,8 @@
             </article>
             <article class="meet" aria-label="Google Meet example" hidden>
               <div class="scene">
-                <div class="grid"><div class="tile dario-room talking"><img class="cam" src="./avatars/dario.svg" alt=""><span>Dario Amodei</span><em><i></i><i></i><i></i></em></div><div class="tile elon-room"><img class="cam" src="./avatars/elon.svg" alt=""><span>Elon Musk</span><em><svg class="ic"><use href="#i-micoff"/></svg></em></div><div class="tile sam-room"><img class="cam" src="./avatars/sam.svg" alt=""><span>Sam Altman</span><em><svg class="ic"><use href="#i-micoff"/></svg></em></div><div class="tile you-room"><svg class="cam you" viewBox="0 0 48 48"><use href="#person-a"/></svg><span>You</span><em><svg class="ic mic-on" aria-hidden="true"><use href="#i-mic"/></svg><svg class="ic mic-off" aria-hidden="true"><use href="#i-micoff"/></svg></em></div></div>
-                <div class="captions" role="group" aria-label="Live captions"><div class="lines" tabindex="0" aria-label="Caption text" role="group"><div><img class="av" src="./avatars/dario.svg" alt=""><p><b>Dario Amodei</b><span>So, who’s doing what?</span></p></div></div><button type="button" class="sample" data-caption="Aslan, what are the next steps?"><span aria-hidden="true">▶</span> Try “Aslan, what are the next steps?”</button></div>
+                <div class="grid"><div class="tile dario-room talking"><i class="cam portrait dario" aria-hidden="true"></i><span>Dario Amodei</span><em><i></i><i></i><i></i></em></div><div class="tile demis-room"><i class="cam portrait demis" aria-hidden="true"></i><span>Demis Hassabis</span><em><svg class="ic"><use href="#i-micoff"/></svg></em></div><div class="tile sam-room"><i class="cam portrait sam" aria-hidden="true"></i><span>Sam Altman</span><em><svg class="ic"><use href="#i-micoff"/></svg></em></div><div class="tile you-room"><svg class="cam you" viewBox="0 0 48 48"><use href="#person-a"/></svg><span>You</span><em><svg class="ic mic-on" aria-hidden="true"><use href="#i-mic"/></svg><svg class="ic mic-off" aria-hidden="true"><use href="#i-micoff"/></svg></em></div></div>
+                <div class="captions" role="group" aria-label="Live captions"><div class="lines" tabindex="0" aria-label="Caption text" role="group"><div><i class="av portrait dario" aria-hidden="true"></i><p><b>Dario Amodei</b><span>So, who’s doing what?</span></p></div></div><button type="button" class="sample" data-caption="Aslan, what are the next steps?"><span aria-hidden="true">▶</span> Try “Aslan, what are the next steps?”</button></div>
                 <div class="call-chat"><h4>In-call messages <span aria-hidden="true">×</span></h4>
                   <div class="call-log" role="log" tabindex="0" aria-label="In-call messages">
                     <div><b>Dario Amodei</b> <time>2:14 PM</time><div class="text">I’ll call the supplier today.</div></div>

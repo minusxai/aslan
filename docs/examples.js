@@ -65,7 +65,7 @@
     return element;
   };
   // Everything typed or heard is added as text, never as HTML.
-  const withMentions = (text) => text.split(/(@aslan\b)/i).map((part, i) => i % 2 ? make("span", "mention", part) : part);
+  const withMentions = (text) => text.split(/(^|[^\w])(@aslan\b)/i).map((part, i) => i % 3 === 2 ? make("span", "mention", part) : part);
 
   // Adds one message to a scene and returns the element that holds its text.
   function post(scene, person, ...content) {
@@ -90,10 +90,13 @@
     setTimeout(() => {
       const result = answer(demos[scene.className], text);
       body.replaceChildren(result);
+      if (caption) {
+        addCaption("Aslan", result);
+        say(scene, micWanted ? "Simulated reply from Aslan. Still listening." : "Simulated reply from Aslan. The microphone is off.");
+      }
+      suggest(scene);
       const log = scene.querySelector("[role=log]");
       log.scrollTop = log.scrollHeight;
-      if (caption) addCaption("Aslan", result);
-      suggest(scene);
     }, 1100);
   }
 
@@ -215,7 +218,7 @@
     liveLine = null;
     heardName = false;
     showMic("off");
-    say(meet, (message || "The microphone didn’t start.") + " You can type to Aslan or try the sample.");
+    say(meet, message || "The microphone didn’t start. Try typing instead.");
   }
   function onState(state, message) {
     if (state === "error") {
@@ -263,7 +266,7 @@
       });
       speech.start();
     } catch {
-      micFailed("Live captions aren’t available in this browser.");
+      micFailed("Voice input isn’t available here. Try typing instead.");
     }
   };
   cc.onclick = () => showCaptions(captions.hidden);

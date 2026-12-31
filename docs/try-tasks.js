@@ -8,7 +8,6 @@
     { id: "mango", emoji: "🥭", label: "@mango" },
     { id: "pineapple", emoji: "🍍", label: "@pineapple" },
     { id: "peach", emoji: "🍑", label: "@peach" },
-    { id: "lemon", emoji: "🍋", label: "@lemon" },
   ];
 
   const ICONS = {
@@ -213,7 +212,7 @@
           null,
           "Quick note that your order will now arrive on Friday instead of Wednesday. Sorry for the short delay — no action is needed on your end."
         ),
-        el("p", null, "Thanks for your patience,\nJuniper Pottery")
+        el("p", null, "Thanks for your patience,", el("br"), "Juniper Pottery")
       ),
       el(
         "div",
