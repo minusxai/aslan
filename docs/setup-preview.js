@@ -86,7 +86,7 @@
       ["Local Control Panel: http://127.0.0.1:4311/?token=…", 900],
     ] : [
       [install, 500, true],
-      [`Downloading Aslan v0.1.4 for ${build}...`, 450],
+      [`Downloading Aslan v0.1.5 for ${build}...`, 450],
       ["Checking the download...", 1000],
       [`aslan-${build}.tar.gz: OK`, 450],
       ["Aslan is installed. To start it, run:", 550],

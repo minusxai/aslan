@@ -26,7 +26,7 @@
       <div class="cg-ext-main">
         <div class="cg-empty">Find extensions and themes in the<br><u>Chrome Web Store</u></div>
         <div class="cg-installed"><b>All extensions</b>
-          <div class="cg-card"><div>${logo}<span><b>Aslan</b> <small>0.1.4</small><br>Generic browser companion for Aslan</span></div><div><span class="cg-pill">Details</span><span class="cg-pill">Remove</span><span class="cg-switch cg-switch-on"></span></div></div>
+          <div class="cg-card"><div>${logo}<span><b>Aslan</b> <small>0.1.5</small><br>Generic browser companion for Aslan</span></div><div><span class="cg-pill">Details</span><span class="cg-pill">Remove</span><span class="cg-switch cg-switch-on"></span></div></div>
         </div>
       </div>
     </div>`;
@@ -39,7 +39,7 @@
       <div class="cg-files"><div class="cg-places"><span class="cg-here">${icon("home")}Home</span><span>${icon("desk")}Desktop</span><span>${icon("doc")}Documents</span><span>${icon("down")}Downloads</span></div>
         <div class="cg-list"><span class="cg-path">${os === "windows" ? "This PC › Users › you" : "Home"}<span class="cg-in-aslan"> › <b>Aslan</b></span></span>
           <div class="cg-home">${row("Aslan", "aslan")}${row("Desktop")}${row("Documents")}</div>
-          <div class="cg-aslan">${row("extension", "extension")}${os === "windows" ? "" : row("v0.1.4-" + (os === "linux" ? "Linux-x86_64" : "Darwin-arm64"))}</div>
+          <div class="cg-aslan">${row("extension", "extension")}${os === "windows" ? "" : row("v0.1.5-" + (os === "linux" ? "Linux-x86_64" : "Darwin-arm64"))}</div>
         </div></div>
       ${os === "linux" ? "" : `<div class="cg-picker-foot">${buttons}</div>`}
     </div>`;

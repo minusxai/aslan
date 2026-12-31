@@ -275,7 +275,6 @@ button.workspace { width: 100%; text-align: left }
 .call-chat .panel-tabs [aria-pressed=true]:hover { color: #062e6f }
 .panel-tabs .close { width: 26px; height: 26px }
 .panel-tabs .close .ic { width: 13px }
-.scene:has(> .call-chat[hidden]) > :is(.grid, .captions) { grid-column: 1 / -1 }
 .people { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 2px; margin-inline: -6px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #5c5f61 transparent }
 .people > * { flex: none; display: flex; align-items: center; gap: 9px; padding: 5px 6px; border-radius: 9px; text-align: left; font-weight: 400 }
 .people button:hover { background: #333537 }
@@ -360,7 +359,12 @@ button.workspace { width: 100%; text-align: left }
   @keyframes appear { from { opacity: 0 } }
   @keyframes blink { 50% { opacity: .15 } }
 }
+/* Small calls have no button to reopen the side panel, so it always shows there. */
+@container demo (min-width: 530.02px) {
+  .scene:has(> .call-chat[hidden]) > :is(.grid, .captions) { grid-column: 1 / -1 }
+}
 @container demo (max-width: 530px) {
+  .call-chat[hidden] { display: flex !important }
   .slack .scene { grid-template-columns: 0 124px minmax(0, 1fr) }
   .slack-rail { visibility: hidden }
   .slack-side { border-radius: 0 }

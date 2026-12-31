@@ -374,7 +374,7 @@
       box.style.maxHeight = below + "px";
     }
     box.onfocusout = ({ relatedTarget }) => {
-      if (relatedTarget && !box.contains(relatedTarget) && relatedTarget !== anchor) closePop();
+      if (!pointing && relatedTarget && !box.contains(relatedTarget) && relatedTarget !== anchor) closePop();
     };
     if (takeFocus) box.querySelector("button, input")?.focus({ preventScroll: true });
   }
@@ -388,7 +388,14 @@
     return element;
   }
   const note = (text) => make("p", "hint", text);
+  // Safari never focuses a clicked button. Focus jumps to the demo around it instead, before the click arrives.
+  // So while a pointer is down, only its position decides whether the menu closes, and the click tells us the opener.
+  let pointing = false;
+  let pressed;
+  examples.addEventListener("click", ({ target }) => { pressed = target.closest("button"); }, true);
+  for (const type of ["pointerup", "pointercancel"]) document.addEventListener(type, () => { pointing = false; }, true);
   document.addEventListener("pointerdown", ({ target }) => {
+    pointing = true;
     if (pop && !pop.box.contains(target) && !pop.anchor.contains(target)) closePop();
   }, true);
 
@@ -406,7 +413,7 @@
   function openLayer(scene, className, label, nodes, onclose) {
     closePop();
     closeLayer(false);
-    const opener = document.activeElement;
+    const opener = pressed?.isConnected ? pressed : document.activeElement;
     const box = make("div", "layer " + className, ...nodes);
     box.setAttribute("role", "dialog");
     box.setAttribute("aria-label", label);
@@ -1565,7 +1572,7 @@
     say(meet, camera ? "Demo camera on." : "Demo camera off.");
   }
   const cameraButton = tool("cam-button", "Turn off camera", toggleCamera, icon("cam"));
-  const cameraEffects = (anchor = moreButton) => popover(anchor, "Background effects", [
+  const cameraEffects = (anchor = moreButton) => popover(anchor, "Camera effects", [
     ...["None", "Sunset", "Garden"].map((name) => item(name === "None" ? "No effect" : name, () => {
       effect = name;
       you.dataset.effect = name.toLowerCase();
@@ -1573,7 +1580,7 @@
     }, effect === name)),
     note("Your real camera isn’t used.")
   ]);
-  const cameraMenu = tool("chevron", "Background effects", () => cameraEffects(cameraMenu), "⌃");
+  const cameraMenu = tool("chevron", "Camera effects", () => cameraEffects(cameraMenu), "⌃");
   const micMenu = tool("chevron", "Microphone options", () => {
     micAsk.hidden = true;
     popover(micMenu, "Microphone options", [
@@ -1625,7 +1632,7 @@
   shareButton.setAttribute("aria-pressed", "false");
   const moreButton = control("more", "More options", () => popover(moreButton, "More options", [
     item(camera ? "Turn off camera" : "Turn on camera", toggleCamera),
-    item("Background effects", () => cameraEffects()),
+    item("Camera effects", () => cameraEffects()),
     item("Send a reaction", () => reactMenu(moreButton)),
     item("Share a screen", () => shareMenu(moreButton)),
     item(grid.classList.contains("pinned") ? "Show everyone equally" : "Focus on Dario", () => {

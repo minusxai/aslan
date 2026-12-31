@@ -41,11 +41,11 @@ Sharing a model does not share past chats. An explicit thread grant lets Chrome 
 
 | Feature | macOS (Apple Silicon & Intel) | Linux (`ubuntu-latest` CI) | Windows |
 |---|---|---|---|
-| **Rust CLI & Daemon Build (`aslan`)** | Supported & tested | Supported & tested in CI | Planned (v0.2 — current platform layer uses Unix `flock`/`pgid` and `/bin/sh`) |
-| **Daemon & Outbound WSS** | Supported & tested | Supported & verified in CI (cross-language E2E) | Planned (v0.2) |
-| **Local Providers (`codex`, `claude`, `ollama`, `openai-http`, `pi`, `agy`, `t3`)** | Supported (Ollama / OpenAI-HTTP `tools_only`; CLI harnesses when installed) | Supported (Ollama / OpenAI-HTTP `tools_only`; CLI harnesses when installed) | Planned (v0.2) |
-| **Chrome Extension (`apps/extension` + Native Messaging)** | Supported (unpacked + `aslan ext install-host`) | Supported (unpacked + `aslan ext install-host`) | Planned (v0.2) |
-| **OS User Service (`aslan service install`)** | Supported (`launchd` LaunchAgent) | Supported (`systemd --user`) | Planned (v0.2) |
+| **Rust CLI & Daemon Build (`aslan`)** | Supported & tested | Supported & tested in CI | Windows x64 (`aslan.exe`) |
+| **Daemon & Outbound WSS** | Supported & tested | Supported & verified in CI (cross-language E2E) | Supported |
+| **Local Providers (`codex`, `claude`, `ollama`, `openai-http`, `pi`, `agy`, `t3`)** | Supported (Ollama / OpenAI-HTTP `tools_only`; CLI harnesses when installed) | Supported (Ollama / OpenAI-HTTP `tools_only`; CLI harnesses when installed) | Requires the corresponding Windows CLI or local service |
+| **Chrome Extension (`apps/extension` + Native Messaging)** | Supported (unpacked + `aslan ext install-host`) | Supported (unpacked + `aslan ext install-host`) | Unpacked extension or optional per-user native messaging host |
+| **OS User Service (`aslan service install`)** | Supported (`launchd` LaunchAgent) | Supported (`systemd --user`) | Per-user Startup folder at sign-in |
 
 ## Quick Start
 
@@ -59,6 +59,16 @@ curl -fsSL https://minusxai.github.io/aslan/install.sh | sh
 
 [Inspect the installer](docs/install.sh) or [download a release](https://github.com/minusxai/aslan/releases/latest).
 The CLI goes in `~/.local/bin`. Follow the printed PATH instructions if needed.
+
+On 64-bit Intel or AMD Windows PCs, open PowerShell and run
+
+```powershell
+irm https://minusxai.github.io/aslan/install.ps1 | iex
+```
+
+The [PowerShell installer](docs/install.ps1) puts Aslan in your home folder. Start it with
+`& "$HOME\Aslan\aslan.exe" --web` and leave PowerShell open. For other commands below,
+replace `aslan` with `& "$HOME\Aslan\aslan.exe"`.
 
 <details>
 <summary>Install from source</summary>
@@ -125,7 +135,7 @@ bash packages/scripts/verify.sh --check
 | `apps/extension/` | Generic MV3 Chrome extension speaking standard Aslan JSON-RPC 2.0 over `/aslan/ws`, plus `userScripts` & `localPipe` |
 | `packages/scripts/verify.sh` | Repeatable local CI check (Rust + Charon/Aeneas + Lean 4 + TypeScript + Chrome ext + cross-language E2E) |
 | `packages/scripts/e2e-cli-consumer.mjs` | Cross-language E2E test exercising the real `aslan` Rust binary against `@aslan/consumer` |
-| `.github/workflows/ci.yml` | GitHub Actions CI (macOS + Linux Rust builds/tests, clean Home startup, TS + extension tests, cross-language E2E, Lean 4 proofs & axiom audit) |
+| `.github/workflows/ci.yml` | GitHub Actions CI (macOS, Linux and Windows Rust builds/tests, clean Home startup, TS + extension tests, cross-language E2E, Lean 4 proofs & axiom audit) |
 
 ## License
 

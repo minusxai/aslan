@@ -14,8 +14,6 @@ function updateSetup() {
   const mac = os.value === "mac";
   const windows = os.value === "windows";
   const supported = windows || mac || os.value === "linux";
-  byId("windows-preview").hidden = byId("preview-install").hidden = !windows;
-  document.querySelectorAll("#step-1 button[data-copy-target]").forEach(button => button.hidden = windows);
   document.querySelectorAll("[data-shell]").forEach(label => label.textContent = windows ? "PowerShell" : "Terminal");
   byId("install").textContent = windows ? "irm https://minusxai.github.io/aslan/install.ps1 | iex" : unixInstall;
   byId("bridge").textContent = windows ? String.raw`& "$HOME\Aslan\aslan.exe" --web` : unixStart;
@@ -34,7 +32,7 @@ function updateSetup() {
   byId("ai-check").textContent = !selected.includes("Ollama") ? signIn + "." :
     accounts.length ? signIn + " and started Ollama with a model." : "Ollama is running with a model.";
   byId("hint").textContent = !supported ?
-    "Use a Mac or Linux computer to install Aslan, or try the demo here without installing anything." :
+    "Use a Mac, a Windows PC or a Linux computer to install Aslan, or try the demo here without installing anything." :
     hints.join(" ") || "Aslan finds supported AI tools automatically.";
   byId("terminal-help").textContent = windows ? "Open Start, type “PowerShell” and press Enter." : mac ? "Press Command + Space, type “Terminal” and press Return." : "Search your apps for “Terminal”.";
   const ready = supported && byId("chrome-ready").checked && byId("signed").checked;
