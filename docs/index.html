@@ -7,8 +7,8 @@
   <meta name="description" content="Bring your AI assistant into Chrome. Draft customer replies, compare quotes and turn notes into a to-do list with Aslan.">
   <link rel="icon" href="./aslan.svg">
   <link rel="stylesheet" href="./theme.css">
-  <link rel="stylesheet" href="./protocol.css?v=simple">
-  <script src="./protocol.js?v=simple" defer></script>
+  <link rel="stylesheet" href="./protocol.css?v=ready">
+  <script src="./protocol.js?v=ready" defer></script>
   <script src="./copy.js" defer></script>
 </head>
 <body>
@@ -48,6 +48,7 @@
       <div class="section-head">
         <h2>Quick start</h2>
         <div class="steps" role="group" aria-label="Chrome setup steps">
+          <button aria-controls="step-0"><b>0</b>Ready?</button>
           <button aria-controls="step-1"><b>1</b>Install</button>
           <button aria-controls="step-2"><b>2</b>Start</button>
           <button aria-controls="step-3"><b>3</b>Load</button>
@@ -58,13 +59,24 @@
       <div class="walkthrough">
         <div class="story">
           <div aria-live="polite">
-            <div id="step-1" class="step">
+            <div id="step-0" class="step">
+              <h3>Before you start</h3>
+              <div class="choices">
+                <label>My computer<select id="os"><option value="mac">Mac</option><option value="linux">Linux</option><option value="other">Other</option></select></label>
+                <label>My AI<select id="ai"><option value="">Choose your AI</option><option>Codex</option><option>Claude Code</option><option>Antigravity</option><option>Ollama</option><option>Other</option></select></label>
+              </div>
+              <div id="checks">
+                <label><input type="checkbox">I have Google Chrome installed.</label>
+                <label><input type="checkbox" id="signed"><span id="ai-check">I’m signed in to my AI tool on this computer.</span></label>
+              </div>
+              <p id="hint" class="note"></p>
+            </div>
+            <div id="step-1" class="step" hidden>
               <h3>Install Aslan in Terminal</h3>
-              <p>Use Chrome on a Mac or Linux computer. Sign in to a supported app like Codex or Claude Code first.</p>
               <p>Open <strong>Terminal</strong>. Copy this command, paste it there and press <strong>Enter</strong>.</p>
               <div class="command"><span>Run</span><pre id="install">curl -fsSL https://minusxai.github.io/aslan/install.sh | sh</pre><button data-copy-target="install">Copy</button></div>
               <details><summary>Where’s Terminal?</summary>
-                <p>On a Mac, press Command + Space, type “Terminal” and press Return. On Linux, search your apps for “Terminal”.</p>
+                <p id="terminal-help"></p>
               </details>
             </div>
             <div id="step-2" class="step" hidden>

@@ -205,3 +205,10 @@ figure img { width: 100%; height: auto; display: block; border: 1px solid #bcc8e
 @media (max-width: 620px) {
   .chrome-hero { font-size: clamp(36px, 10.6vw, 50px) }
 }
+.choices { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin: 18px 0 }
+.choices label { font-size: 14px; font-weight: 600; min-width: 0 }
+.choices select { display: block; width: 100%; margin-top: 5px; padding: 9px; border: 1px solid var(--line); border-radius: 8px; background: white; font: inherit; color: var(--ink) }
+#checks label { display: flex; gap: 10px; align-items: flex-start; margin: 10px 0; cursor: pointer }
+#checks input { flex: none; width: 18px; height: 18px; margin: 3px 0; accent-color: var(--blue) }
+#next:disabled { opacity: .5; cursor: default }
+.steps { flex-wrap: wrap }

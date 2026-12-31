@@ -1,7 +1,32 @@
 // The walkthrough illustrates local actions without running commands or changing grants.
 const byId = (id) => document.getElementById(id);
 
+const os = byId("os");
+const ai = byId("ai");
+const platform = navigator.userAgentData?.platform || navigator.platform;
+os.value = /Android|iPhone|iPad|CrOS/.test(navigator.userAgent) || (/Mac/.test(platform) && navigator.maxTouchPoints > 1)
+  ? "other" : /Mac/.test(platform) ? "mac" : /Linux/.test(platform) ? "linux" : "other";
+
+function updateSetup() {
+  const mac = os.value === "mac";
+  const hints = {
+    Codex: mac ? "Aslan can find the Codex app on your Mac." : "Sign in to Codex in Terminal.",
+    "Claude Code": "You’ll need Claude Code even if you already use Claude Desktop.",
+    Antigravity: "Choose Antigravity in Aslan’s settings only if you trust it to work with files on your computer.",
+    Ollama: "Open Ollama and download a model first.",
+  };
+  byId("ai-check").textContent = ai.value === "Ollama" ? "Ollama is running with a model." :
+    "I’m signed in to " + (ai.value && ai.value !== "Other" ? ai.value : "my AI tool") + " on this computer.";
+  byId("hint").textContent = os.value === "other" ? "You’ll need a Mac or Linux computer to install Aslan." :
+    hints[ai.value] || "Aslan finds supported AI tools automatically.";
+  byId("terminal-help").textContent = mac ? "Press Command + Space, type “Terminal” and press Return." : "Search your apps for “Terminal”.";
+  byId("next").disabled = current === 0 && os.value === "other";
+}
+ai.onchange = () => { byId("signed").checked = false; updateSetup(); };
+os.onchange = updateSetup;
+
 const steps = [
+  ["Your computer", "Runs", "Chrome"],
   ["Aslan", "Install", "Your computer"],
   ["Terminal", "Opens", "Aslan page"],
   ["Aslan folder", "Load into", "Chrome"],
@@ -12,6 +37,7 @@ const buttons = document.querySelectorAll(".steps button");
 let current = 0;
 function selectStep(index) {
   current = index;
+  updateSetup();
   buttons.forEach((button, i) => {
     byId(button.getAttribute("aria-controls")).hidden = i !== index;
     if (i === index) button.setAttribute("aria-current", "step");
@@ -23,11 +49,11 @@ function selectStep(index) {
   byId("local-label").textContent = local;
   byId("edge-label").textContent = label;
   byId("remote-label").textContent = remote;
-  byId("mark").hidden = index !== 0;
-  byId("local").querySelector("svg").toggleAttribute("hidden", index === 0);
-  byId("remote").querySelector("svg").toggleAttribute("hidden", index === 2);
-  byId("code-sample").hidden = index !== 2;
-  byId("remote").classList.toggle("forest", index === 4);
+  byId("mark").hidden = index !== 1;
+  byId("local").querySelector("svg").toggleAttribute("hidden", index === 1);
+  byId("remote").querySelector("svg").toggleAttribute("hidden", index === 3);
+  byId("code-sample").hidden = index !== 3;
+  byId("remote").classList.toggle("forest", index === 5);
 }
 buttons.forEach((button, i) => button.onclick = () => selectStep(i));
 byId("next").onclick = () => selectStep((current + 1) % steps.length);
