@@ -1,6 +1,9 @@
 //! Pi's persisted JSONL sessions. Only a verified, already-loaded RPC session
 //! receives a prompt. Pi can create an empty session for a missing path.
-use super::{find_in_path_or_local, TempDirGuard};
+use super::{
+    command_for_bin, configure_background_command, find_in_path_or_local, normalize_path,
+    user_home_dir, TempDirGuard,
+};
 use crate::platform::create_private_temp_dir;
 use anyhow::{ensure, Context, Result};
 use aslan_protocol::{ExistingThreadInfo, IsolationTier};
@@ -26,7 +29,7 @@ struct Session {
 }
 
 fn session_dir() -> Option<PathBuf> {
-    let home = PathBuf::from(env::var_os("HOME")?);
+    let home = user_home_dir()?;
     let expand = |path: PathBuf| match path.strip_prefix("~") {
         Ok(rest) => home.join(rest),
         Err(_) => path,
@@ -189,9 +192,11 @@ fn scan(root: &Path) -> BTreeMap<String, Session> {
 async fn discover() -> Result<(PathBuf, BTreeMap<String, Session>)> {
     tokio::task::spawn_blocking(|| {
         let bin = find_in_path_or_local("pi").context("Pi is not installed")?;
-        let dir = session_dir()
-            .context("No Pi session directory")?
-            .canonicalize()?;
+        let dir = normalize_path(
+            session_dir()
+                .context("No Pi session directory")?
+                .canonicalize()?,
+        );
         Ok((bin, scan(&dir)))
     })
     .await?
@@ -216,35 +221,58 @@ pub async fn send_to_existing_thread(
     let session = sessions
         .remove(thread_id)
         .context("Pi session unavailable or ambiguous")?;
-    let mut cmd = Command::new(bin);
+    let mut cmd = command_for_bin(&bin);
     tokio::select! {
         _ = cancel_rx.changed() => anyhow::bail!("cancelled"),
         result = resume(&mut cmd,&session,message) => result,
     }
 }
 
+fn same_session_path(reported: &str, expected: &Path) -> bool {
+    #[cfg(windows)]
+    {
+        let rep = normalize_path(PathBuf::from(reported));
+        let exp = normalize_path(expected.to_path_buf());
+        if let (Ok(rc), Ok(ec)) = (fs::canonicalize(&rep), fs::canonicalize(&exp)) {
+            if normalize_path(rc) == normalize_path(ec) {
+                return true;
+            }
+        }
+        let norm = |p: &Path| {
+            p.to_string_lossy()
+                .replace('/', "\\")
+                .to_ascii_lowercase()
+        };
+        norm(&rep) == norm(&exp)
+    }
+    #[cfg(not(windows))]
+    {
+        Path::new(reported) == expected
+    }
+}
+
 async fn resume(cmd: &mut Command, session: &Session, message: &str) -> Result<String> {
     let temp = TempDirGuard(create_private_temp_dir("aslan-pi")?);
-    let mut child = cmd
-        .args([
-            "--mode",
-            "rpc",
-            "--no-tools",
-            "--no-extensions",
-            "--no-skills",
-            "--no-context-files",
-            "--no-mcp",
-            "--no-prompt-templates",
-            "--session",
-        ])
-        .arg(&session.path)
-        .current_dir(&temp.0)
-        .env("PI_OFFLINE", "1")
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .kill_on_drop(true)
-        .spawn()?;
+    cmd.args([
+        "--mode",
+        "rpc",
+        "--no-tools",
+        "--no-extensions",
+        "--no-skills",
+        "--no-context-files",
+        "--no-mcp",
+        "--no-prompt-templates",
+        "--session",
+    ])
+    .arg(&session.path)
+    .current_dir(&temp.0)
+    .env("PI_OFFLINE", "1")
+    .stdin(Stdio::piped())
+    .stdout(Stdio::piped())
+    .stderr(Stdio::null())
+    .kill_on_drop(true);
+    configure_background_command(cmd);
+    let mut child = cmd.spawn()?;
     let mut input = child.stdin.take().context("Pi stdin unavailable")?;
     let mut output =
         tokio::io::BufReader::new(child.stdout.take().context("Pi stdout unavailable")?).lines();
@@ -260,7 +288,9 @@ async fn resume(cmd: &mut Command, session: &Session, message: &str) -> Result<S
             ensure!(
                 event["success"] == true
                     && state["sessionId"].as_str() == session.info.id.strip_prefix("pi:")
-                    && state["sessionFile"].as_str().map(Path::new) == Some(session.path.as_path())
+                    && state["sessionFile"]
+                        .as_str()
+                        .is_some_and(|reported| same_session_path(reported, &session.path))
                     && state["messageCount"].as_u64().unwrap_or(0) > 0
                     && format!(
                         "{}/{}",
@@ -319,10 +349,12 @@ mod tests {
     use super::*;
     const ID: &str = "11111111-1111-4111-8111-111111111111";
     fn fixture() -> (TempDirGuard, PathBuf) {
-        let home = create_private_temp_dir("aslan-pi-test")
-            .unwrap()
-            .canonicalize()
-            .unwrap();
+        let home = normalize_path(
+            create_private_temp_dir("aslan-pi-test")
+                .unwrap()
+                .canonicalize()
+                .unwrap(),
+        );
         let dir = home.join(".pi/agent/sessions/--project--");
         fs::create_dir_all(&dir).unwrap();
         let path = dir.join("session.jsonl");
@@ -346,7 +378,10 @@ mod tests {
         let dir = path.parent().unwrap();
         let root = dir.parent().unwrap();
         fs::write(dir.join("bad.jsonl"), "garbage").unwrap();
+        #[cfg(unix)]
         std::os::unix::fs::symlink(&path, dir.join("link.jsonl")).unwrap();
+        #[cfg(windows)]
+        let _ = std::os::windows::fs::symlink_file(&path, dir.join("link.jsonl"));
         let sessions = scan(root);
         assert_eq!(sessions.len(), 1);
         let info = &sessions[&format!("pi:{ID}")].info;
@@ -376,10 +411,24 @@ mod tests {
     async fn fresh_session_is_rejected_before_prompt() {
         let (_home, path) = fixture();
         let session = read_session(path).unwrap();
-        let mut cmd = Command::new("/bin/sh");
-        cmd.args(["-c", r#"read -r state
+        #[cfg(unix)]
+        let mut cmd = {
+            let mut cmd = Command::new("/bin/sh");
+            cmd.args(["-c", r#"read -r state
         echo '{"type":"response","command":"get_state","success":true,"data":{"sessionId":"different","messageCount":0}}'
         read -r prompt"#]);
+            cmd
+        };
+        #[cfg(windows)]
+        let mut cmd = {
+            let script = _home.0.join("fake-pi.cmd");
+            fs::write(
+                &script,
+                "@echo off\r\nset /p STATE=\r\necho {\"type\":\"response\",\"command\":\"get_state\",\"success\":true,\"data\":{\"sessionId\":\"different\",\"messageCount\":0}}\r\nset /p PROMPT=\r\n",
+            )
+            .unwrap();
+            Command::new(&script)
+        };
         let err = resume(&mut cmd, &session, "question").await.unwrap_err();
         assert!(err.to_string().contains("did not restore"));
     }
@@ -414,10 +463,19 @@ mod tests {
             let body = format!("data: {chunk}\n\ndata: [DONE]\n\n");
             client.write_all(format!("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",body.len()).as_bytes()).await.unwrap();
         });
-        let mut cmd = Command::new(find_in_path_or_local("pi").unwrap());
+        let mut cmd = command_for_bin(&find_in_path_or_local("pi").unwrap());
         cmd.env_clear()
             .env("HOME", &home.0)
             .env("PATH", env::var_os("PATH").unwrap());
+        #[cfg(windows)]
+        {
+            cmd.env("USERPROFILE", &home.0);
+            for key in ["SystemRoot", "COMSPEC"] {
+                if let Some(val) = env::var_os(key) {
+                    cmd.env(key, val);
+                }
+            }
+        }
         let answer = timeout(
             Duration::from_secs(15),
             resume(&mut cmd, &session, "new question"),

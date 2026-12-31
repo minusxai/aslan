@@ -8,31 +8,44 @@ use aslan_protocol::{ExistingThreadInfo, IsolationTier, ModelInfo, ProviderInfo}
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{json, Value};
 use std::collections::HashMap;
-use std::path::PathBuf;
-use std::process::{Command as StdCommand, Stdio};
+use std::path::{Path, PathBuf};
+use std::process::Stdio;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::process::Command;
 use tokio::sync::watch;
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 use tokio_tungstenite::tungstenite::Message;
 
 use crate::adapters::{
-    find_in_path_or_local, prettify_model_label, DiscoveredProvider, EphemeralToolServer,
-    TurnRunContext,
+    command_for_bin, configure_background_command, configure_std_command, find_in_path_or_local,
+    prettify_model_label, std_command_for_bin, user_home_dir, DiscoveredProvider,
+    EphemeralToolServer, TurnRunContext,
 };
 use crate::platform::{aslan_home, kill_process_group, write_private_file};
 
 fn find_t3_bin() -> Option<PathBuf> {
-    if let Ok(home) = std::env::var("HOME") {
-        let shim = PathBuf::from(&home).join(".t3/bin/t3");
-        if shim.exists() {
-            return Some(shim);
+    #[cfg(windows)]
+    {
+        if let Some(home) = user_home_dir() {
+            let bin_dir = home.join(".t3").join("bin");
+            if let Some(shim) = crate::adapters::find_in_windows_dir(&bin_dir, "t3") {
+                return Some(shim);
+            }
         }
+        find_in_path_or_local("t3")
     }
-    find_in_path_or_local("t3")
+    #[cfg(not(windows))]
+    {
+        if let Some(home) = user_home_dir() {
+            let shim = home.join(".t3/bin/t3");
+            if shim.exists() {
+                return Some(shim);
+            }
+        }
+        find_in_path_or_local("t3")
+    }
 }
 
-fn ensure_read_token(t3_bin: &PathBuf) -> Option<String> {
+fn ensure_read_token(t3_bin: &Path) -> Option<String> {
     let token_path = aslan_home().ok()?.join("t3-read-token");
     if let Ok(existing) = std::fs::read_to_string(&token_path) {
         let tok = existing.trim();
@@ -40,29 +53,28 @@ fn ensure_read_token(t3_bin: &PathBuf) -> Option<String> {
             return Some(tok.to_string());
         }
     }
-    let out = StdCommand::new(t3_bin)
-        .args([
-            "auth",
-            "session",
-            "issue",
-            "--scope",
-            "orchestration:read",
-            "--label",
-            "aslan-discovery",
-            "--ttl",
-            "365d",
-            "--token-only",
-        ])
-        .output()
-        .ok()?;
+    let mut cmd = std_command_for_bin(t3_bin);
+    cmd.args([
+        "auth",
+        "session",
+        "issue",
+        "--scope",
+        "orchestration:read",
+        "--label",
+        "aslan-discovery",
+        "--ttl",
+        "365d",
+        "--token-only",
+    ]);
+    configure_std_command(&mut cmd);
+    let out = cmd.output().ok()?;
     if !out.status.success() {
         return None;
     }
     let tok = String::from_utf8_lossy(&out.stdout)
         .lines()
         .map(str::trim)
-        .filter(|l| !l.is_empty())
-        .last()
+        .rfind(|l| !l.is_empty())
         .unwrap_or("")
         .to_string();
     if tok.len() < 16 {
@@ -73,8 +85,8 @@ fn ensure_read_token(t3_bin: &PathBuf) -> Option<String> {
 }
 
 fn read_runtime_meta() -> Option<(u64, String, PathBuf, String)> {
-    let home = std::env::var("HOME").ok()?;
-    let rt_path = PathBuf::from(&home).join(".t3/userdata/server-runtime.json");
+    let home = user_home_dir()?;
+    let rt_path = home.join(".t3").join("userdata").join("server-runtime.json");
     let raw = std::fs::read_to_string(&rt_path).ok()?;
     let rt_json = serde_json::from_str::<Value>(&raw).ok()?;
     let port = rt_json.get("port").and_then(|v| v.as_u64()).unwrap_or(3773);
@@ -371,18 +383,12 @@ pub async fn send_to_existing_thread(
         anyhow::bail!("cancelled");
     }
     let t3_bin = find_t3_bin().context("local provider CLI not found")?;
-    let mut cmd = Command::new(&t3_bin);
+    let mut cmd = command_for_bin(&t3_bin);
     cmd.args(["thread", "send", "--wait", "--json", thread_id, "-"])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    #[cfg(unix)]
-    unsafe {
-        cmd.pre_exec(|| {
-            libc::setpgid(0, 0);
-            Ok(())
-        });
-    }
+    configure_background_command(&mut cmd);
     let mut child = cmd
         .spawn()
         .context("failed to spawn existing-thread send")?;
@@ -469,18 +475,18 @@ async fn run_turn_with_bin(
     let workspace = ctx.workspace_root.as_deref().unwrap_or(default_workspace);
 
     if ctx.native_thread_id.is_none() {
-        let mut add_cmd = Command::new(t3_bin);
+        let mut add_cmd = command_for_bin(t3_bin);
         add_cmd.args(["project", "add"]);
         if ctx.workspace_root.is_none() {
             add_cmd.args(["--title", "Aslan Workspace"]);
         }
-        let _ = add_cmd
+        add_cmd
             .arg(workspace)
             .stdin(Stdio::null())
             .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status()
-            .await;
+            .stderr(Stdio::null());
+        configure_background_command(&mut add_cmd);
+        let _ = add_cmd.status().await;
     }
 
     let _tool_server = if !ctx.tools.is_empty() {
@@ -503,7 +509,7 @@ async fn run_turn_with_bin(
         .unwrap_or("");
 
     let prompt_to_send = format!("{tool_instructions}{}", ctx.prompt);
-    let mut cmd = Command::new(t3_bin);
+    let mut cmd = command_for_bin(t3_bin);
     if let Some(ref existing_tid) = ctx.native_thread_id {
         cmd.args(["thread", "send", "--wait", "--json", existing_tid, "-"]);
     } else {
@@ -512,6 +518,7 @@ async fn run_turn_with_bin(
             .lines()
             .next()
             .unwrap_or("Aslan Chat")
+            .trim_end_matches('\r')
             .chars()
             .take(60)
             .collect();
@@ -533,12 +540,7 @@ async fn run_turn_with_bin(
     cmd.stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    unsafe {
-        cmd.pre_exec(|| {
-            libc::setpgid(0, 0);
-            Ok(())
-        });
-    }
+    configure_background_command(&mut cmd);
 
     let mut child = cmd.spawn().context("failed to spawn `t3 thread`")?;
     let pid = child.id().unwrap_or(0);
@@ -611,9 +613,10 @@ async fn run_turn_with_bin(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::adapters::TempDirGuard;
+    use crate::adapters::{normalize_path, TempDirGuard};
     use crate::platform::create_private_temp_dir;
     use aslan_protocol::ToolSpec;
+    #[cfg(unix)]
     use std::os::unix::fs::PermissionsExt;
     use std::sync::{Arc, Mutex};
 
@@ -623,15 +626,19 @@ mod tests {
         let default_ws = root.0.join("aslan's default ws");
         let user_ws = root.0.join("user's project dir");
         std::fs::create_dir_all(&user_ws).unwrap();
-        let user_ws = user_ws.canonicalize().unwrap();
+        let user_ws = normalize_path(user_ws.canonicalize().unwrap());
         let log_path = root.0.join("t3-invocations.jsonl");
-        let t3_bin = root.0.join("t3");
 
-        let stub = format!(
-            r#"#!/bin/sh
+        #[cfg(unix)]
+        let t3_bin = {
+            let t3_bin = root.0.join("t3");
+            let log_quoted = format!("'{}'", log_path.to_str().unwrap().replace('\'', "'\\''"));
+            let ws_quoted = format!("'{}'", user_ws.to_str().unwrap().replace('\'', "'\\''"));
+            let stub = format!(
+                r#"#!/bin/sh
 set -eu
-LOG={}
-WS={}
+LOG={log_quoted}
+WS={ws_quoted}
 if [ "$1" = "project" ]; then
   node -e 'require("fs").appendFileSync(process.argv[1], JSON.stringify({{cmd:"project",args:process.argv.slice(2)}})+"\n")' "$LOG" "$@"
   exit 0
@@ -654,12 +661,44 @@ if (line) {{
 fs.appendFileSync(logPath, JSON.stringify({{ cmd: args.slice(0, 2).join(" "), args, toolOut }}) + "\n");
 console.log(JSON.stringify({{ threadId: "t3-native-1", status: "completed", reply: toolOut || "no-tool" }}));
 ' "$LOG" "$WS" "$@"
-"#,
-            format!("'{}'", log_path.to_str().unwrap().replace('\'', "'\\''")),
-            format!("'{}'", user_ws.to_str().unwrap().replace('\'', "'\\''")),
-        );
-        std::fs::write(&t3_bin, stub).unwrap();
-        std::fs::set_permissions(&t3_bin, std::fs::Permissions::from_mode(0o700)).unwrap();
+"#
+            );
+            std::fs::write(&t3_bin, stub).unwrap();
+            std::fs::set_permissions(&t3_bin, std::fs::Permissions::from_mode(0o700)).unwrap();
+            t3_bin
+        };
+        #[cfg(windows)]
+        let t3_bin = {
+            let stub_js = root.0.join("t3-stub.js");
+            let t3_bin = root.0.join("t3.cmd");
+            let log_lit = serde_json::to_string(log_path.to_str().unwrap()).unwrap();
+            let ws_lit = serde_json::to_string(user_ws.to_str().unwrap()).unwrap();
+            let js = format!(
+                r#"const fs = require("fs");
+const {{ execSync }} = require("child_process");
+const logPath = {log_lit};
+const wsDir = {ws_lit};
+const args = process.argv.slice(2);
+if (args[0] === "project") {{
+  fs.appendFileSync(logPath, JSON.stringify({{ cmd: "project", args }}) + "\n");
+  process.exit(0);
+}}
+const stdin = fs.readFileSync(0, "utf8");
+const line = stdin.split(/\r?\n/).find(l => l.includes("aslan-tool-") && l.includes("<tool_name>"));
+let toolOut = null;
+if (line) {{
+  const helper = line.trim().replace(/ <tool_name> .*/, "");
+  const jsonArg = JSON.stringify({{ turn: args[1] }}).replace(/"/g, '\\"');
+  toolOut = execSync(`${{helper}} browser_read_page "${{jsonArg}}"`, {{ cwd: wsDir, shell: true, encoding: "utf8" }}).trim();
+}}
+fs.appendFileSync(logPath, JSON.stringify({{ cmd: args.slice(0, 2).join(" "), args, toolOut }}) + "\n");
+console.log(JSON.stringify({{ threadId: "t3-native-1", status: "completed", reply: toolOut || "no-tool" }}));
+"#
+            );
+            std::fs::write(&stub_js, js).unwrap();
+            std::fs::write(&t3_bin, "@echo off\r\nnode \"%~dp0t3-stub.js\" %*\r\n").unwrap();
+            t3_bin
+        };
 
         let dispatched: Arc<Mutex<Vec<(String, Value)>>> = Arc::new(Mutex::new(Vec::new()));
         let dispatched_c = dispatched.clone();
@@ -765,12 +804,15 @@ console.log(JSON.stringify({{ threadId: "t3-native-1", status: "completed", repl
         let root = TempDirGuard(create_private_temp_dir("aslan-t3-default-test").unwrap());
         let default_ws = root.0.join("t3-workspace");
         let log_path = root.0.join("t3-default.jsonl");
-        let t3_bin = root.0.join("t3");
 
-        let stub = format!(
-            r#"#!/bin/sh
+        #[cfg(unix)]
+        let t3_bin = {
+            let t3_bin = root.0.join("t3");
+            let log_quoted = format!("'{}'", log_path.to_str().unwrap().replace('\'', "'\\''"));
+            let stub = format!(
+                r#"#!/bin/sh
 set -eu
-LOG={}
+LOG={log_quoted}
 if [ "$1" = "project" ]; then
   node -e 'require("fs").appendFileSync(process.argv[1], JSON.stringify({{cmd:"project",args:process.argv.slice(2)}})+"\n")' "$LOG" "$@"
   exit 0
@@ -778,11 +820,34 @@ fi
 cat >/dev/null
 node -e 'require("fs").appendFileSync(process.argv[1], JSON.stringify({{cmd:process.argv.slice(2,4).join(" ")}})+"\n")' "$LOG" "$@"
 echo '{{"threadId":"t3-def-1","status":"completed","reply":"ok"}}'
-"#,
-            format!("'{}'", log_path.to_str().unwrap().replace('\'', "'\\''")),
-        );
-        std::fs::write(&t3_bin, stub).unwrap();
-        std::fs::set_permissions(&t3_bin, std::fs::Permissions::from_mode(0o700)).unwrap();
+"#
+            );
+            std::fs::write(&t3_bin, stub).unwrap();
+            std::fs::set_permissions(&t3_bin, std::fs::Permissions::from_mode(0o700)).unwrap();
+            t3_bin
+        };
+        #[cfg(windows)]
+        let t3_bin = {
+            let stub_js = root.0.join("t3-default-stub.js");
+            let t3_bin = root.0.join("t3.cmd");
+            let log_lit = serde_json::to_string(log_path.to_str().unwrap()).unwrap();
+            let js = format!(
+                r#"const fs = require("fs");
+const logPath = {log_lit};
+const args = process.argv.slice(2);
+if (args[0] === "project") {{
+  fs.appendFileSync(logPath, JSON.stringify({{ cmd: "project", args }}) + "\n");
+  process.exit(0);
+}}
+fs.readFileSync(0, "utf8");
+fs.appendFileSync(logPath, JSON.stringify({{ cmd: args.slice(0, 2).join(" ") }}) + "\n");
+console.log(JSON.stringify({{ threadId: "t3-def-1", status: "completed", reply: "ok" }}));
+"#
+            );
+            std::fs::write(&stub_js, js).unwrap();
+            std::fs::write(&t3_bin, "@echo off\r\nnode \"%~dp0t3-default-stub.js\" %*\r\n").unwrap();
+            t3_bin
+        };
 
         let dispatch: crate::adapters::ToolDispatchFn =
             Arc::new(|_, _| Box::pin(async { json!({"ok": true}) }));

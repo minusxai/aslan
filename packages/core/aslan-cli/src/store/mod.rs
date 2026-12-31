@@ -14,7 +14,9 @@ use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use crate::platform::{default_bridge_name, ensure_private_dir, write_private_file};
+use crate::platform::{
+    default_bridge_name, ensure_private_dir, restrict_private_file, write_private_file,
+};
 
 /// Reserved Grant connection ID for the first-party local browser companion
 /// (e.g. Aslan Chrome extension) connecting over `ws://127.0.0.1:<port>/aslan/ws`.
@@ -174,11 +176,7 @@ impl StateStore {
         let db_path = home.join("state.db");
         let conn = Connection::open(&db_path)
             .with_context(|| format!("failed to open SQLite DB at {}", db_path.display()))?;
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            let _ = std::fs::set_permissions(&db_path, std::fs::Permissions::from_mode(0o600));
-        }
+        let _ = restrict_private_file(&db_path);
         conn.execute_batch(
             "PRAGMA journal_mode = WAL;
              PRAGMA synchronous = NORMAL;
@@ -1600,6 +1598,7 @@ mod tests {
         assert_eq!(store.delete_revoked_grant("conn_1").unwrap(), true);
         assert!(store.get_grant("conn_1").unwrap().is_none());
 
+        drop(store);
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -1633,6 +1632,7 @@ mod tests {
         assert_eq!(g2.grant_generation, 3);
         assert!(!g2.to_kernel_record().allow_existing_threads);
 
+        drop(store);
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -1701,6 +1701,7 @@ mod tests {
         assert_eq!(store.clear_revoked_grants().unwrap(), 1);
         assert!(store.get_grant("conn_exp").unwrap().is_none());
 
+        drop(store);
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -1724,6 +1725,7 @@ mod tests {
             .unwrap();
         assert!(conflict.is_err());
 
+        drop(store);
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -1747,6 +1749,7 @@ mod tests {
         let ctx = store.prior_turns_context("thr_1", "turn_2", 4096);
         assert_eq!(ctx, vec![("Hello".to_string(), "Hi there".to_string())]);
 
+        drop(store);
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -1790,6 +1793,7 @@ mod tests {
         let again = reopened.ensure_local_companion_grant().unwrap();
         assert_eq!(again.max_isolation_tier, IsolationTier::ToolsOnly);
         assert_eq!(again.grant_generation, 2);
+        drop(reopened);
         let _ = std::fs::remove_dir_all(&dir1);
 
         // Case 2: Explicitly edited grant at gen 2 with controls_host is preserved untouched.
@@ -1825,6 +1829,7 @@ mod tests {
             reopened2.get_config("migrated_companion_tier_v1").unwrap().as_deref(),
             Some("1")
         );
+        drop(reopened2);
         let _ = std::fs::remove_dir_all(&dir2);
     }
 }

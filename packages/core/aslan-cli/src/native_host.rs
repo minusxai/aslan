@@ -4,6 +4,8 @@ use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 
 use crate::platform::{aslan_home, ensure_private_dir};
+#[cfg(windows)]
+use crate::platform::write_private_file;
 
 pub const NATIVE_HOST_NAME: &str = "dev.aslan.bridge";
 
@@ -81,6 +83,80 @@ fn write_native_msg<W: Write>(writer: &mut W, value: &Value) -> Result<()> {
     Ok(())
 }
 
+fn normalize_allowed_origins(ext_ids: &[String]) -> Vec<String> {
+    ext_ids
+        .iter()
+        .map(|raw| {
+            let trimmed = raw.trim().trim_end_matches('/');
+            if trimmed.starts_with("chrome-extension://") {
+                format!("{trimmed}/")
+            } else {
+                format!("chrome-extension://{trimmed}/")
+            }
+        })
+        .collect()
+}
+
+#[cfg(any(windows, test))]
+fn strip_windows_verbatim_prefix(raw: &str) -> String {
+    if let Some(rest) = raw.strip_prefix(r"\\?\UNC\") {
+        format!(r"\\{rest}")
+    } else if let Some(rest) = raw.strip_prefix(r"\\?\") {
+        rest.to_string()
+    } else {
+        raw.to_string()
+    }
+}
+
+#[cfg(any(windows, test))]
+fn format_windows_wrapper(exe: &Path) -> Result<String> {
+    let clean = strip_windows_verbatim_prefix(&exe.display().to_string());
+    if clean.contains('"') || clean.contains('\r') || clean.contains('\n') {
+        anyhow::bail!("executable path contains characters unsupported by Windows batch wrapper");
+    }
+    let escaped = clean.replace('%', "%%");
+    Ok(format!("@echo off\r\n\"{escaped}\" native-host %*\r\n"))
+}
+
+#[cfg(any(windows, test))]
+fn windows_native_host_registry_keys(local_app_data: Option<&Path>) -> Vec<String> {
+    let mut keys = vec![format!(
+        r"HKCU\Software\Google\Chrome\NativeMessagingHosts\{NATIVE_HOST_NAME}"
+    )];
+    if let Some(base) = local_app_data {
+        for (profile_rel, reg_prefix) in [
+            ("Chromium/User Data", r"HKCU\Software\Chromium\NativeMessagingHosts"),
+            (
+                "BraveSoftware/Brave-Browser/User Data",
+                r"HKCU\Software\BraveSoftware\Brave-Browser\NativeMessagingHosts",
+            ),
+            (
+                "Microsoft/Edge/User Data",
+                r"HKCU\Software\Microsoft\Edge\NativeMessagingHosts",
+            ),
+        ] {
+            if base.join(profile_rel).exists() {
+                keys.push(format!(r"{reg_prefix}\{NATIVE_HOST_NAME}"));
+            }
+        }
+    }
+    keys
+}
+
+#[cfg(windows)]
+fn windows_all_known_registry_keys() -> Vec<String> {
+    [
+        r"HKCU\Software\Google\Chrome\NativeMessagingHosts",
+        r"HKCU\Software\Chromium\NativeMessagingHosts",
+        r"HKCU\Software\BraveSoftware\Brave-Browser\NativeMessagingHosts",
+        r"HKCU\Software\Microsoft\Edge\NativeMessagingHosts",
+    ]
+    .into_iter()
+    .map(|prefix| format!(r"{prefix}\{NATIVE_HOST_NAME}"))
+    .collect()
+}
+
+#[cfg(not(windows))]
 fn detect_running_chrome_user_data_dirs() -> Vec<PathBuf> {
     let mut found = Vec::new();
     let Ok(out) = std::process::Command::new("ps")
@@ -124,6 +200,7 @@ fn detect_running_chrome_user_data_dirs() -> Vec<PathBuf> {
     found
 }
 
+#[cfg(not(windows))]
 fn browser_native_host_dirs() -> Vec<PathBuf> {
     let Ok(home) = std::env::var("HOME") else {
         return Vec::new();
@@ -170,6 +247,7 @@ fn browser_native_host_dirs() -> Vec<PathBuf> {
 
 /// Installs the Chrome Native Messaging host wrapper and manifest(s) dynamically
 /// using the current user's `aslan` binary path and the provided Chrome extension ID(s).
+#[cfg(not(windows))]
 pub fn install_native_host(exe: &Path, ext_ids: &[String]) -> Result<Vec<PathBuf>> {
     if ext_ids.is_empty() {
         anyhow::bail!(
@@ -191,18 +269,7 @@ pub fn install_native_host(exe: &Path, ext_ids: &[String]) -> Result<Vec<PathBuf
         std::fs::set_permissions(&wrapper_path, std::fs::Permissions::from_mode(0o700))?;
     }
 
-    let allowed_origins: Vec<String> = ext_ids
-        .iter()
-        .map(|raw| {
-            let trimmed = raw.trim().trim_end_matches('/');
-            if trimmed.starts_with("chrome-extension://") {
-                format!("{trimmed}/")
-            } else {
-                format!("chrome-extension://{trimmed}/")
-            }
-        })
-        .collect();
-
+    let allowed_origins = normalize_allowed_origins(ext_ids);
     let manifest = json!({
         "name": NATIVE_HOST_NAME,
         "description": "Aslan local daemon bridge for Chrome",
@@ -224,6 +291,63 @@ pub fn install_native_host(exe: &Path, ext_ids: &[String]) -> Result<Vec<PathBuf
     Ok(written)
 }
 
+#[cfg(windows)]
+pub fn install_native_host(exe: &Path, ext_ids: &[String]) -> Result<Vec<PathBuf>> {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
+    if ext_ids.is_empty() {
+        anyhow::bail!(
+            "Provide at least one Chrome extension ID via --ext-id <id> (shown on chrome://extensions)."
+        );
+    }
+    let home = aslan_home()?;
+    ensure_private_dir(&home)?;
+
+    let wrapper_path = home.join("native-host.cmd");
+    let wrapper = format_windows_wrapper(exe)?;
+    write_private_file(&wrapper_path, wrapper.as_bytes())?;
+
+    let allowed_origins = normalize_allowed_origins(ext_ids);
+    let wrapper_str = strip_windows_verbatim_prefix(&wrapper_path.display().to_string());
+    let manifest = json!({
+        "name": NATIVE_HOST_NAME,
+        "description": "Aslan local daemon bridge for Chrome",
+        "path": wrapper_str,
+        "type": "stdio",
+        "allowed_origins": allowed_origins
+    });
+    let manifest_bytes = serde_json::to_vec_pretty(&manifest)?;
+    let manifest_path = home.join(format!("{NATIVE_HOST_NAME}.json"));
+    write_private_file(&manifest_path, &manifest_bytes)?;
+
+    let manifest_str = strip_windows_verbatim_prefix(&manifest_path.display().to_string());
+    let local_app_data = std::env::var_os("LOCALAPPDATA").map(PathBuf::from);
+    for reg_key in windows_native_host_registry_keys(local_app_data.as_deref()) {
+        let out = std::process::Command::new("reg")
+            .args([
+                "add",
+                &reg_key,
+                "/ve",
+                "/t",
+                "REG_SZ",
+                "/d",
+                &manifest_str,
+                "/f",
+            ])
+            .creation_flags(CREATE_NO_WINDOW)
+            .output()
+            .with_context(|| format!("failed to run `reg add` for {reg_key}"))?;
+        if !out.status.success() {
+            let stderr = String::from_utf8_lossy(&out.stderr);
+            anyhow::bail!("failed to register native host in {reg_key}: {}", stderr.trim());
+        }
+    }
+
+    Ok(vec![manifest_path])
+}
+
+#[cfg(not(windows))]
 pub fn uninstall_native_host() -> Result<usize> {
     let mut removed = 0;
     for dir in browser_native_host_dirs() {
@@ -235,6 +359,44 @@ pub fn uninstall_native_host() -> Result<usize> {
     }
     if let Ok(home) = aslan_home() {
         let wrapper = home.join("native-host.sh");
+        let _ = std::fs::remove_file(wrapper);
+    }
+    Ok(removed)
+}
+
+#[cfg(windows)]
+pub fn uninstall_native_host() -> Result<usize> {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
+    let mut removed = 0;
+    for reg_key in windows_all_known_registry_keys() {
+        let exists = std::process::Command::new("reg")
+            .args(["query", &reg_key, "/ve"])
+            .creation_flags(CREATE_NO_WINDOW)
+            .output()
+            .map(|o| o.status.success())
+            .unwrap_or(false);
+        if exists {
+            let del = std::process::Command::new("reg")
+                .args(["delete", &reg_key, "/f"])
+                .creation_flags(CREATE_NO_WINDOW)
+                .output()
+                .with_context(|| format!("failed to run `reg delete` for {reg_key}"))?;
+            if del.status.success() {
+                removed += 1;
+            }
+        }
+    }
+    if let Ok(home) = aslan_home() {
+        let manifest = home.join(format!("{NATIVE_HOST_NAME}.json"));
+        if manifest.exists() {
+            std::fs::remove_file(&manifest)?;
+            if removed == 0 {
+                removed = 1;
+            }
+        }
+        let wrapper = home.join("native-host.cmd");
         let _ = std::fs::remove_file(wrapper);
     }
     Ok(removed)
@@ -288,6 +450,44 @@ mod tests {
         let safe = build_bootstrap_response(&dir);
         assert_eq!(safe["baseUrl"], "http://127.0.0.1:4311");
 
+        drop(store);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn windows_wrapper_and_registry_keys_format_safely() {
+        let cmd = format_windows_wrapper(Path::new(r"\\?\C:\Users\100% Dev\aslan.exe")).unwrap();
+        assert_eq!(
+            cmd,
+            "@echo off\r\n\"C:\\Users\\100%% Dev\\aslan.exe\" native-host %*\r\n"
+        );
+        assert_eq!(
+            strip_windows_verbatim_prefix(r"\\?\UNC\server\share\aslan.exe"),
+            r"\\server\share\aslan.exe"
+        );
+        assert!(format_windows_wrapper(Path::new("C:\\bad\"quote\\aslan.exe")).is_err());
+
+        assert_eq!(
+            normalize_allowed_origins(&[
+                "abcd1234".into(),
+                "chrome-extension://efgh5678/".into(),
+            ]),
+            vec![
+                "chrome-extension://abcd1234/",
+                "chrome-extension://efgh5678/",
+            ]
+        );
+
+        let dir = create_private_temp_dir("aslan-win-reg-test").unwrap();
+        std::fs::create_dir_all(dir.join("Microsoft/Edge/User Data")).unwrap();
+        let keys = windows_native_host_registry_keys(Some(&dir));
+        assert!(keys.contains(&format!(
+            r"HKCU\Software\Google\Chrome\NativeMessagingHosts\{NATIVE_HOST_NAME}"
+        )));
+        assert!(keys.contains(&format!(
+            r"HKCU\Software\Microsoft\Edge\NativeMessagingHosts\{NATIVE_HOST_NAME}"
+        )));
+        assert!(!keys.iter().any(|k| k.contains("BraveSoftware")));
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -1,67 +1,35 @@
-//! OS-level primitives for Aslan: private directories (`0700`), private files (`0600`),
-//! single-daemon `flock`, process-group teardown (`-pgid`), and native user services.
+//! OS-level primitives for Aslan: private directories (`0700` / protected owner-only NTFS DACLs),
+//! private files (`0600` / protected owner-only NTFS DACLs), single-daemon locks (`flock` /
+//! `LockFileEx`), process-tree teardown (`-pgid` / Toolhelp32 + `TerminateProcess`), and native
+//! user services (`launchd` / `systemd --user` / Windows Startup launcher).
 
-use anyhow::{Context, Result};
-use std::fs::{self, File, OpenOptions};
-use std::os::unix::fs::PermissionsExt;
-use std::os::unix::io::AsRawFd;
+use anyhow::Result;
+use std::collections::{HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 
-/// Resolves `$ASLAN_HOME`, defaulting to `~/.aslan` on Unix.
-pub fn aslan_home() -> Result<PathBuf> {
-    if let Ok(v) = std::env::var("ASLAN_HOME") {
-        let trimmed = v.trim();
-        if !trimmed.is_empty() {
-            return Ok(PathBuf::from(trimmed));
-        }
-    }
-    let home = std::env::var("HOME").context("HOME environment variable is not set")?;
-    Ok(PathBuf::from(home).join(".aslan"))
-}
+#[cfg(unix)]
+mod unix;
+#[cfg(windows)]
+mod windows;
 
-pub fn ensure_private_dir(path: &Path) -> Result<()> {
-    fs::create_dir_all(path)?;
-    fs::set_permissions(path, fs::Permissions::from_mode(0o700))?;
-    Ok(())
-}
+#[cfg(unix)]
+pub use unix::{
+    aslan_home, default_bridge_name, ensure_private_dir, install_user_service, kill_process_group,
+    restrict_private_file, uninstall_user_service, write_private_file, DaemonLock,
+};
 
-/// Creates a fresh `0700` ephemeral directory under `std::env::temp_dir()`.
+#[cfg(windows)]
+pub use windows::{
+    aslan_home, default_bridge_name, ensure_private_dir, install_user_service, kill_process_group,
+    restrict_private_file, uninstall_user_service, write_private_file, DaemonLock,
+};
+
+/// Creates a fresh private ephemeral directory under `std::env::temp_dir()`.
 pub fn create_private_temp_dir(prefix: &str) -> Result<PathBuf> {
     let short_id = &uuid::Uuid::new_v4().simple().to_string()[..12];
     let dir = std::env::temp_dir().join(format!("{prefix}-{short_id}"));
     ensure_private_dir(&dir)?;
     Ok(dir)
-}
-
-pub fn write_private_file(path: &Path, bytes: &[u8]) -> Result<()> {
-    if let Some(parent) = path.parent() {
-        ensure_private_dir(parent)?;
-    }
-    let tmp = path.with_extension(format!("tmp.{}", std::process::id()));
-    fs::write(&tmp, bytes)?;
-    fs::set_permissions(&tmp, fs::Permissions::from_mode(0o600))?;
-    fs::rename(&tmp, path)?;
-    Ok(())
-}
-
-pub fn default_bridge_name() -> String {
-    if let Ok(host) = std::env::var("HOSTNAME") {
-        if !host.trim().is_empty() {
-            return host.trim().to_string();
-        }
-    }
-    let mut buf = [0u8; 256];
-    let rc = unsafe { libc::gethostname(buf.as_mut_ptr() as *mut libc::c_char, buf.len()) };
-    if rc == 0 {
-        let len = buf.iter().position(|&b| b == 0).unwrap_or(buf.len());
-        if let Ok(s) = std::str::from_utf8(&buf[..len]) {
-            let trimmed = s.trim().trim_end_matches(".local");
-            if !trimmed.is_empty() {
-                return trimmed.to_string();
-            }
-        }
-    }
-    "Aslan Bridge".to_string()
 }
 
 pub fn platform_name() -> &'static str {
@@ -76,51 +44,22 @@ pub fn platform_name() -> &'static str {
     }
 }
 
-/// Exclusive single-daemon lock held on `$ASLAN_HOME/daemon.lock` via `flock`.
-pub struct DaemonLock {
-    _file: File,
-}
-
-impl DaemonLock {
-    pub fn try_acquire(home: &Path) -> Result<Option<Self>> {
-        ensure_private_dir(home)?;
-        let lock_path = home.join("daemon.lock");
-        let file = OpenOptions::new()
-            .create(true)
-            .read(true)
-            .write(true)
-            .open(&lock_path)
-            .with_context(|| format!("failed to open {}", lock_path.display()))?;
-        let rc = unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) };
-        if rc != 0 {
-            let err = std::io::Error::last_os_error();
-            if err.raw_os_error() == Some(libc::EWOULDBLOCK)
-                || err.raw_os_error() == Some(libc::EAGAIN)
-            {
-                return Ok(None);
-            }
-            return Err(err).context("flock failed on daemon.lock");
-        }
-        Ok(Some(Self { _file: file }))
-    }
-}
-
-/// Kills an entire child process group (`-pgid`) to prevent orphaned CLIs after revoke/cancel.
-pub fn kill_process_group(pid: u32) {
-    let pgid = pid as libc::pid_t;
-    if pgid <= 1 {
-        return;
-    }
-    unsafe {
-        libc::kill(-pgid, libc::SIGTERM);
-    }
-    std::thread::sleep(std::time::Duration::from_millis(120));
-    unsafe {
-        libc::kill(-pgid, libc::SIGKILL);
+/// Computes a unique temporary sibling path in the same directory as `path` for atomic writes.
+pub(crate) fn temp_sibling_path(path: &Path) -> PathBuf {
+    let short_id = &uuid::Uuid::new_v4().simple().to_string()[..8];
+    let file_name = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("aslan");
+    let tmp_name = format!(".{file_name}.tmp.{}.{short_id}", std::process::id());
+    match path.parent() {
+        Some(parent) if !parent.as_os_str().is_empty() => parent.join(tmp_name),
+        _ => PathBuf::from(tmp_name),
     }
 }
 
 /// Escapes XML special characters for safe interpolation inside macOS LaunchAgent plists.
+#[cfg_attr(not(any(unix, test)), allow(dead_code))]
 pub fn xml_escape(input: &str) -> String {
     let mut out = String::with_capacity(input.len());
     for ch in input.chars() {
@@ -137,6 +76,7 @@ pub fn xml_escape(input: &str) -> String {
 }
 
 /// Safely quotes a path or value for systemd unit directives (`ExecStart`, `Environment`).
+#[cfg_attr(not(any(unix, test)), allow(dead_code))]
 pub fn systemd_quote(input: &str) -> String {
     let mut out = String::with_capacity(input.len() + 2);
     out.push('"');
@@ -153,88 +93,140 @@ pub fn systemd_quote(input: &str) -> String {
     out
 }
 
-pub fn install_user_service(bin_path: &Path, home: &Path) -> Result<PathBuf> {
-    if cfg!(target_os = "macos") {
-        let user_home = std::env::var("HOME").context("HOME not set")?;
-        let agents_dir = PathBuf::from(&user_home).join("Library/LaunchAgents");
-        fs::create_dir_all(&agents_dir)?;
-        let plist = agents_dir.join("dev.aslan.daemon.plist");
-        let log_out = home.join("daemon.stdout.log");
-        let log_err = home.join("daemon.stderr.log");
-        let bin_xml = xml_escape(&bin_path.display().to_string());
-        let home_xml = xml_escape(&home.display().to_string());
-        let log_out_xml = xml_escape(&log_out.display().to_string());
-        let log_err_xml = xml_escape(&log_err.display().to_string());
-        let content = format!(
-            r#"<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-  <key>Label</key><string>dev.aslan.daemon</string>
-  <key>ProgramArguments</key>
-  <array>
-    <string>{bin_xml}</string>
-    <string>up</string>
-  </array>
-  <key>EnvironmentVariables</key>
-  <dict>
-    <key>ASLAN_HOME</key><string>{home_xml}</string>
-  </dict>
-  <key>RunAtLoad</key><true/>
-  <key>KeepAlive</key><true/>
-  <key>StandardOutPath</key><string>{log_out_xml}</string>
-  <key>StandardErrorPath</key><string>{log_err_xml}</string>
-</dict>
-</plist>
-"#
-        );
-        fs::write(&plist, content)?;
-        Ok(plist)
-    } else {
-        let user_home = std::env::var("HOME").context("HOME not set")?;
-        let unit_dir = PathBuf::from(&user_home).join(".config/systemd/user");
-        fs::create_dir_all(&unit_dir)?;
-        let unit = unit_dir.join("aslan.service");
-        let env_quoted = systemd_quote(&format!("ASLAN_HOME={}", home.display()));
-        let bin_quoted = systemd_quote(&bin_path.display().to_string());
-        let content = format!(
-            "[Unit]\nDescription=Aslan Local Agent Bridge\nAfter=network-online.target\n\n[Service]\nEnvironment={env_quoted}\nExecStart={bin_quoted} up\nRestart=on-failure\nRestartSec=3\n\n[Install]\nWantedBy=default.target\n"
-        );
-        fs::write(&unit, content)?;
-        Ok(unit)
+/// Escapes a value for interpolation inside double quotes in a Windows `.cmd` batch file.
+/// Strips CR/LF/NUL/quotes and doubles `%` so `cmd.exe` does not expand environment variables.
+#[cfg_attr(not(any(windows, test)), allow(dead_code))]
+pub fn cmd_batch_escape(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    for ch in input.chars() {
+        match ch {
+            '%' => out.push_str("%%"),
+            '\r' | '\n' | '\0' | '"' => {}
+            other => out.push(other),
+        }
     }
+    out
 }
 
-pub fn uninstall_user_service() -> Result<Option<PathBuf>> {
-    let user_home = std::env::var("HOME").context("HOME not set")?;
-    let path = if cfg!(target_os = "macos") {
-        PathBuf::from(&user_home).join("Library/LaunchAgents/dev.aslan.daemon.plist")
-    } else {
-        PathBuf::from(&user_home).join(".config/systemd/user/aslan.service")
-    };
-    if path.exists() {
-        fs::remove_file(&path)?;
-        Ok(Some(path))
-    } else {
-        Ok(None)
+/// Escapes a value for interpolation inside single quotes in a PowerShell command string
+/// embedded within a Windows `.cmd` double-quoted argument.
+#[cfg_attr(not(any(windows, test)), allow(dead_code))]
+pub fn powershell_single_quote(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    for ch in input.chars() {
+        match ch {
+            '\'' => out.push_str("''"),
+            '%' => out.push_str("%%"),
+            '\r' | '\n' | '\0' | '"' => {}
+            other => out.push(other),
+        }
     }
+    out
+}
+
+#[cfg_attr(not(any(windows, test)), allow(dead_code))]
+fn validate_windows_service_path(path: &Path, label: &str) -> Result<String> {
+    let s = path.display().to_string();
+    if s.chars()
+        .any(|c| matches!(c, '\r' | '\n' | '\0' | '"'))
+    {
+        anyhow::bail!("{label} path contains unsupported control or quote characters");
+    }
+    Ok(s)
+}
+
+/// Builds the per-user Windows Startup `.cmd` launcher script that starts `aslan up` hidden
+/// with `ASLAN_HOME` configured and stdout/stderr redirected to log files inside `home`.
+#[cfg_attr(not(any(windows, test)), allow(dead_code))]
+pub fn windows_service_script(bin_path: &Path, home: &Path) -> Result<String> {
+    let bin_raw = validate_windows_service_path(bin_path, "binary")?;
+    let home_raw = validate_windows_service_path(home, "home")?;
+    let log_out_raw = validate_windows_service_path(&home.join("daemon.stdout.log"), "stdout log")?;
+    let log_err_raw = validate_windows_service_path(&home.join("daemon.stderr.log"), "stderr log")?;
+
+    let home_cmd = cmd_batch_escape(&home_raw);
+    let bin_ps = powershell_single_quote(&bin_raw);
+    let log_out_ps = powershell_single_quote(&log_out_raw);
+    let log_err_ps = powershell_single_quote(&log_err_raw);
+
+    Ok(format!(
+        "@echo off\r\nsetlocal\r\nset \"ASLAN_HOME={home_cmd}\"\r\npowershell.exe -NoProfile -NonInteractive -WindowStyle Hidden -Command \"Start-Process -FilePath '{bin_ps}' -ArgumentList 'up' -WindowStyle Hidden -RedirectStandardOutput '{log_out_ps}' -RedirectStandardError '{log_err_ps}'\"\r\n"
+    ))
+}
+
+/// Collects a process tree (root seeds + all descendants) in breadth-first order from a list of
+/// `(pid, parent_pid)` snapshot entries, skipping protected system PIDs (`<= 4`), `self_pid`,
+/// and any cycles.
+#[cfg_attr(not(any(windows, test)), allow(dead_code))]
+pub(crate) fn collect_process_tree(
+    seeds: &[u32],
+    entries: &[(u32, u32)],
+    self_pid: u32,
+) -> Vec<u32> {
+    let mut visited = HashSet::new();
+    let mut queue = VecDeque::new();
+    let mut ordered = Vec::new();
+
+    for &seed in seeds {
+        if seed > 4 && seed != self_pid && visited.insert(seed) {
+            queue.push_back(seed);
+            ordered.push(seed);
+        }
+    }
+
+    while let Some(parent) = queue.pop_front() {
+        for &(pid, ppid) in entries {
+            if ppid == parent && pid > 4 && pid != self_pid && visited.insert(pid) {
+                queue.push_back(pid);
+                ordered.push(pid);
+            }
+        }
+    }
+
+    ordered
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fs;
 
     #[test]
-    fn private_temp_dir_and_file_enforce_strict_unix_modes() {
+    fn private_temp_dir_and_file_enforce_strict_permissions() {
         let dir = create_private_temp_dir("aslan-platform-test").unwrap();
-        let dir_mode = fs::metadata(&dir).unwrap().permissions().mode() & 0o777;
-        assert_eq!(dir_mode, 0o700);
+
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let dir_mode = fs::metadata(&dir).unwrap().permissions().mode() & 0o777;
+            assert_eq!(dir_mode, 0o700);
+        }
 
         let secret_file = dir.join("secret.key");
         write_private_file(&secret_file, b"top-secret").unwrap();
-        let file_mode = fs::metadata(&secret_file).unwrap().permissions().mode() & 0o777;
-        assert_eq!(file_mode, 0o600);
+
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let file_mode = fs::metadata(&secret_file).unwrap().permissions().mode() & 0o777;
+            assert_eq!(file_mode, 0o600);
+        }
         assert_eq!(fs::read(&secret_file).unwrap(), b"top-secret");
+
+        // Overwrite existing private file atomically.
+        write_private_file(&secret_file, b"rotated-secret").unwrap();
+        assert_eq!(fs::read(&secret_file).unwrap(), b"rotated-secret");
+
+        // Restrict an existing plain file.
+        let plain_file = dir.join("plain.dat");
+        fs::write(&plain_file, b"data").unwrap();
+        restrict_private_file(&plain_file).unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let plain_mode = fs::metadata(&plain_file).unwrap().permissions().mode() & 0o777;
+            assert_eq!(plain_mode, 0o600);
+        }
 
         let _ = fs::remove_dir_all(&dir);
     }
@@ -267,5 +259,53 @@ mod tests {
             systemd_quote("/opt/my \"aslan\"\\bin/%i/aslan"),
             "\"/opt/my \\\"aslan\\\"\\\\bin/%%i/aslan\""
         );
+    }
+
+    #[test]
+    fn windows_service_script_escapes_special_characters_and_rejects_control_chars() {
+        let script = windows_service_script(
+            Path::new(r"C:\Users\O'Connor & Co\100%App\aslan.exe"),
+            Path::new(r"C:\Users\O'Connor & Co\100%Home\.aslan"),
+        )
+        .unwrap();
+
+        assert!(script.contains("\r\n"));
+        assert!(script.contains(r#"set "ASLAN_HOME=C:\Users\O'Connor & Co\100%%Home\.aslan""#));
+        assert!(script.contains(r#"-FilePath 'C:\Users\O''Connor & Co\100%%App\aslan.exe'"#));
+        assert!(script.contains("-ArgumentList 'up'"));
+        assert!(script.contains("-WindowStyle Hidden"));
+        assert!(script.contains("daemon.stdout.log"));
+        assert!(script.contains("daemon.stderr.log"));
+
+        assert!(windows_service_script(
+            Path::new("C:\\bad\npath\\aslan.exe"),
+            Path::new("C:\\home\\.aslan"),
+        )
+        .is_err());
+        assert!(windows_service_script(
+            Path::new("C:\\good\\aslan.exe"),
+            Path::new("C:\\bad\"quote\\.aslan"),
+        )
+        .is_err());
+    }
+
+    #[test]
+    fn collect_process_tree_handles_chains_branches_cycles_and_protected_pids() {
+        let entries = vec![
+            (100, 50),  // root
+            (200, 100), // child 1
+            (201, 100), // child 2
+            (300, 200), // grandchild
+            (100, 300), // synthetic cycle back to root
+            (4, 100),   // protected System PID
+            (999, 100), // self_pid
+            (777, 888), // unrelated process
+        ];
+
+        let tree = collect_process_tree(&[100], &entries, 999);
+        assert_eq!(tree, vec![100, 200, 201, 300]);
+
+        // Protected PIDs and self_pid are never returned even if passed as seeds.
+        assert!(collect_process_tree(&[0, 4, 999], &entries, 999).is_empty());
     }
 }

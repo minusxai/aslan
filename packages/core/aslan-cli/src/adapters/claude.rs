@@ -6,21 +6,84 @@ use anyhow::{Context, Result};
 use aslan_protocol::{IsolationTier, ModelInfo, ProviderInfo};
 use serde_json::{json, Value};
 use std::process::Stdio;
-use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncWrite, AsyncWriteExt, BufReader};
+#[cfg(not(unix))]
+use tokio::net::TcpListener;
+#[cfg(unix)]
 use tokio::net::UnixListener;
-use tokio::process::Command;
 
 use crate::adapters::{
-    cmd_stdout, find_in_path_or_local, format_prompt_with_history, write_jsonl,
-    DiscoveredProvider, TempDirGuard, TurnRunContext,
+    cmd_stdout, command_for_bin, configure_background_command, find_in_path_or_local,
+    format_prompt_with_history, write_jsonl, DiscoveredProvider, TempDirGuard, ToolDispatchFn,
+    TurnRunContext,
 };
 use crate::platform::{create_private_temp_dir, kill_process_group};
+#[cfg(not(unix))]
+use crate::platform::write_private_file;
+
+async fn serve_mcp_ipc_conn<R, W>(
+    reader: R,
+    mut writer: W,
+    tools: Vec<aslan_protocol::ToolSpec>,
+    dispatch: ToolDispatchFn,
+    expected_secret: String,
+) where
+    R: AsyncRead + Unpin,
+    W: AsyncWrite + Unpin,
+{
+    let mut lines = BufReader::new(reader).lines();
+    while let Ok(Some(line)) = lines.next_line().await {
+        let Ok(req) = serde_json::from_str::<Value>(&line) else {
+            continue;
+        };
+        if req.get("secret").and_then(|v| v.as_str()) != Some(expected_secret.as_str()) {
+            let _ = write_jsonl(&mut writer, &json!({ "ok": false, "error": "unauthorized" })).await;
+            break;
+        }
+        let op = req.get("op").and_then(|v| v.as_str()).unwrap_or("");
+        let resp = if op == "tools/list" {
+            json!({ "ok": true, "tools": tools })
+        } else if op == "tools/call" {
+            let name = req
+                .get("tool")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string();
+            let args = req.get("arguments").cloned().unwrap_or(json!({}));
+            (dispatch)(name, args).await
+        } else {
+            json!({ "ok": false, "error": "unknown_op" })
+        };
+        if write_jsonl(&mut writer, &resp).await.is_err() {
+            break;
+        }
+    }
+}
 
 pub fn discover() -> Option<DiscoveredProvider> {
     let bin = find_in_path_or_local("claude");
     #[cfg(target_os = "macos")]
     if bin.is_none() && (std::path::Path::new("/Applications/Claude.app").is_dir()
         || std::env::var_os("HOME").is_some_and(|h| std::path::PathBuf::from(h).join("Applications/Claude.app").is_dir()))
+    {
+        return Some(DiscoveredProvider {
+            info: ProviderInfo {
+                id: "claude".into(), driver: "claude".into(),
+                display_name: "Claude Code".into(),
+                isolation_tier: IsolationTier::ToolsOnly,
+                disclosures: vec![], models: vec![],
+            },
+            available: false,
+            ready: false,
+            status_detail: "Claude Desktop detected. Install the Claude Code CLI from https://code.claude.com/docs/en/setup and run claude auth login.".into(),
+            binary_path: None,
+        });
+    }
+    #[cfg(target_os = "windows")]
+    if bin.is_none()
+        && std::env::var_os("LOCALAPPDATA")
+            .filter(|v| !v.is_empty())
+            .is_some_and(|local| std::path::PathBuf::from(local).join("AnthropicClaude").is_dir())
     {
         return Some(DiscoveredProvider {
             info: ProviderInfo {
@@ -81,47 +144,46 @@ pub async fn run_turn(mut ctx: TurnRunContext) -> Result<String> {
 
     let ipc_sock = temp_dir.join("mcp.sock");
     let ipc_secret = uuid::Uuid::new_v4().to_string();
-    let listener = UnixListener::bind(&ipc_sock)?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let _ = std::fs::set_permissions(&ipc_sock, std::fs::Permissions::from_mode(0o600));
-    }
 
     let tools_clone = ctx.tools.clone();
     let dispatch_clone = ctx.dispatch_tool.clone();
     let secret_clone = ipc_secret.clone();
-    let ipc_task = tokio::spawn(async move {
-        while let Ok((stream, _)) = listener.accept().await {
-            let tools = tools_clone.clone();
-            let dispatch = dispatch_clone.clone();
-            let expected_secret = secret_clone.clone();
-            tokio::spawn(async move {
-                let (reader, mut writer) = stream.into_split();
-                let mut lines = BufReader::new(reader).lines();
-                while let Ok(Some(line)) = lines.next_line().await {
-                    let Ok(req) = serde_json::from_str::<Value>(&line) else { continue; };
-                    if req.get("secret").and_then(|v| v.as_str()) != Some(expected_secret.as_str()) {
-                        let _ = write_jsonl(&mut writer, &json!({ "ok": false, "error": "unauthorized" })).await;
-                        break;
-                    }
-                    let op = req.get("op").and_then(|v| v.as_str()).unwrap_or("");
-                    let resp = if op == "tools/list" {
-                        json!({ "ok": true, "tools": tools })
-                    } else if op == "tools/call" {
-                        let name = req.get("tool").and_then(|v| v.as_str()).unwrap_or("").to_string();
-                        let args = req.get("arguments").cloned().unwrap_or(json!({}));
-                        (dispatch)(name, args).await
-                    } else {
-                        json!({ "ok": false, "error": "unknown_op" })
-                    };
-                    if write_jsonl(&mut writer, &resp).await.is_err() {
-                        break;
-                    }
-                }
-            });
+    #[cfg(unix)]
+    let ipc_task = {
+        let listener = UnixListener::bind(&ipc_sock)?;
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = std::fs::set_permissions(&ipc_sock, std::fs::Permissions::from_mode(0o600));
         }
-    });
+        tokio::spawn(async move {
+            while let Ok((stream, _)) = listener.accept().await {
+                let tools = tools_clone.clone();
+                let dispatch = dispatch_clone.clone();
+                let expected_secret = secret_clone.clone();
+                tokio::spawn(async move {
+                    let (reader, writer) = stream.into_split();
+                    serve_mcp_ipc_conn(reader, writer, tools, dispatch, expected_secret).await;
+                });
+            }
+        })
+    };
+    #[cfg(not(unix))]
+    let ipc_task = {
+        let listener = TcpListener::bind("127.0.0.1:0").await?;
+        let addr = listener.local_addr()?;
+        write_private_file(&ipc_sock, format!("{addr}\n").as_bytes())?;
+        tokio::spawn(async move {
+            while let Ok((stream, _)) = listener.accept().await {
+                let tools = tools_clone.clone();
+                let dispatch = dispatch_clone.clone();
+                let expected_secret = secret_clone.clone();
+                tokio::spawn(async move {
+                    let (reader, writer) = stream.into_split();
+                    serve_mcp_ipc_conn(reader, writer, tools, dispatch, expected_secret).await;
+                });
+            }
+        })
+    };
 
     let self_exe = std::env::current_exe().context("cannot resolve aslan executable path")?;
     let mcp_cfg_path = temp_dir.join("mcp.json");
@@ -137,7 +199,8 @@ pub async fn run_turn(mut ctx: TurnRunContext) -> Result<String> {
     });
     std::fs::write(&mcp_cfg_path, serde_json::to_vec(&mcp_cfg)?)?;
 
-    let mut cmd = Command::new(find_in_path_or_local("claude").context("claude CLI not found")?);
+    let bin = find_in_path_or_local("claude").context("claude CLI not found")?;
+    let mut cmd = command_for_bin(&bin);
     cmd.args([
         "--print",
         "--verbose",
@@ -166,12 +229,7 @@ pub async fn run_turn(mut ctx: TurnRunContext) -> Result<String> {
     .stdin(Stdio::piped())
     .stdout(Stdio::piped())
     .stderr(Stdio::null());
-    unsafe {
-        cmd.pre_exec(|| {
-            libc::setpgid(0, 0);
-            Ok(())
-        });
-    }
+    configure_background_command(&mut cmd);
 
     let mut child = cmd.spawn().context("failed to spawn `claude`")?;
     let pid = child.id().unwrap_or(0);
@@ -256,4 +314,74 @@ pub async fn run_turn(mut ctx: TurnRunContext) -> Result<String> {
         anyhow::bail!("claude exited with status {status}");
     }
     Ok(full_text)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use aslan_protocol::ToolSpec;
+    use std::sync::Arc;
+    use tokio::net::{TcpListener, TcpStream};
+
+    #[tokio::test]
+    async fn mcp_ipc_handler_authenticates_lists_and_dispatches_tools() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let secret = "test-secret-value".to_string();
+        let tools = vec![ToolSpec {
+            name: "read_page".into(),
+            description: "Read".into(),
+            access: "read".into(),
+            input_schema: json!({"type":"object"}),
+        }];
+        let dispatch: ToolDispatchFn = Arc::new(|name, args| {
+            Box::pin(async move { json!({"ok": true, "tool": name, "args": args}) })
+        });
+
+        let secret_c = secret.clone();
+        let server = tokio::spawn(async move {
+            for _ in 0..2 {
+                let (stream, _) = listener.accept().await.unwrap();
+                let (r, w) = stream.into_split();
+                serve_mcp_ipc_conn(r, w, tools.clone(), dispatch.clone(), secret_c.clone()).await;
+            }
+        });
+
+        // 1. Wrong secret is rejected.
+        let bad = TcpStream::connect(addr).await.unwrap();
+        let (r, mut w) = bad.into_split();
+        let mut lines = BufReader::new(r).lines();
+        write_jsonl(&mut w, &json!({"secret": "wrong", "op": "tools/list"}))
+            .await
+            .unwrap();
+        let resp: Value = serde_json::from_str(&lines.next_line().await.unwrap().unwrap()).unwrap();
+        assert_eq!(resp, json!({"ok": false, "error": "unauthorized"}));
+
+        // 2. Valid secret lists and invokes tools.
+        let ok = TcpStream::connect(addr).await.unwrap();
+        let (r, mut w) = ok.into_split();
+        let mut lines = BufReader::new(r).lines();
+        write_jsonl(&mut w, &json!({"secret": secret, "op": "tools/list"}))
+            .await
+            .unwrap();
+        let list_resp: Value =
+            serde_json::from_str(&lines.next_line().await.unwrap().unwrap()).unwrap();
+        assert_eq!(list_resp["ok"], true);
+        assert_eq!(list_resp["tools"][0]["name"], "read_page");
+
+        write_jsonl(
+            &mut w,
+            &json!({"secret": secret, "op": "tools/call", "tool": "read_page", "arguments": {"limit": 5}}),
+        )
+        .await
+        .unwrap();
+        let call_resp: Value =
+            serde_json::from_str(&lines.next_line().await.unwrap().unwrap()).unwrap();
+        assert_eq!(
+            call_resp,
+            json!({"ok": true, "tool": "read_page", "args": {"limit": 5}})
+        );
+        drop(w);
+        server.await.unwrap();
+    }
 }

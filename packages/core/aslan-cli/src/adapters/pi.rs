@@ -3,17 +3,17 @@
 use anyhow::{Context, Result};
 use aslan_protocol::{IsolationTier, ModelInfo, ProviderInfo};
 use serde_json::json;
-use std::path::PathBuf;
+use std::path::Path;
 use std::process::Stdio;
-use tokio::process::Command;
 
 use crate::adapters::{
-    cmd_stdout, find_in_path_or_local, format_prompt_with_history, prettify_model_label,
-    DiscoveredProvider, TempDirGuard, TurnRunContext,
+    cmd_stdout, command_for_bin, configure_background_command, find_in_path_or_local,
+    format_prompt_with_history, prettify_model_label, DiscoveredProvider, TempDirGuard,
+    TurnRunContext,
 };
 use crate::platform::{create_private_temp_dir, kill_process_group};
 
-fn load_direct_models(bin: &PathBuf) -> Vec<ModelInfo> {
+fn load_direct_models(bin: &Path) -> Vec<ModelInfo> {
     let Some(stdout) = cmd_stdout(bin, &["--list-models"]) else {
         return Vec::new();
     };
@@ -93,7 +93,8 @@ pub async fn run_turn(mut ctx: TurnRunContext) -> Result<String> {
     let _cleanup = TempDirGuard(temp_dir.clone());
 
     let effective_prompt = format_prompt_with_history(&ctx.history, &ctx.prompt);
-    let mut cmd = Command::new(find_in_path_or_local("pi").context("pi CLI not found")?);
+    let bin = find_in_path_or_local("pi").context("pi CLI not found")?;
+    let mut cmd = command_for_bin(&bin);
     cmd.args([
         "--print",
         "--mode",
@@ -113,12 +114,7 @@ pub async fn run_turn(mut ctx: TurnRunContext) -> Result<String> {
     .stdin(Stdio::null())
     .stdout(Stdio::piped())
     .stderr(Stdio::piped());
-    unsafe {
-        cmd.pre_exec(|| {
-            libc::setpgid(0, 0);
-            Ok(())
-        });
-    }
+    configure_background_command(&mut cmd);
     let child = cmd.spawn().context("failed to spawn `pi`")?;
     let pid = child.id().unwrap_or(0);
     let output = tokio::select! {

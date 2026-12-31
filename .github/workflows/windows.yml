@@ -1,0 +1,60 @@
+name: Windows CLI and Chrome
+on:
+  workflow_call:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  installer:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - shell: powershell
+        run: ./packages/scripts/test-install.ps1
+      - shell: pwsh
+        run: ./packages/scripts/test-install.ps1
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: packages/core -> target
+          shared-key: windows-release
+          cache-on-failure: true
+      - run: node --test apps/extension/test/extension.test.mjs
+      - working-directory: packages/core
+        run: cargo build --locked --release --bin aslan
+      - working-directory: packages/core
+        run: cargo test --locked --workspace --release
+      - run: node packages/scripts/test-demo.mjs packages/core/target/release/aslan.exe
+      - run: node packages/scripts/test-native-threads.mjs packages/core/target/release/aslan.exe
+      - name: Package Windows x64
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Path bundle/extension -Force
+          Copy-Item packages/core/target/release/aslan.exe, LICENSE bundle/
+          Copy-Item apps/extension/*.js, apps/extension/*.html, apps/extension/*.css, apps/extension/manifest.json, apps/extension/lib, apps/extension/icons bundle/extension -Recurse
+          Compress-Archive -Path bundle/* -DestinationPath aslan-Windows-x86_64.zip
+      - name: Pair the packaged Chrome extension with the Windows CLI
+        shell: pwsh
+        run: |
+          $tools = Join-Path $env:RUNNER_TEMP browser-test
+          npm install --prefix $tools --no-audit --no-fund playwright@1.66.1
+          $env:NODE_PATH = Join-Path $tools node_modules
+          node "$env:NODE_PATH/playwright/cli.js" install chromium --no-shell
+          node packages/scripts/test-browser.cjs bundle
+      - uses: actions/upload-artifact@v4
+        with:
+          name: aslan-windows-latest
+          path: aslan-Windows-x86_64.zip
+          if-no-files-found: error

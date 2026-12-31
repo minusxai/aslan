@@ -38,7 +38,7 @@ test("manifest.json has valid MV3 structure, permissions, and existing assets", 
 
   assert.equal(manifest.manifest_version, 3);
   assert.equal(manifest.name, "Aslan");
-  assert.equal(manifest.version, "0.1.4");
+  assert.equal(manifest.version, "0.1.5");
   assert.ok(manifest.description && manifest.description.length > 10);
 
   for (const perm of ["nativeMessaging", "userScripts", "tabCapture", "offscreen", "storage", "alarms", "activeTab", "scripting", "notifications"]) {

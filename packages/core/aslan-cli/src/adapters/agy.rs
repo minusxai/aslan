@@ -9,8 +9,9 @@ use tokio::io::AsyncWriteExt;
 use tokio::process::Command;
 
 use crate::adapters::{
-    cmd_stdout, find_in_path_or_local, format_prompt_with_history, prettify_model_label,
-    DiscoveredProvider, EphemeralToolServer, TempDirGuard, TurnRunContext,
+    cmd_stdout, command_for_bin, configure_background_command, find_in_path_or_local,
+    format_prompt_with_history, prettify_model_label, DiscoveredProvider, EphemeralToolServer,
+    TempDirGuard, TurnRunContext,
 };
 use crate::platform::{create_private_temp_dir, kill_process_group};
 
@@ -211,17 +212,12 @@ pub(crate) fn parse_models_output(raw: &str) -> Vec<ModelInfo> {
 
 pub async fn discover_ready() -> Option<DiscoveredProvider> {
     let bin = find_in_path_or_local("agy")?;
-    let mut cmd = Command::new(&bin);
+    let mut cmd = command_for_bin(&bin);
     cmd.arg("models")
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    unsafe {
-        cmd.pre_exec(|| {
-            libc::setpgid(0, 0);
-            Ok(())
-        });
-    }
+    configure_background_command(&mut cmd);
     let child = cmd.spawn().ok()?;
     let pid = child.id().unwrap_or(0);
     let output = match tokio::time::timeout(
@@ -316,7 +312,7 @@ pub async fn run_turn(ctx: TurnRunContext) -> Result<String> {
     let base_prompt = format_prompt_with_history(&ctx.history, &ctx.prompt);
     let effective_prompt = format!("{tool_instructions}{base_prompt}");
 
-    let mut cmd = Command::new(&bin);
+    let mut cmd = command_for_bin(&bin);
     cmd.args(["--output-format", "text", "--model", &ctx.model])
         .current_dir(ctx.workspace_root.as_deref().unwrap_or(&temp_dir));
     let text = run_piped(cmd, &effective_prompt, ctx.cancel_rx).await?;
@@ -335,14 +331,12 @@ pub(super) async fn run_piped(
 ) -> Result<String> {
     anyhow::ensure!(!*cancel_rx.borrow(), "cancelled");
     anyhow::ensure!(!message.trim().is_empty(), "empty agy prompt");
-    let mut child = cmd
-        .stdin(Stdio::piped())
+    cmd.stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
-        .process_group(0)
-        .kill_on_drop(true)
-        .spawn()
-        .context("failed to spawn `agy`")?;
+        .kill_on_drop(true);
+    configure_background_command(&mut cmd);
+    let mut child = cmd.spawn().context("failed to spawn `agy`")?;
     let pid = child.id().unwrap_or(0);
     let mut stdin = child.stdin.take().context("missing agy stdin")?;
     let write = async move { stdin.write_all(message.as_bytes()).await };

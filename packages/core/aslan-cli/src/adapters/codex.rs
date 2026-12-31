@@ -7,11 +7,11 @@ use serde_json::{json, Value};
 use std::path::PathBuf;
 use std::process::Stdio;
 use tokio::io::{AsyncBufReadExt, BufReader};
-use tokio::process::Command;
 
 use crate::adapters::{
-    cmd_stdout, find_in_path_or_local, format_prompt_with_history, prettify_model_label,
-    write_jsonl, DiscoveredProvider, TempDirGuard, TurnRunContext,
+    cmd_stdout, command_for_bin, configure_background_command, find_in_path_or_local,
+    format_prompt_with_history, normalize_path, prettify_model_label, user_home_dir, write_jsonl,
+    DiscoveredProvider, TempDirGuard, TurnRunContext,
 };
 use crate::platform::{create_private_temp_dir, kill_process_group};
 
@@ -35,6 +35,28 @@ pub(super) fn executable() -> Option<PathBuf> {
             }
         }
     }
+    #[cfg(target_os = "windows")]
+    {
+        if let Some(local_appdata) = std::env::var_os("LOCALAPPDATA").filter(|v| !v.is_empty()) {
+            let local = PathBuf::from(local_appdata);
+            for rel in [
+                r"Programs\Codex\codex.exe",
+                r"Programs\OpenAI Codex\codex.exe",
+                r"Codex\codex.exe",
+            ] {
+                let bin = local.join(rel);
+                if bin.is_file() {
+                    return Some(bin);
+                }
+            }
+        }
+        if let Some(home) = user_home_dir() {
+            let bin = home.join(".codex").join("bin").join("codex.exe");
+            if bin.is_file() {
+                return Some(bin);
+            }
+        }
+    }
     None
 }
 
@@ -47,9 +69,11 @@ fn load_models_from_cache() -> Vec<ModelInfo> {
             ModelInfo { id: "gpt-6.1-terra".into(), label: "GPT-6.1 Terra".into(), options: None },
         ]
     };
-    let Some(home) = std::env::var_os("CODEX_HOME").filter(|h| !h.is_empty())
+    let Some(home) = std::env::var_os("CODEX_HOME")
+        .filter(|h| !h.is_empty())
         .map(PathBuf::from)
-        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".codex"))) else {
+        .or_else(|| user_home_dir().map(|h| h.join(".codex")))
+    else {
         return default_models();
     };
     let cache_path = home.join("models_cache.json");
@@ -119,18 +143,20 @@ pub async fn run_turn(mut ctx: TurnRunContext) -> Result<String> {
     let temp_dir = create_private_temp_dir("aslan-cx")?;
     let _cleanup = TempDirGuard(temp_dir.clone());
 
-    let mut cmd = Command::new(executable().context("codex CLI not found")?);
+    let bin = executable().context("codex CLI not found")?;
+    let effective_cwd = normalize_path(
+        ctx.workspace_root
+            .as_deref()
+            .unwrap_or(&temp_dir)
+            .to_path_buf(),
+    );
+    let mut cmd = command_for_bin(&bin);
     cmd.arg("app-server")
-        .current_dir(ctx.workspace_root.as_deref().unwrap_or(&temp_dir))
+        .current_dir(&effective_cwd)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::null());
-    unsafe {
-        cmd.pre_exec(|| {
-            libc::setpgid(0, 0);
-            Ok(())
-        });
-    }
+    configure_background_command(&mut cmd);
     let mut child = cmd.spawn().context("failed to spawn `codex app-server`")?;
     let pid = child.id().unwrap_or(0);
     let mut stdin = child.stdin.take().context("missing codex stdin")?;
@@ -198,7 +224,7 @@ pub async fn run_turn(mut ctx: TurnRunContext) -> Result<String> {
                             "id": 2,
                             "method": "thread/start",
                             "params": {
-                                "cwd": ctx.workspace_root.as_deref().unwrap_or(&temp_dir).display().to_string(),
+                                "cwd": effective_cwd.display().to_string(),
                                 "model": ctx.model,
                                 "ephemeral": true,
                                 "isolatedDynamicTools": true,

@@ -1,7 +1,9 @@
 //! Claude Code stores top-level sessions under projects/<encoded cwd>/<uuid>.jsonl.
 //! Nested agent transcripts and history.jsonl entries are not resumable sessions.
 
-use super::find_in_path_or_local;
+use super::{
+    command_for_bin, configure_background_command, find_in_path_or_local, user_home_dir,
+};
 use crate::platform::kill_process_group;
 use anyhow::{ensure, Context, Result};
 use aslan_protocol::{ExistingThreadInfo, IsolationTier};
@@ -11,13 +13,13 @@ use std::fs::{self, File};
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
-use tokio::{io::AsyncWriteExt, process::Command, sync::watch};
+use tokio::{io::AsyncWriteExt, sync::watch};
 
 fn projects() -> Option<PathBuf> {
     std::env::var_os("CLAUDE_CONFIG_DIR")
         .filter(|p| !p.is_empty())
         .map(PathBuf::from)
-        .or_else(|| std::env::var_os("HOME").map(|p| PathBuf::from(p).join(".claude")))
+        .or_else(|| user_home_dir().map(|p| p.join(".claude")))
         .map(|p| p.join("projects"))
 }
 
@@ -179,28 +181,28 @@ pub async fn send_to_existing_thread(
         .context("Claude session unavailable or ambiguous")?;
     let bin = find_in_path_or_local("claude").context("Claude CLI not found")?;
     ensure!(!*cancel_rx.borrow(), "cancelled");
-    let mut child = Command::new(bin)
-        .args([
-            "--print",
-            "--resume",
-            id,
-            "--output-format",
-            "json",
-            "--restricted",
-            "--tools",
-            "",
-            "--strict-mcp-config",
-            "--permission-prompts",
-            "none",
-            "--disable-slash-commands",
-        ])
-        .current_dir(thread.workspace_root)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .process_group(0)
-        .kill_on_drop(true)
-        .spawn()?;
+    let mut cmd = command_for_bin(&bin);
+    cmd.args([
+        "--print",
+        "--resume",
+        id,
+        "--output-format",
+        "json",
+        "--restricted",
+        "--tools",
+        "",
+        "--strict-mcp-config",
+        "--permission-prompts",
+        "none",
+        "--disable-slash-commands",
+    ])
+    .current_dir(thread.workspace_root)
+    .stdin(Stdio::piped())
+    .stdout(Stdio::piped())
+    .stderr(Stdio::null())
+    .kill_on_drop(true);
+    configure_background_command(&mut cmd);
+    let mut child = cmd.spawn()?;
     let pid = child.id();
     tokio::select! {
         _ = cancel_rx.wait_for(|cancel| *cancel) => {

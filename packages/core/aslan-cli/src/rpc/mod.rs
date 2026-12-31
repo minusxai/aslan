@@ -132,6 +132,60 @@ fn supports_starting_folder(grant: &StoredGrant, id: &str) -> bool {
         && (matches!(id, "codex" | "claude" | "pi" | "agy") || id.starts_with("t3:"))
 }
 
+fn user_home_dir() -> Option<std::path::PathBuf> {
+    #[cfg(windows)]
+    {
+        if let Some(p) = std::env::var_os("USERPROFILE").filter(|v| !v.is_empty()) {
+            return Some(std::path::PathBuf::from(p));
+        }
+        if let Some(p) = std::env::var_os("HOME").filter(|v| !v.is_empty()) {
+            return Some(std::path::PathBuf::from(p));
+        }
+        let drive = std::env::var_os("HOMEDRIVE").filter(|v| !v.is_empty())?;
+        let path = std::env::var_os("HOMEPATH").filter(|v| !v.is_empty())?;
+        let mut combined = drive;
+        combined.push(path);
+        Some(std::path::PathBuf::from(combined))
+    }
+    #[cfg(not(windows))]
+    {
+        std::env::var_os("HOME")
+            .filter(|v| !v.is_empty())
+            .map(std::path::PathBuf::from)
+    }
+}
+
+fn expand_workspace_root(raw: &str) -> Option<std::path::PathBuf> {
+    if raw == "~" {
+        return user_home_dir();
+    }
+    if let Some(suffix) = raw.strip_prefix("~/") {
+        return Some(user_home_dir()?.join(suffix));
+    }
+    #[cfg(windows)]
+    if let Some(suffix) = raw.strip_prefix("~\\") {
+        return Some(user_home_dir()?.join(suffix));
+    }
+    Some(std::path::PathBuf::from(raw))
+}
+
+fn clean_canonical_path(path: std::path::PathBuf) -> std::path::PathBuf {
+    #[cfg(windows)]
+    {
+        if let Some(s) = path.to_str() {
+            if let Some(rest) = s.strip_prefix(r"\\?\UNC\") {
+                return std::path::PathBuf::from(format!(r"\\{rest}"));
+            }
+            if let Some(rest) = s.strip_prefix(r"\\?\") {
+                if rest.len() < 260 {
+                    return std::path::PathBuf::from(rest);
+                }
+            }
+        }
+    }
+    path
+}
+
 impl RpcEngine {
     pub fn new(store: StateStore) -> Self {
         Self {
@@ -518,17 +572,11 @@ impl RpcEngine {
             }
             let invalid = || RpcError::new(rpc_error::INVALID_PARAMS, "Enter an existing folder using an absolute path or ~/…");
             let raw = value.as_str().ok_or_else(invalid)?;
-            let path = if raw == "~" {
-                std::path::PathBuf::from(std::env::var_os("HOME").ok_or_else(invalid)?)
-            } else if let Some(suffix) = raw.strip_prefix("~/") {
-                std::path::PathBuf::from(std::env::var_os("HOME").ok_or_else(invalid)?).join(suffix)
-            } else {
-                std::path::PathBuf::from(raw)
-            };
+            let path = expand_workspace_root(raw).ok_or_else(invalid)?;
             if !path.is_absolute() || !path.is_dir() {
                 return Err(invalid());
             }
-            let resolved = path.canonicalize().map_err(|_| invalid())?;
+            let resolved = clean_canonical_path(path.canonicalize().map_err(|_| invalid())?);
             workspace_root = Some(resolved.to_str().ok_or_else(invalid)?.to_owned());
             payload_hash = sha256_hex(&json!([provider_id, model, title, workspace_root]).to_string());
         }
@@ -1497,15 +1545,20 @@ mod tests {
         let result = engine.handle_thread_create(&local, local.grant_generation, &args).await.unwrap();
         let tid = result["threadId"].as_str().unwrap();
         let saved = engine.store.get_thread(tid).unwrap().unwrap();
-        assert_eq!(saved.workspace_root.as_deref(), dir.canonicalize().unwrap().to_str());
-        args["workspaceRoot"] = json!("/");
+        assert_eq!(
+            saved.workspace_root.as_deref(),
+            clean_canonical_path(dir.canonicalize().unwrap()).to_str()
+        );
+        let other_dir = dir.join("other");
+        std::fs::create_dir(&other_dir).unwrap();
+        args["workspaceRoot"] = json!(&other_dir);
         assert_eq!(engine.handle_thread_create(&local, local.grant_generation, &args).await.unwrap_err().code, rpc_error::IDEMPOTENCY_CONFLICT);
         args["clientRequestId"] = json!("invalid");
         for path in [json!("relative"), json!(dir.join("missing")), json!(false), json!("")] {
             args["workspaceRoot"] = path;
             assert!(engine.handle_thread_create(&local, local.grant_generation, &args).await.is_err());
         }
-        if let Some(home) = std::env::var_os("HOME").map(std::path::PathBuf::from).filter(|p| p.is_dir()) {
+        if let Some(home) = user_home_dir().filter(|p| p.is_dir()) {
             let tilde = engine
                 .handle_thread_create(
                     &local,
@@ -1514,7 +1567,10 @@ mod tests {
                 )
                 .await
                 .unwrap();
-            assert_eq!(tilde["workspaceRoot"].as_str(), home.canonicalize().unwrap().to_str());
+            assert_eq!(
+                tilde["workspaceRoot"].as_str(),
+                clean_canonical_path(home.canonicalize().unwrap()).to_str()
+            );
         }
         let missing_ctx = crate::adapters::TurnRunContext {
             provider_id: "codex".into(),
@@ -1531,6 +1587,7 @@ mod tests {
         };
         let err = crate::adapters::run_provider_turn(missing_ctx).await.unwrap_err();
         assert!(err.to_string().contains("no longer available"));
+        drop(engine);
         std::fs::remove_dir_all(dir).unwrap();
     }
 

@@ -1,12 +1,15 @@
 //! Native Antigravity conversations. The CLI owns the on-disk format and
 //! resolves the exact UUID. Never use --continue, even if rediscovery fails.
 
-use super::{agy::run_piped, find_in_path_or_local, TempDirGuard};
+use super::{
+    agy::run_piped, command_for_bin, configure_background_command, find_in_path_or_local,
+    TempDirGuard,
+};
 use crate::platform::create_private_temp_dir;
 use anyhow::{ensure, Context, Result};
 use aslan_protocol::{ExistingThreadInfo, IsolationTier};
 use std::{collections::HashSet, path::Path, process::Stdio, time::Duration};
-use tokio::{process::Command, sync::watch, time::timeout};
+use tokio::{sync::watch, time::timeout};
 use uuid::Uuid;
 
 fn parse_list(listing: &str) -> Vec<ExistingThreadInfo> {
@@ -50,15 +53,12 @@ fn parse_list(listing: &str) -> Vec<ExistingThreadInfo> {
 }
 
 async fn list(bin: &Path) -> Result<Vec<ExistingThreadInfo>> {
-    let output = timeout(
-        Duration::from_secs(5),
-        Command::new(bin)
-            .args(["conversations", "list", "--sort", "age", "--limit", "0"])
-            .stdin(Stdio::null())
-            .kill_on_drop(true)
-            .output(),
-    )
-    .await??;
+    let mut cmd = command_for_bin(bin);
+    cmd.args(["conversations", "list", "--sort", "age", "--limit", "0"])
+        .stdin(Stdio::null())
+        .kill_on_drop(true);
+    configure_background_command(&mut cmd);
+    let output = timeout(Duration::from_secs(5), cmd.output()).await??;
     ensure!(output.status.success(), "agy conversation discovery failed");
     Ok(parse_list(&String::from_utf8(output.stdout)?))
 }
@@ -98,7 +98,7 @@ async fn resume(
         "agy conversation no longer available"
     );
     let temp = TempDirGuard(create_private_temp_dir("aslan-agy")?);
-    let mut cmd = Command::new(bin);
+    let mut cmd = command_for_bin(bin);
     cmd.current_dir(&temp.0).args([
         "--conversation",
         id,
@@ -125,7 +125,9 @@ async fn resume(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::{fs, os::unix::fs::PermissionsExt};
+    use std::fs;
+    #[cfg(unix)]
+    use std::os::unix::fs::PermissionsExt;
     const ID: &str = "11111111-aaaa-4444-bbbb-000000000000";
 
     #[test]
@@ -143,11 +145,13 @@ mod tests {
     #[tokio::test]
     async fn rediscovers_and_resumes_only_exact_native_conversation() {
         let temp = TempDirGuard(create_private_temp_dir("agy-fixture").unwrap());
-        let bin = temp.0.join("agy");
-        fs::write(
-            &bin,
-            format!(
-                r#"#!/bin/sh
+        #[cfg(unix)]
+        let bin = {
+            let bin = temp.0.join("agy");
+            fs::write(
+                &bin,
+                format!(
+                    r#"#!/bin/sh
 set -eu
 if [ "$*" = 'conversations list --sort age --limit 0' ]; then
     echo '{ID}  38 B  2026-12-31 18:08  idle    (untitled)'
@@ -161,10 +165,41 @@ case "$(cat)" in
     *) exit 1 ;;
 esac
 "#
-            ),
-        )
-        .unwrap();
-        fs::set_permissions(&bin, fs::Permissions::from_mode(0o700)).unwrap();
+                ),
+            )
+            .unwrap();
+            fs::set_permissions(&bin, fs::Permissions::from_mode(0o700)).unwrap();
+            bin
+        };
+        #[cfg(windows)]
+        let bin = {
+            let bin = temp.0.join("agy.cmd");
+            fs::write(
+                &bin,
+                format!(
+                    "@echo off\r\n\
+if \"%*\"==\"conversations list --sort age --limit 0\" (\r\n\
+  echo {ID}  38 B  2026-12-31 18:08  idle    ^(untitled^)\r\n\
+  exit /b 0\r\n\
+)\r\n\
+echo attempted>>\"%~dpn0.attempts\"\r\n\
+if not \"%*\"==\"--conversation {ID} --output-format json --disable-slash-commands\" exit /b 1\r\n\
+set \"LINE=\"\r\n\
+set /p \"LINE=\"\r\n\
+if \"%LINE%\"==\"test --continue\" (\r\n\
+  echo {{\"conversation_id\":\"{ID}\",\"status\":\"SUCCESS\",\"response\":\"hello\"}}\r\n\
+  exit /b 0\r\n\
+)\r\n\
+if \"%LINE%\"==\"mismatch\" (\r\n\
+  echo {{\"conversation_id\":\"other\",\"response\":\"wrong\"}}\r\n\
+  exit /b 0\r\n\
+)\r\n\
+exit /b 1\r\n"
+                ),
+            )
+            .unwrap();
+            bin
+        };
         let (_tx, rx) = watch::channel(false);
         let key = format!("agy:{ID}");
         for missing in [

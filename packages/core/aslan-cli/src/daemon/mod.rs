@@ -14,6 +14,9 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+#[cfg(any(not(unix), test))]
+use tokio::net::{TcpListener, TcpStream};
+#[cfg(unix)]
 use tokio::net::{UnixListener, UnixStream};
 use tokio::sync::{mpsc, watch, Mutex};
 use tokio_tungstenite::tungstenite::protocol::frame::coding::CloseCode;
@@ -680,14 +683,17 @@ pub async fn run_daemon(store: StateStore, web_port: Option<u16>) -> Result<()> 
         }
     }
 
-    let sock_path = home.join("daemon.sock");
-    let _ = std::fs::remove_file(&sock_path);
-    let listener = UnixListener::bind(&sock_path)?;
     #[cfg(unix)]
-    {
+    let (listener, ipc_cleanup_path) = {
+        let sock_path = home.join("daemon.sock");
+        let _ = std::fs::remove_file(&sock_path);
+        let listener = UnixListener::bind(&sock_path)?;
         use std::os::unix::fs::PermissionsExt;
         let _ = std::fs::set_permissions(&sock_path, std::fs::Permissions::from_mode(0o600));
-    }
+        (listener, sock_path)
+    };
+    #[cfg(not(unix))]
+    let (tcp_listener, ipc_secret, ipc_cleanup_path) = bind_daemon_tcp_ipc(&home).await?;
 
     let runtime_meta = json!({
         "pid": std::process::id(),
@@ -740,6 +746,7 @@ pub async fn run_daemon(store: StateStore, web_port: Option<u16>) -> Result<()> 
     rt.reconcile_workers().await?;
 
     let rt_ipc = rt.clone();
+    #[cfg(unix)]
     tokio::spawn(async move {
         while let Ok((stream, _)) = listener.accept().await {
             let rt = rt_ipc.clone();
@@ -748,25 +755,7 @@ pub async fn run_daemon(store: StateStore, web_port: Option<u16>) -> Result<()> 
                 let mut lines = BufReader::new(r).lines();
                 if let Ok(Some(line)) = lines.next_line().await {
                     let cmd: Value = serde_json::from_str(&line).unwrap_or(json!({}));
-                    let op = cmd.get("op").and_then(|v| v.as_str()).unwrap_or("");
-                    let resp = match op {
-                        "status" => rt
-                            .live_status()
-                            .await
-                            .unwrap_or_else(|e| json!({ "error": e.to_string() })),
-                        "threads_changed" => match rt.close_stale_companions().await {
-                            Ok(()) => json!({ "ok": true }),
-                            Err(e) => json!({ "ok": false, "error": e.to_string() }),
-                        },
-                        "reconcile" => {
-                            let _ = rt.refresh_providers().await;
-                            match rt.reconcile_workers().await {
-                                Ok(_) => json!({ "ok": true }),
-                                Err(e) => json!({ "ok": false, "error": e.to_string() }),
-                            }
-                        }
-                        _ => json!({ "ok": false, "error": "unknown_ipc_op" }),
-                    };
+                    let resp = handle_ipc_op(&rt, &cmd).await;
                     let mut out = resp.to_string();
                     out.push('\n');
                     let _ = w.write_all(out.as_bytes()).await;
@@ -774,22 +763,153 @@ pub async fn run_daemon(store: StateStore, web_port: Option<u16>) -> Result<()> 
             });
         }
     });
+    #[cfg(not(unix))]
+    spawn_daemon_tcp_ipc_loop(tcp_listener, ipc_secret, rt_ipc);
 
     tokio::signal::ctrl_c().await?;
     println!("\nShutting down Aslan daemon...");
-    let _ = std::fs::remove_file(&sock_path);
+    let _ = std::fs::remove_file(&ipc_cleanup_path);
     Ok(())
 }
 
-pub async fn send_daemon_ipc(home: &std::path::Path, req_body: &Value) -> Option<Value> {
-    let sock = home.join("daemon.sock");
-    let stream = UnixStream::connect(&sock).await.ok()?;
+async fn handle_ipc_op(rt: &Arc<DaemonRuntime>, cmd: &Value) -> Value {
+    let op = cmd.get("op").and_then(|v| v.as_str()).unwrap_or("");
+    match op {
+        "status" => rt
+            .live_status()
+            .await
+            .unwrap_or_else(|e| json!({ "error": e.to_string() })),
+        "threads_changed" => match rt.close_stale_companions().await {
+            Ok(()) => json!({ "ok": true }),
+            Err(e) => json!({ "ok": false, "error": e.to_string() }),
+        },
+        "reconcile" => {
+            let _ = rt.refresh_providers().await;
+            match rt.reconcile_workers().await {
+                Ok(_) => json!({ "ok": true }),
+                Err(e) => json!({ "ok": false, "error": e.to_string() }),
+            }
+        }
+        _ => json!({ "ok": false, "error": "unknown_ipc_op" }),
+    }
+}
+
+#[cfg(any(not(unix), test))]
+const DAEMON_IPC_META_FILE: &str = "daemon-ipc.json";
+
+#[cfg(any(not(unix), test))]
+async fn bind_daemon_tcp_ipc(
+    home: &std::path::Path,
+) -> Result<(TcpListener, String, std::path::PathBuf)> {
+    let listener = TcpListener::bind("127.0.0.1:0").await?;
+    let port = listener.local_addr()?.port();
+    let secret = format!(
+        "{}{}",
+        uuid::Uuid::new_v4().simple(),
+        uuid::Uuid::new_v4().simple()
+    );
+    let meta_path = home.join(DAEMON_IPC_META_FILE);
+    let meta = json!({
+        "port": port,
+        "secret": secret,
+        "pid": std::process::id()
+    });
+    write_private_file(&meta_path, &serde_json::to_vec_pretty(&meta)?)?;
+    Ok((listener, secret, meta_path))
+}
+
+#[cfg(any(not(unix), test))]
+fn spawn_daemon_tcp_ipc_loop(
+    listener: TcpListener,
+    ipc_secret: String,
+    rt_ipc: Arc<DaemonRuntime>,
+) -> tokio::task::JoinHandle<()> {
+    tokio::spawn(async move {
+        while let Ok((stream, _)) = listener.accept().await {
+            let rt = rt_ipc.clone();
+            let expected_secret = ipc_secret.clone();
+            tokio::spawn(async move {
+                let (r, mut w) = stream.into_split();
+                let mut lines = BufReader::new(r).lines();
+                let Ok(Ok(Some(line))) =
+                    tokio::time::timeout(std::time::Duration::from_secs(5), lines.next_line())
+                        .await
+                else {
+                    return;
+                };
+                let cmd: Value = serde_json::from_str(&line).unwrap_or(json!({}));
+                let authorized = cmd
+                    .get("secret")
+                    .and_then(|v| v.as_str())
+                    .is_some_and(|s| s == expected_secret);
+                let resp = if authorized {
+                    handle_ipc_op(&rt, &cmd).await
+                } else {
+                    json!({ "ok": false, "error": "unauthorized" })
+                };
+                let mut out = resp.to_string();
+                out.push('\n');
+                let _ = w.write_all(out.as_bytes()).await;
+            });
+        }
+    })
+}
+
+#[cfg(any(not(unix), test))]
+async fn send_daemon_ipc_tcp(home: &std::path::Path, req_body: &Value) -> Option<Value> {
+    let raw = std::fs::read_to_string(home.join(DAEMON_IPC_META_FILE)).ok()?;
+    let meta: Value = serde_json::from_str(&raw).ok()?;
+    let port = meta.get("port").and_then(|v| v.as_u64())? as u16;
+    let secret = meta.get("secret").and_then(|v| v.as_str())?;
+    let stream = tokio::time::timeout(
+        std::time::Duration::from_secs(2),
+        TcpStream::connect(("127.0.0.1", port)),
+    )
+    .await
+    .ok()?
+    .ok()?;
     let (r, mut w) = stream.into_split();
-    let req = format!("{}\n", req_body);
+    let mut payload = req_body.clone();
+    if let Some(obj) = payload.as_object_mut() {
+        obj.insert("secret".into(), Value::String(secret.to_string()));
+    } else {
+        payload = json!({ "secret": secret });
+    }
+    let req = format!("{payload}\n");
     w.write_all(req.as_bytes()).await.ok()?;
     let mut lines = BufReader::new(r).lines();
-    let line = lines.next_line().await.ok()??;
+    let line = tokio::time::timeout(std::time::Duration::from_secs(5), lines.next_line())
+        .await
+        .ok()?
+        .ok()??;
     serde_json::from_str(&line).ok()
+}
+
+pub async fn send_daemon_ipc(home: &std::path::Path, req_body: &Value) -> Option<Value> {
+    #[cfg(unix)]
+    {
+        let sock = home.join("daemon.sock");
+        let stream = UnixStream::connect(&sock).await.ok()?;
+        let (r, mut w) = stream.into_split();
+        let req = format!("{}\n", req_body);
+        w.write_all(req.as_bytes()).await.ok()?;
+        let mut lines = BufReader::new(r).lines();
+        let line = lines.next_line().await.ok()??;
+        serde_json::from_str(&line).ok()
+    }
+    #[cfg(not(unix))]
+    {
+        send_daemon_ipc_tcp(home, req_body).await
+    }
+}
+
+#[cfg(any(target_os = "windows", test))]
+fn is_safe_cmd_start_url(url: &str) -> bool {
+    (url.starts_with("http://") || url.starts_with("https://"))
+        && !url.chars().any(|c| {
+            c.is_control()
+                || matches!(c, '&' | '|' | '<' | '>' | '^' | '%' | '"' | '!' | ' ')
+        })
 }
 
 fn open_in_browser(url: &str) {
@@ -807,7 +927,32 @@ fn open_in_browser(url: &str) {
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
         .spawn();
-    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        let spawned = if is_safe_cmd_start_url(url) {
+            std::process::Command::new("cmd")
+                .args(["/C", "start", "", url])
+                .creation_flags(CREATE_NO_WINDOW)
+                .stdin(std::process::Stdio::null())
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null())
+                .spawn()
+                .is_ok()
+        } else {
+            false
+        };
+        if !spawned {
+            let _ = std::process::Command::new("rundll32.exe")
+                .args(["url.dll,FileProtocolHandler", url])
+                .stdin(std::process::Stdio::null())
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null())
+                .spawn();
+        }
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "linux", target_os = "windows")))]
     let _ = url;
 }
 
@@ -1032,6 +1177,57 @@ mod tests {
         assert_eq!(g3.status, "revoked");
         assert!(store.load_signing_key("conn_rev_auth").is_err());
 
+        drop(store);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn daemon_tcp_ipc_enforces_secret_and_dispatches_status() {
+        let dir = create_private_temp_dir("aslan-daemon-tcp-ipc-test").unwrap();
+        let store = StateStore::open(&dir).unwrap();
+        let rt = DaemonRuntime::new(store.clone());
+
+        let (listener, secret, meta_path) = bind_daemon_tcp_ipc(&dir).await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let handle = spawn_daemon_tcp_ipc_loop(listener, secret, rt.clone());
+
+        // Authorized request succeeds.
+        let status = send_daemon_ipc_tcp(&dir, &json!({ "op": "status" }))
+            .await
+            .expect("status response over TCP IPC");
+        assert_eq!(
+            status.get("pid").and_then(|v| v.as_u64()),
+            Some(std::process::id() as u64)
+        );
+        assert!(status.get("connections").and_then(|v| v.as_array()).is_some());
+
+        // Wrong secret is rejected.
+        let stream = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
+        let (r, mut w) = stream.into_split();
+        w.write_all(b"{\"op\":\"status\",\"secret\":\"wrong\"}\n")
+            .await
+            .unwrap();
+        let mut lines = BufReader::new(r).lines();
+        let bad_line = lines.next_line().await.unwrap().unwrap();
+        let bad_resp: Value = serde_json::from_str(&bad_line).unwrap();
+        assert_eq!(bad_resp["ok"], false);
+        assert_eq!(bad_resp["error"], "unauthorized");
+
+        handle.abort();
+        let _ = handle.await;
+        let _ = std::fs::remove_file(&meta_path);
+        drop(rt);
+        drop(store);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn windows_browser_url_safety_check_accepts_panel_url_and_rejects_metachars() {
+        assert!(is_safe_cmd_start_url(
+            "http://127.0.0.1:4311/?token=0123456789abcdef0123456789abcdef"
+        ));
+        assert!(!is_safe_cmd_start_url("http://127.0.0.1:4311/?a=1&b=2"));
+        assert!(!is_safe_cmd_start_url("file:///C:/Windows/win.ini"));
+        assert!(!is_safe_cmd_start_url("http://127.0.0.1:4311/?x=%PATH%"));
     }
 }

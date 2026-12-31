@@ -214,26 +214,288 @@ pub async fn run_provider_turn(ctx: TurnRunContext) -> Result<String> {
     }
 }
 
-pub(crate) fn find_in_path_or_local(name: &str) -> Option<PathBuf> {
-    if let Ok(out) = Command::new("which").arg(name).output() {
-        if out.status.success() {
-            let s = String::from_utf8_lossy(&out.stdout).trim().to_string();
-            if !s.is_empty() {
-                return Some(PathBuf::from(s));
+#[cfg(windows)]
+const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+#[cfg(windows)]
+const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
+
+/// Resolves the current user's home directory (`HOME` on Unix; `USERPROFILE`, `HOME`,
+/// or `HOMEDRIVE` + `HOMEPATH` on Windows).
+pub(crate) fn user_home_dir() -> Option<PathBuf> {
+    #[cfg(windows)]
+    {
+        if let Some(p) = std::env::var_os("USERPROFILE").filter(|v| !v.is_empty()) {
+            return Some(PathBuf::from(p));
+        }
+        if let Some(p) = std::env::var_os("HOME").filter(|v| !v.is_empty()) {
+            return Some(PathBuf::from(p));
+        }
+        if let (Some(drive), Some(path)) = (
+            std::env::var_os("HOMEDRIVE").filter(|v| !v.is_empty()),
+            std::env::var_os("HOMEPATH").filter(|v| !v.is_empty()),
+        ) {
+            let mut full = drive;
+            full.push(path);
+            return Some(PathBuf::from(full));
+        }
+        None
+    }
+    #[cfg(not(windows))]
+    {
+        std::env::var_os("HOME")
+            .filter(|v| !v.is_empty())
+            .map(PathBuf::from)
+    }
+}
+
+/// Strips Windows extended-length verbatim path prefixes (`\\?\` and `\\?\UNC\`)
+/// returned by `fs::canonicalize` so external CLIs and `cmd.exe` accept the path.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub(crate) fn strip_verbatim_prefix(s: &str) -> String {
+    if let Some(rest) = s.strip_prefix(r"\\?\UNC\") {
+        format!(r"\\{rest}")
+    } else if let Some(rest) = s.strip_prefix(r"\\?\") {
+        rest.to_string()
+    } else {
+        s.to_string()
+    }
+}
+
+pub(crate) fn normalize_path(path: PathBuf) -> PathBuf {
+    #[cfg(windows)]
+    {
+        if let Some(s) = path.to_str() {
+            let stripped = strip_verbatim_prefix(s);
+            if stripped != s {
+                return PathBuf::from(stripped);
+            }
+        }
+        path
+    }
+    #[cfg(not(windows))]
+    {
+        path
+    }
+}
+
+/// Isolates a spawned CLI child into its own process group (Unix) or hidden process
+/// group (Windows) so teardown kills descendants and background runs never flash consoles.
+pub(crate) fn configure_background_command(cmd: &mut tokio::process::Command) {
+    #[cfg(unix)]
+    {
+        cmd.process_group(0);
+    }
+    #[cfg(windows)]
+    {
+        cmd.creation_flags(CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP);
+    }
+}
+
+pub(crate) fn configure_std_command(cmd: &mut Command) {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = cmd;
+    }
+}
+
+#[cfg_attr(not(windows), allow(dead_code))]
+fn windows_runnable_exts(pathext: Option<&str>) -> Vec<String> {
+    const ALLOWED: &[&str] = &[".exe", ".com", ".cmd", ".bat"];
+    let mut exts = Vec::new();
+    if let Some(raw) = pathext {
+        for part in raw.split(';') {
+            let lower = part.trim().to_ascii_lowercase();
+            if ALLOWED.contains(&lower.as_str()) && !exts.contains(&lower) {
+                exts.push(lower);
             }
         }
     }
-    if let Ok(home) = std::env::var("HOME") {
-        let local = PathBuf::from(&home).join(".local/bin").join(name);
-        if local.exists() {
-            return Some(local);
+    // Prefer native executables over batch shims when PATHEXT omits entries.
+    for fallback in ALLOWED {
+        if !exts.iter().any(|e| e == fallback) {
+            exts.push((*fallback).to_string());
+        }
+    }
+    exts
+}
+
+#[cfg_attr(not(windows), allow(dead_code))]
+pub(crate) fn find_in_dirs_with_exts(
+    name: &str,
+    dirs: &[PathBuf],
+    exts: &[String],
+) -> Option<PathBuf> {
+    let lower_name = name.to_ascii_lowercase();
+    let has_runnable_ext = exts.iter().any(|ext| lower_name.ends_with(ext.as_str()));
+    for dir in dirs {
+        if has_runnable_ext {
+            let candidate = dir.join(name);
+            if candidate.is_file() {
+                return Some(candidate);
+            }
+            continue;
+        }
+        for ext in exts {
+            let candidate = dir.join(format!("{name}{ext}"));
+            if candidate.is_file() {
+                return Some(candidate);
+            }
         }
     }
     None
 }
 
-pub(crate) fn cmd_stdout(bin: &PathBuf, args: &[&str]) -> Option<String> {
-    let out = Command::new(bin).args(args).output().ok()?;
+/// Parses a standard npm/pnpm `.cmd` wrapper and returns the underlying Node.js script
+/// path when it forwards `%*` directly with no extra flags.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn resolve_npm_cmd_shim(shim_path: &Path, shim_content: &str) -> Option<PathBuf> {
+    let ext = shim_path
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(str::to_ascii_lowercase);
+    if !matches!(ext.as_deref(), Some("cmd" | "bat")) {
+        return None;
+    }
+    let looks_like_npm_shim = shim_content.contains(r#"SET "_prog=node""#)
+        || shim_content.contains(r#"IF EXIST "%~dp0\node.exe""#)
+        || shim_content.contains(r#"IF EXIST "%dp0%\node.exe""#);
+    if !looks_like_npm_shim {
+        return None;
+    }
+    let shim_dir = shim_path.parent()?;
+    for line in shim_content.lines().rev() {
+        let trimmed = line.trim();
+        let Some(before_args) = trimmed.strip_suffix("%*") else {
+            continue;
+        };
+        let before_args = before_args.trim_end();
+        let Some(without_end_quote) = before_args.strip_suffix('"') else {
+            continue;
+        };
+        let Some(start_quote) = without_end_quote.rfind('"') else {
+            continue;
+        };
+        let raw_target = &without_end_quote[start_quote + 1..];
+        let rel = raw_target
+            .strip_prefix(r"%dp0%\")
+            .or_else(|| raw_target.strip_prefix(r"%~dp0\"))
+            .or_else(|| raw_target.strip_prefix("%dp0%/"))
+            .or_else(|| raw_target.strip_prefix("%~dp0/"))?;
+        let lower_rel = rel.to_ascii_lowercase();
+        if !(lower_rel.ends_with(".js")
+            || lower_rel.ends_with(".mjs")
+            || lower_rel.ends_with(".cjs"))
+        {
+            continue;
+        }
+        let mut target = shim_dir.to_path_buf();
+        for comp in rel.split(['\\', '/']).filter(|c| !c.is_empty()) {
+            target.push(comp);
+        }
+        if target.is_file() {
+            return Some(target);
+        }
+    }
+    None
+}
+
+#[cfg(windows)]
+fn resolve_windows_node_shim(bin: &Path) -> Option<(PathBuf, PathBuf)> {
+    let content = std::fs::read_to_string(bin).ok()?;
+    let script = resolve_npm_cmd_shim(bin, &content)?;
+    let local_node = bin.parent().map(|d| d.join("node.exe")).filter(|p| p.is_file());
+    let node = local_node.or_else(|| find_in_path_or_local("node"))?;
+    Some((node, script))
+}
+
+/// Builds a `tokio::process::Command` for a discovered CLI binary. On Windows, unwraps
+/// npm/pnpm `.cmd` shims to direct `node.exe <script>` invocations so multi-line arguments
+/// and process-tree termination avoid `cmd.exe` batch-escaping limits.
+pub(crate) fn command_for_bin(bin: &Path) -> tokio::process::Command {
+    #[cfg(windows)]
+    {
+        if let Some((node, script)) = resolve_windows_node_shim(bin) {
+            let mut cmd = tokio::process::Command::new(node);
+            cmd.arg(script);
+            return cmd;
+        }
+    }
+    tokio::process::Command::new(bin)
+}
+
+pub(crate) fn std_command_for_bin(bin: &Path) -> Command {
+    #[cfg(windows)]
+    {
+        if let Some((node, script)) = resolve_windows_node_shim(bin) {
+            let mut cmd = Command::new(node);
+            cmd.arg(script);
+            return cmd;
+        }
+    }
+    Command::new(bin)
+}
+
+#[cfg(windows)]
+pub(crate) fn find_in_windows_dir(dir: &Path, name: &str) -> Option<PathBuf> {
+    let pathext = std::env::var("PATHEXT").ok();
+    let exts = windows_runnable_exts(pathext.as_deref());
+    find_in_dirs_with_exts(name, &[dir.to_path_buf()], &exts)
+}
+
+pub(crate) fn find_in_path_or_local(name: &str) -> Option<PathBuf> {
+    #[cfg(windows)]
+    {
+        let pathext = std::env::var("PATHEXT").ok();
+        let exts = windows_runnable_exts(pathext.as_deref());
+        let mut dirs: Vec<PathBuf> = std::env::var_os("PATH")
+            .map(|p| std::env::split_paths(&p).collect())
+            .unwrap_or_default();
+        if let Some(home) = user_home_dir() {
+            dirs.push(home.join(".local").join("bin"));
+            dirs.push(home.join(".bun").join("bin"));
+            dirs.push(home.join(".cargo").join("bin"));
+            dirs.push(home.join("scoop").join("shims"));
+        }
+        if let Some(appdata) = std::env::var_os("APPDATA").filter(|v| !v.is_empty()) {
+            dirs.push(PathBuf::from(appdata).join("npm"));
+        }
+        if let Some(local_appdata) = std::env::var_os("LOCALAPPDATA").filter(|v| !v.is_empty()) {
+            let local = PathBuf::from(local_appdata);
+            dirs.push(local.join("pnpm"));
+            dirs.push(local.join("Microsoft").join("WinGet").join("Links"));
+        }
+        find_in_dirs_with_exts(name, &dirs, &exts)
+    }
+    #[cfg(not(windows))]
+    {
+        if let Ok(out) = Command::new("which").arg(name).output() {
+            if out.status.success() {
+                let s = String::from_utf8_lossy(&out.stdout).trim().to_string();
+                if !s.is_empty() {
+                    return Some(PathBuf::from(s));
+                }
+            }
+        }
+        if let Some(home) = user_home_dir() {
+            let local = home.join(".local/bin").join(name);
+            if local.exists() {
+                return Some(local);
+            }
+        }
+        None
+    }
+}
+
+pub(crate) fn cmd_stdout(bin: &Path, args: &[&str]) -> Option<String> {
+    let mut cmd = std_command_for_bin(bin);
+    cmd.args(args);
+    configure_std_command(&mut cmd);
+    let out = cmd.output().ok()?;
     if !out.status.success() {
         return None;
     }
@@ -335,8 +597,31 @@ pub(crate) async fn wait_cancelled(cancel_rx: &mut watch::Receiver<bool>) {
     std::future::pending::<()>().await;
 }
 
+#[cfg_attr(windows, allow(dead_code))]
 fn shell_quote(s: &str) -> String {
     format!("'{}'", s.replace('\'', "'\\''"))
+}
+
+#[cfg_attr(not(windows), allow(dead_code))]
+fn windows_quote_path(s: &str) -> String {
+    format!("\"{}\"", s.replace('"', "\\\""))
+}
+
+#[cfg_attr(not(windows), allow(dead_code))]
+fn windows_tool_helper_script(port: u16, turn_token: &str) -> String {
+    // Use CRLF line endings for cmd.exe label reliability, avoid parentheses around `%*`,
+    // and prefer Node.js HTTP with a PowerShell fallback when Node is absent.
+    format!(
+        "@echo off\r\n\
+setlocal\r\n\
+where /q node 2>nul\r\n\
+if errorlevel 1 goto :use_ps\r\n\
+node -e \"const http=require('http');const tool=process.argv[1]||'';let raw=process.argv.slice(2).join(' ').trim()||'{{}}';let args;try{{args=JSON.parse(raw)}}catch(e){{const q=String.fromCharCode(39);if(raw.length>=2&&raw[0]===q&&raw[raw.length-1]===q)args=JSON.parse(raw.slice(1,-1));else throw e;}}const body=Buffer.from(JSON.stringify({{tool,arguments:args}}));const req=http.request({{host:'127.0.0.1',port:{port},path:'/tool',method:'POST',headers:{{'Content-Type':'application/json','Content-Length':body.length,'X-Aslan-Turn-Token':'{turn_token}'}}}},res=>{{let out='';res.setEncoding('utf8');res.on('data',c=>out+=c);res.on('end',()=>process.stdout.write(out));}});req.on('error',e=>{{process.stderr.write(String(e)+'\\n');process.exit(1);}});req.end(body);\" %*\r\n\
+exit /b %errorlevel%\r\n\
+:use_ps\r\n\
+powershell.exe -NoProfile -NonInteractive -Command \"& {{ $t=$args[0]; $a=if($args.Length -gt 1){{($args[1..($args.Length-1)] -join ' ').Trim()}}else{{'{{}}'}}; if($a.Length -ge 2 -and $a[0] -eq [char]39 -and $a[$a.Length-1] -eq [char]39){{$a=$a.Substring(1,$a.Length-2)}}; $obj=$a|ConvertFrom-Json; $b=ConvertTo-Json -InputObject @{{tool=$t;arguments=$obj}} -Depth 100 -Compress; $r=Invoke-WebRequest -UseBasicParsing -Method Post -Uri 'http://127.0.0.1:{port}/tool' -Headers @{{'X-Aslan-Turn-Token'='{turn_token}'}} -ContentType 'application/json' -Body ([Text.Encoding]::UTF8.GetBytes($b)); [Console]::Out.Write($r.Content) }}\" %*\r\n\
+exit /b %errorlevel%\r\n"
+    )
 }
 
 /// Shared ephemeral loopback HTTP server + helper shell script used by CLI adapters
@@ -428,26 +713,42 @@ impl EphemeralToolServer {
         });
 
         let short_id = &uuid::Uuid::new_v4().simple().to_string()[..8];
-        let script_name = format!("aslan-tool-{short_id}.sh");
-        let script_path = script_dir.join(&script_name);
-        let script_body = format!(
-            "#!/bin/sh\nTOOL=\"$1\"\nARGS=\"$2\"\nif [ -z \"$ARGS\" ]; then ARGS='{{}}'; fi\nBODY=$(node -e 'console.log(JSON.stringify({{tool:process.argv[1],arguments:JSON.parse(process.argv[2])}}))' \"$TOOL\" \"$ARGS\")\ncurl -sS -X POST -H \"Content-Type: application/json\" -H \"X-Aslan-Turn-Token: {turn_token}\" -d \"$BODY\" http://127.0.0.1:{port}/tool\n"
+        #[cfg(windows)]
+        let (script_name, script_body) = (
+            format!("aslan-tool-{short_id}.cmd"),
+            windows_tool_helper_script(port, &turn_token),
         );
+        #[cfg(not(windows))]
+        let (script_name, script_body) = (
+            format!("aslan-tool-{short_id}.sh"),
+            format!(
+                "#!/bin/sh\nTOOL=\"$1\"\nARGS=\"$2\"\nif [ -z \"$ARGS\" ]; then ARGS='{{}}'; fi\nBODY=$(node -e 'console.log(JSON.stringify({{tool:process.argv[1],arguments:JSON.parse(process.argv[2])}}))' \"$TOOL\" \"$ARGS\")\ncurl -sS -X POST -H \"Content-Type: application/json\" -H \"X-Aslan-Turn-Token: {turn_token}\" -d \"$BODY\" http://127.0.0.1:{port}/tool\n"
+            ),
+        );
+        let script_path = script_dir.join(&script_name);
         std::fs::write(&script_path, script_body)?;
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
             let _ = std::fs::set_permissions(&script_path, std::fs::Permissions::from_mode(0o700));
         }
-        let script_path = script_path.canonicalize().unwrap_or(script_path);
-        let helper_cmd = shell_quote(
-            script_path
-                .to_str()
-                .ok_or_else(|| anyhow::anyhow!("tool helper path is not valid UTF-8"))?,
+        let script_path = normalize_path(script_path.canonicalize().unwrap_or(script_path));
+        let script_str = script_path
+            .to_str()
+            .ok_or_else(|| anyhow::anyhow!("tool helper path is not valid UTF-8"))?;
+        #[cfg(windows)]
+        let (helper_cmd, invocation_usage) = (
+            windows_quote_path(script_str),
+            "<tool_name> \"<json_arguments>\"",
+        );
+        #[cfg(not(windows))]
+        let (helper_cmd, invocation_usage) = (
+            shell_quote(script_str),
+            "<tool_name> '<json_arguments>'",
         );
 
         let mut prompt_prefix = format!(
-            "[Aslan Consumer Tools]\n{intro}\n  {helper_cmd} <tool_name> '<json_arguments>'\nAvailable tools:\n"
+            "[Aslan Consumer Tools]\n{intro}\n  {helper_cmd} {invocation_usage}\nAvailable tools:\n"
         );
         for t in tools {
             prompt_prefix.push_str(&format!(
@@ -497,6 +798,83 @@ mod tests {
             shell_quote("/tmp/my dir/o'clock/tool.sh"),
             "'/tmp/my dir/o'\\''clock/tool.sh'"
         );
+        assert_eq!(
+            windows_quote_path(r"C:\my dir\o'clock\tool.cmd"),
+            r#""C:\my dir\o'clock\tool.cmd""#
+        );
+    }
+
+    #[test]
+    fn strip_verbatim_prefix_normalizes_drive_and_unc_paths() {
+        assert_eq!(
+            strip_verbatim_prefix(r"\\?\C:\Users\alice\project"),
+            r"C:\Users\alice\project"
+        );
+        assert_eq!(
+            strip_verbatim_prefix(r"\\?\UNC\server\share\dir"),
+            r"\\server\share\dir"
+        );
+        assert_eq!(strip_verbatim_prefix("/tmp/unix/path"), "/tmp/unix/path");
+    }
+
+    #[test]
+    fn windows_executable_discovery_prefers_exe_and_skips_extensionless_shims() {
+        let root = TempDirGuard(create_private_temp_dir("aslan-win-find").unwrap());
+        let npm_dir = root.0.join("npm");
+        let bin_dir = root.0.join("bin");
+        std::fs::create_dir_all(&npm_dir).unwrap();
+        std::fs::create_dir_all(&bin_dir).unwrap();
+
+        // npm installs an extensionless POSIX shim alongside .cmd and .ps1.
+        std::fs::write(npm_dir.join("claude"), "#!/bin/sh\n").unwrap();
+        std::fs::write(npm_dir.join("claude.ps1"), "# ps1\n").unwrap();
+        std::fs::write(npm_dir.join("claude.cmd"), "@echo off\r\n").unwrap();
+        std::fs::write(bin_dir.join("codex.exe"), "mz").unwrap();
+        std::fs::write(bin_dir.join("codex.cmd"), "@echo off\r\n").unwrap();
+
+        let exts = windows_runnable_exts(Some(".COM;.EXE;.BAT;.CMD;.PS1;.VBS"));
+        assert_eq!(exts, vec![".com", ".exe", ".bat", ".cmd"]);
+
+        let found_claude =
+            find_in_dirs_with_exts("claude", &[npm_dir.clone(), bin_dir.clone()], &exts);
+        assert_eq!(found_claude, Some(npm_dir.join("claude.cmd")));
+
+        let found_codex =
+            find_in_dirs_with_exts("codex", &[npm_dir.clone(), bin_dir.clone()], &exts);
+        assert_eq!(found_codex, Some(bin_dir.join("codex.exe")));
+
+        let found_missing = find_in_dirs_with_exts("missing", &[npm_dir, bin_dir], &exts);
+        assert_eq!(found_missing, None);
+    }
+
+    #[test]
+    fn resolve_npm_cmd_shim_extracts_target_script_only_for_standard_shims() {
+        let root = TempDirGuard(create_private_temp_dir("aslan-shim-test").unwrap());
+        let script = root.0.join("node_modules/@pkg/cli/bin/cli.js");
+        std::fs::create_dir_all(script.parent().unwrap()).unwrap();
+        std::fs::write(&script, "console.log('ok');\n").unwrap();
+
+        let shim = root.0.join("cli.cmd");
+        let npm_body = "@ECHO off\r\n\
+            IF EXIST \"%dp0%\\node.exe\" (\r\n\
+              SET \"_prog=%dp0%\\node.exe\"\r\n\
+            ) ELSE (\r\n\
+              SET \"_prog=node\"\r\n\
+            )\r\n\
+            endLocal & goto #_undefined_# 2>NUL || title %COMSPEC% & \"%_prog%\"  \"%dp0%\\node_modules\\@pkg\\cli\\bin\\cli.js\" %*\r\n";
+        assert_eq!(resolve_npm_cmd_shim(&shim, npm_body), Some(script));
+
+        let custom_body = "@echo off\r\necho custom\r\n";
+        assert_eq!(resolve_npm_cmd_shim(&shim, custom_body), None);
+    }
+
+    #[test]
+    fn windows_tool_helper_script_formats_valid_cmd_with_crlf() {
+        let body = windows_tool_helper_script(43210, "tok123");
+        assert!(body.contains("\r\n"));
+        assert!(body.contains("port:43210"));
+        assert!(body.contains("'X-Aslan-Turn-Token':'tok123'"));
+        assert!(body.contains("http://127.0.0.1:43210/tool"));
     }
 
     #[tokio::test]
@@ -525,15 +903,41 @@ mod tests {
             .lines()
             .find(|l| l.contains("aslan-tool-") && l.contains("<tool_name>"))
             .expect("helper command line in prompt_prefix");
-        let helper_cmd = cmd_line.trim().strip_suffix(" <tool_name> '<json_arguments>'").unwrap();
-        assert!(!helper_cmd.starts_with("./"));
+        #[cfg(windows)]
+        let helper_cmd = cmd_line
+            .trim()
+            .strip_suffix(" <tool_name> \"<json_arguments>\"")
+            .unwrap();
+        #[cfg(not(windows))]
+        let helper_cmd = cmd_line
+            .trim()
+            .strip_suffix(" <tool_name> '<json_arguments>'")
+            .unwrap();
+
+        assert!(!helper_cmd.starts_with("./") && !helper_cmd.starts_with(".\\"));
+        #[cfg(windows)]
+        assert!(helper_cmd.contains("helper's private dir"));
+        #[cfg(not(windows))]
         assert!(helper_cmd.contains("helper'\\''s private dir"));
 
         // Ensure script was written only in script_dir, never in other_cwd.
         assert_eq!(std::fs::read_dir(&other_cwd).unwrap().count(), 0);
         assert_eq!(std::fs::read_dir(&script_dir).unwrap().count(), 1);
 
-        // Execute the exact advertised command from other_cwd via /bin/sh.
+        // Execute the exact advertised command from other_cwd via the OS shell.
+        #[cfg(windows)]
+        let out = {
+            let mut cmd = tokio::process::Command::new("cmd.exe");
+            cmd.arg("/d")
+                .arg("/s")
+                .arg("/c")
+                .raw_arg(format!(
+                    r#""{helper_cmd} browser_read_page "{{\"maxChars\":42}}"""#
+                ))
+                .current_dir(&other_cwd);
+            cmd.output().await.unwrap()
+        };
+        #[cfg(not(windows))]
         let out = tokio::process::Command::new("/bin/sh")
             .args([
                 "-c",

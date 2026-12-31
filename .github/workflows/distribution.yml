@@ -3,14 +3,8 @@ on: workflow_dispatch
 permissions:
   contents: read
 jobs:
-  windows-extension:
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-      - run: node --test apps/extension/test/extension.test.mjs
+  windows:
+    uses: ./.github/workflows/windows.yml
   build:
     strategy:
       fail-fast: false

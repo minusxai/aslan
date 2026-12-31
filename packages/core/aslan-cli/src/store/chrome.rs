@@ -145,6 +145,7 @@ mod tests {
         assert_eq!(store.chrome_id(&token)?.as_ref(), Some(&id));
         store.revoke_chrome(&id)?;
         assert!(store.chrome_id(&token)?.is_none());
+        drop(store);
         std::fs::remove_dir_all(dir)?;
         Ok(())
     }

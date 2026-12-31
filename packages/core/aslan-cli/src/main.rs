@@ -99,7 +99,7 @@ enum Commands {
         #[command(subcommand)]
         action: ExtAction,
     },
-    /// Manage the native OS user background service (launchd / systemd --user)
+    /// Manage the native OS user background service (launchd / systemd --user / Windows startup)
     Service {
         #[command(subcommand)]
         action: ServiceAction,
@@ -249,7 +249,7 @@ enum ExtAction {
 
 #[derive(Subcommand)]
 enum ServiceAction {
-    /// Install and enable the native OS user service (launchd / systemd --user)
+    /// Install and enable the native OS user service (launchd / systemd --user / Windows startup)
     Install,
     /// Stop and remove the native OS user service
     Uninstall,
@@ -675,6 +675,8 @@ async fn cmd_service(home: &std::path::Path, action: ServiceAction) -> Result<()
             println!("Installed user service definition at {}", path.display());
             if cfg!(target_os = "macos") {
                 println!("Load with: launchctl load -w {}", path.display());
+            } else if cfg!(target_os = "windows") {
+                println!("Aslan will start automatically at sign-in (or run `aslan up` now).");
             } else {
                 println!("Enable with: systemctl --user enable --now aslan.service");
             }

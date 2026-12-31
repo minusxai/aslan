@@ -4,32 +4,84 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { delimiter, dirname, join, resolve } from "node:path";
 import test from "node:test";
 import { AslanRpcClient } from "../../apps/extension/lib/aslan-ws.js";
 
+const isWin = process.platform === "win32";
+const systemRoot = process.env.SystemRoot || process.env.WINDIR || "C:\\Windows";
+const system32 = join(systemRoot, "System32");
+const realpath = realpathSync.native ?? realpathSync;
+const providerCliPattern = /^(codex|claude|pi|agy|t3|ollama)(\.(exe|cmd|bat|com|ps1))?$/i;
+
 const id = "11111111-1111-4111-8111-111111111111";
 const threadId = "pi:" + id;
-const cli = resolve(process.argv[2]);
+const cliArg = process.argv[2];
+const cli = resolve(isWin && !existsSync(cliArg) && existsSync(`${cliArg}.exe`) ? `${cliArg}.exe` : cliArg);
 
-test("native threads require exact grants across discovery, resume and revocation", {timeout: 30000}, async t => {
-  const home = mkdtempSync(join(realpathSync(tmpdir().length > 65 ? "/tmp" : tmpdir()), "ant-"));
-  const bin = join(home, ".local/bin");
-  const env = { HOME: home, ASLAN_HOME: join(home, "state"), PATH: "/usr/bin:/bin",
-    ASLAN_NO_OPEN: "1", ASLAN_OLLAMA_URL: "http://127.0.0.1:1" };
-  const run = (...args) => execFileSync(cli, args, { cwd: home, env, timeout: 10000, encoding: "utf8" });
+function hasProviderCli(dirPath) {
+  try {
+    return readdirSync(dirPath).some(name => providerCliPattern.test(name));
+  } catch {
+    return true;
+  }
+}
+
+test("native threads require exact grants across discovery, resume and revocation", {timeout: isWin ? 60000 : 30000}, async t => {
+  const home = mkdtempSync(join(realpath(!isWin && tmpdir().length > 65 ? "/tmp" : tmpdir()), "ant-"));
+  const bin = join(home, ".local", "bin");
+  let env;
+  if (isWin) {
+    const tmp = join(home, "tmp");
+    const appData = join(home, "AppData", "Roaming");
+    const localAppData = join(home, "AppData", "Local");
+    mkdirSync(tmp, { recursive: true });
+    mkdirSync(appData, { recursive: true });
+    mkdirSync(localAppData, { recursive: true });
+    const nodeDir = dirname(process.execPath);
+    const useNodeDir = !hasProviderCli(nodeDir);
+    env = {
+      HOME: home,
+      USERPROFILE: home,
+      ...(/^[A-Za-z]:/.test(home) ? { HOMEDRIVE: home.slice(0, 2), HOMEPATH: home.slice(2) } : {}),
+      APPDATA: appData,
+      LOCALAPPDATA: localAppData,
+      TEMP: tmp,
+      TMP: tmp,
+      SystemRoot: systemRoot,
+      WINDIR: systemRoot,
+      COMSPEC: process.env.ComSpec || process.env.COMSPEC || join(system32, "cmd.exe"),
+      PATHEXT: process.env.PATHEXT || ".COM;.EXE;.BAT;.CMD",
+      PATH: [bin, ...(useNodeDir ? [nodeDir] : []), system32].join(delimiter),
+      ASLAN_HOME: join(home, "state"),
+      ASLAN_NO_OPEN: "1",
+      ASLAN_OLLAMA_URL: "http://127.0.0.1:1",
+    };
+  } else {
+    env = { HOME: home, ASLAN_HOME: join(home, "state"), PATH: "/usr/bin:/bin",
+      ASLAN_NO_OPEN: "1", ASLAN_OLLAMA_URL: "http://127.0.0.1:1" };
+  }
+  const run = (...args) => execFileSync(cli, args, { cwd: home, env, timeout: isWin ? 20000 : 10000, encoding: "utf8" });
   const list = () => JSON.parse(run("ext", "threads", "--json"));
   let daemon, client;
   t.after(async () => {
     client?.close();
-    if (daemon && daemon.exitCode === null && !daemon.signalCode) {
+    if (daemon?.pid && daemon.exitCode === null && !daemon.signalCode) {
       const done = once(daemon, "exit");
-      daemon.kill("SIGKILL");
+      if (isWin) {
+        try {
+          execFileSync(join(system32, "taskkill.exe"), ["/PID", String(daemon.pid), "/T", "/F"], { stdio: "ignore" });
+        } catch {
+          try { daemon.kill(); } catch {}
+        }
+      } else {
+        daemon.kill("SIGKILL");
+      }
       await done;
     }
-    rmSync(home, { recursive: true, force: true });
+    rmSync(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   });
 
   function fixture(file, ...rows) {
@@ -46,11 +98,7 @@ test("native threads require exact grants across discovery, resume and revocatio
     {type:"user", sessionId:id, cwd:home, message:{content:"Claude question"}, timestamp});
   assert.deepEqual(list(), [], "session files alone do not provide a runnable harness");
   mkdirSync(bin, {recursive:true});
-  writeFileSync(join(bin, "claude"), "#!/bin/sh\nexit 1\n", {mode:0o755});
-  writeFileSync(join(bin,"pi"), `#!/bin/sh
-exec "${process.execPath}" "${home}/pi.mjs" "$@"
-`, {mode:0o755});
-  writeFileSync(join(home,"pi.mjs"), `
+  const piScriptSource = `
     import readline from "node:readline";
     const sessionFile = process.argv[process.argv.indexOf("--session") + 1];
     if (!process.argv.includes("--session")) process.exit(0);
@@ -64,7 +112,18 @@ exec "${process.execPath}" "${home}/pi.mjs" "$@"
         send({type:"agent_settled",aborted:false});
       }
     }
-  `);
+  `;
+  if (isWin) {
+    writeFileSync(join(bin, "claude.cmd"), "@echo off\r\nexit /b 1\r\n");
+    writeFileSync(join(bin, "pi.mjs"), piScriptSource);
+    writeFileSync(join(bin, "pi.cmd"), `@ECHO off\r\nIF EXIST "%~dp0\\node.exe" (\r\n  "%~dp0\\node.exe" "%~dp0\\pi.mjs" %*\r\n) ELSE (\r\n  "${process.execPath}" "%~dp0\\pi.mjs" %*\r\n)\r\n`);
+  } else {
+    writeFileSync(join(bin, "claude"), "#!/bin/sh\nexit 1\n", {mode:0o755});
+    writeFileSync(join(bin,"pi"), `#!/bin/sh
+exec "${process.execPath}" "${home}/pi.mjs" "$@"
+`, {mode:0o755});
+    writeFileSync(join(home,"pi.mjs"), piScriptSource);
+  }
   const ids = list().map(row => row.id).sort();
   assert.deepEqual(ids, ["claude:" + id, threadId]);
   assert.ok(run("ext", "threads").includes(threadId));
