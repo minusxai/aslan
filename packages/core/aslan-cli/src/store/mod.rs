@@ -1,6 +1,8 @@
 //! Durable SQLite WAL state store for grants, Ed25519 keys, threads, turn events,
 //! idempotency records, and local browser companion user scripts.
 
+mod chrome;
+
 use anyhow::{Context, Result};
 use aslan_protocol::IsolationTier;
 use ed25519_dalek::{SigningKey, VerifyingKey};
@@ -180,6 +182,12 @@ impl StateStore {
              PRAGMA synchronous = NORMAL;
              PRAGMA foreign_keys = ON;
              PRAGMA busy_timeout = 5000;
+             CREATE TABLE IF NOT EXISTS chrome_pairing (
+               slot INTEGER PRIMARY KEY, digest TEXT NOT NULL, expires INTEGER NOT NULL
+             );
+             CREATE TABLE IF NOT EXISTS chrome_devices (
+               id TEXT PRIMARY KEY, digest TEXT UNIQUE NOT NULL, created INTEGER NOT NULL, native_token TEXT
+             );
              CREATE TABLE IF NOT EXISTS config (
                key TEXT PRIMARY KEY,
                value TEXT NOT NULL

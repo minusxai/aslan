@@ -1339,7 +1339,7 @@ pub async fn send_rpc_response(
     let _ = out_tx.send(frame.to_string()).await;
 }
 
-fn sha256_hex(input: &str) -> String {
+pub(crate) fn sha256_hex(input: &str) -> String {
     let mut hasher = Sha256::new();
     hasher.update(input.as_bytes());
     hex::encode(hasher.finalize())

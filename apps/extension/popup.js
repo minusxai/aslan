@@ -10,10 +10,17 @@
 import {
   DEFAULT_BASE_URL,
   DEFAULT_PIPE_WS_URL,
+  isChromeToken,
   normalizeBaseUrl,
   parseMatchPatterns,
+  redactTokenText,
   validateLoopbackWsUrl,
 } from "./lib/shim.js";
+
+const PAIRING_HINT_TEXT =
+  "Run aslan --web, open the control panel, and click Copy Chrome link (single-use, valid for 5 minutes).";
+const REVOKED_RECONNECT_TEXT =
+  "Your Chrome connection expired or was revoked. Run aslan --web, open the control panel, and click Copy Chrome link to reconnect (single-use, valid for 5 minutes).";
 
 const POLL_INTERVAL_MS = 3000;
 const UI_STORAGE_KEYS = {
@@ -202,7 +209,11 @@ function sendBgMessage(msg) {
 async function rpcCall(method, params = {}) {
   const res = await sendBgMessage({ type: "rpcCall", method, params });
   if (!res?.ok) {
-    throw new Error(res?.error || `RPC ${method} failed.`);
+    const err = new Error(redactTokenText(res?.error || `RPC ${method} failed.`));
+    if (typeof res?.code === "number") {
+      err.code = res.code;
+    }
+    throw err;
   }
   return res.result ?? {};
 }
@@ -227,9 +238,18 @@ function normalizeThread(raw) {
 
 async function loadStoredConfig() {
   const data = await chrome.storage.local.get(["aslan_baseUrl", "aslan_token"]);
+  let baseUrl = DEFAULT_BASE_URL;
+  if (data.aslan_baseUrl) {
+    try {
+      baseUrl = normalizeBaseUrl(data.aslan_baseUrl);
+    } catch {
+      baseUrl = DEFAULT_BASE_URL;
+    }
+  }
+  const rawToken = typeof data.aslan_token === "string" ? data.aslan_token.trim() : "";
   state.config = {
-    baseUrl: data.aslan_baseUrl || DEFAULT_BASE_URL,
-    token: data.aslan_token || "",
+    baseUrl,
+    token: isChromeToken(rawToken) ? rawToken : "",
   };
 }
 
@@ -305,11 +325,14 @@ async function loadPersistedUiState() {
 
 async function daemonFetch(path, { method = "GET", body } = {}) {
   const baseUrl = normalizeBaseUrl(state.config.baseUrl || DEFAULT_BASE_URL);
-  const headers = {};
-  if (state.config.token) {
-    headers["X-Aslan-Token"] = state.config.token;
+  const token = String(state.config.token || "").trim();
+  if (!isChromeToken(token)) {
+    const err = new Error(REVOKED_RECONNECT_TEXT);
+    err.authRevoked = true;
+    throw err;
   }
-  const init = { method, headers };
+  const headers = { "X-Aslan-Token": token };
+  const init = { method, headers, redirect: "error" };
   if (body !== undefined) {
     headers["Content-Type"] = "application/json";
     init.body = JSON.stringify(body);
@@ -318,7 +341,14 @@ async function daemonFetch(path, { method = "GET", body } = {}) {
   try {
     res = await fetch(`${baseUrl}${path}`, init);
   } catch (err) {
+    const msg = String(err?.message || err || "");
+    if (/redirect/i.test(msg)) {
+      throw new Error("Daemon request was redirected and aborted.");
+    }
     throw new Error(`Cannot reach Aslan daemon at ${baseUrl}`);
+  }
+  if (res.redirected || res.type === "opaqueredirect" || (res.status >= 300 && res.status < 400)) {
+    throw new Error("Daemon request was redirected and aborted.");
   }
   const text = await res.text();
   let data = null;
@@ -330,11 +360,17 @@ async function daemonFetch(path, { method = "GET", body } = {}) {
     }
   }
   if (!res.ok) {
-    const msg = data?.error || data?.message || `${res.status} ${res.statusText}`;
+    if (res.status === 401 || res.status === 403) {
+      await sendBgMessage({ type: "authInvalid" }).catch(() => {});
+      const err = new Error(REVOKED_RECONNECT_TEXT);
+      err.authRevoked = true;
+      throw err;
+    }
+    const msg = redactTokenText(data?.error || data?.message || `${res.status} ${res.statusText}`);
     throw new Error(msg);
   }
   if (data && data.ok === false) {
-    throw new Error(data.error || "Daemon returned an error.");
+    throw new Error(redactTokenText(data.error || "Daemon returned an error."));
   }
   return data ?? { ok: true };
 }
@@ -426,10 +462,12 @@ function renderStatus() {
   const transportLabel = st.wsConnected ? "WS" : st.reachable ? "HTTP only" : "offline";
   dom.connectHint.textContent = st.connected
     ? `Daemon: ${st.baseUrl} · ${transportLabel}${st.lastRevision !== null ? ` · rev ${st.lastRevision}` : ""}`
-    : "Run aslan --web in Terminal. Copy the link after Local Control Panel, including ?token= and the secret. Keep it private.";
+    : PAIRING_HINT_TEXT;
   dom.btnDisconnect.hidden = !st.connected;
 
-  if (st.lastSyncError && st.connected && !st.reachable) {
+  if (!st.connected && st.reconnectNotice) {
+    setConnectFeedback(st.reconnectNotice, "error");
+  } else if (st.lastSyncError && st.connected && !st.reachable) {
     setConnectFeedback(st.lastSyncError, "error");
   }
 }
@@ -707,7 +745,7 @@ function renderThreads() {
     renderEmpty(
       dom.threadsList,
       "Connect to your local Aslan daemon",
-      "Paste your aslan --web URL or token above to create or message agent threads.",
+      `${PAIRING_HINT_TEXT} Paste the link above to create or message agent threads.`,
     );
     updateComposerState();
     return;
@@ -1176,8 +1214,11 @@ async function refreshAllData({ silent = false } = {}) {
     state.providers = [];
     state.scripts = [];
     state.events = [];
-    if (!silent) {
+    if (!silent || status?.reconnectRequired) {
       setConnectBarOpen(true);
+    }
+    if (status?.reconnectNotice) {
+      setConnectFeedback(status.reconnectNotice, "error");
     }
     renderThreads();
     renderScripts();
@@ -1233,8 +1274,12 @@ async function refreshAllData({ silent = false } = {}) {
       }
     }
   } catch (err) {
+    if (err?.authRevoked || err?.code === -32001) {
+      applyDisconnectedNotice(redactTokenText(err?.message || REVOKED_RECONNECT_TEXT));
+      return;
+    }
     if (!silent) {
-      setConnectFeedback(String(err?.message || err), "error");
+      setConnectFeedback(redactTokenText(err?.message || err), "error");
     }
   }
 
@@ -1335,20 +1380,45 @@ dom.btnSync.addEventListener("click", async () => {
   }
 });
 
+function applyDisconnectedNotice(message) {
+  state.config = { baseUrl: state.config.baseUrl || DEFAULT_BASE_URL, token: "" };
+  state.status = {
+    ...(state.status || {}),
+    ok: true,
+    connected: false,
+    reachable: false,
+    wsConnected: false,
+    hasToken: false,
+    reconnectRequired: true,
+    reconnectNotice: message,
+  };
+  state.threads = [];
+  state.providers = [];
+  state.scripts = [];
+  state.events = [];
+  closeNewThreadForm();
+  renderStatus();
+  setConnectBarOpen(true);
+  setConnectFeedback(message, "error");
+  renderThreads();
+  renderScripts();
+  renderEvents();
+}
+
 dom.connectForm.addEventListener("submit", async (ev) => {
   ev.preventDefault();
   const raw = dom.connectInput.value.trim();
   if (!raw) {
-    setConnectFeedback("Paste your aslan --web URL or token.", "error");
+    setConnectFeedback(PAIRING_HINT_TEXT, "error");
     return;
   }
 
   dom.btnConnectSubmit.disabled = true;
-  setConnectFeedback("Connecting…");
+  setConnectFeedback("Pairing…");
   try {
     const res = await sendBgMessage({ type: "connect", input: raw });
     if (!res?.ok) {
-      setConnectFeedback(res?.error || "Failed to connect.", "error");
+      setConnectFeedback(redactTokenText(res?.error || "Failed to connect."), "error");
       return;
     }
     state.status = res;
@@ -1363,7 +1433,7 @@ dom.connectForm.addEventListener("submit", async (ev) => {
       }
     }, 900);
   } catch (err) {
-    setConnectFeedback(String(err?.message || err), "error");
+    setConnectFeedback(redactTokenText(err?.message || err), "error");
   } finally {
     dom.btnConnectSubmit.disabled = false;
   }
@@ -1374,6 +1444,8 @@ dom.btnDisconnect.addEventListener("click", async () => {
   try {
     const res = await sendBgMessage({ type: "disconnect" });
     state.status = res;
+    state.config = { baseUrl: DEFAULT_BASE_URL, token: "" };
+    dom.connectInput.value = "";
     state.threads = [];
     state.providers = [];
     state.scripts = [];
@@ -1865,6 +1937,8 @@ if (chrome?.runtime?.onMessage) {
       if (!dom.newThreadForm.hidden) {
         populateNewThreadProviders();
       }
+    } else if (msg.type === "aslan:authRevoked") {
+      applyDisconnectedNotice(redactTokenText(msg.message || REVOKED_RECONNECT_TEXT));
     }
     return false;
   });

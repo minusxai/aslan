@@ -9,17 +9,24 @@ import vm from "node:vm";
 import { approveScript, approvedScripts, createReviewQueue } from "../lib/script-review.js";
 import { AslanRpcClient, AslanRpcError, toAslanWsUrl } from "../lib/aslan-ws.js";
 import {
+  CHROME_TOKEN_PREFIX,
   DEFAULT_BASE_URL,
   LOCAL_PIPE_PORT_NAME,
+  PAIR_TOKEN_PREFIX,
   buildMainWorldPipeBridgeCode,
   buildUserScriptCode,
+  isChromeToken,
+  isLoopbackHost,
+  isPairToken,
   isRestrictedTabUrl,
   normalizeBaseUrl,
   parseConnectionInput,
   parseMatchPatterns,
   parseScriptDirectives,
   prepareTabScriptCode,
+  redactTokenText,
   validateLoopbackWsUrl,
+  validateManualPairingInput,
 } from "../lib/shim.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -31,7 +38,7 @@ test("manifest.json has valid MV3 structure, permissions, and existing assets", 
 
   assert.equal(manifest.manifest_version, 3);
   assert.equal(manifest.name, "Aslan");
-  assert.equal(manifest.version, "0.1.3");
+  assert.equal(manifest.version, "0.1.4");
   assert.ok(manifest.description && manifest.description.length > 10);
 
   for (const perm of ["nativeMessaging", "userScripts", "tabCapture", "offscreen", "storage", "alarms", "activeTab", "scripting", "notifications"]) {
@@ -98,6 +105,7 @@ test("all extension files pass `node --check`, stay generic, have zero innerHTML
 
     const source = fs.readFileSync(full, "utf8");
     assert.equal(/\b(innerHTML|outerHTML|insertAdjacentHTML)\b/.test(source), false, `${rel} must not use innerHTML`);
+    assert.equal(/\bconsole\.(log|info|debug|warn|error)\b/.test(source), false, `${rel} must not log tokens or debug output to console`);
     assert.equal(
       /\b(watermelon|google\s*meet|meet\.google\.com|slack\.com|t3)\b/i.test(source),
       false,
@@ -178,47 +186,102 @@ test("parseScriptDirectives parses @runAt, @allFrames, and @openTabs in any orde
   });
 });
 
-test("parseConnectionInput handles full URLs, host:port, bare tokens, and invalid inputs", () => {
-  assert.deepEqual(parseConnectionInput("http://127.0.0.1:4311/?token=secret_123"), {
+test("parseConnectionInput and token helpers accept ONLY loopback + pair_ tokens and reject old control tokens", () => {
+  assert.equal(PAIR_TOKEN_PREFIX, "pair_");
+  assert.equal(CHROME_TOKEN_PREFIX, "chrome_");
+  assert.equal(isLoopbackHost("127.0.0.1"), true);
+  assert.equal(isLoopbackHost("localhost"), true);
+  assert.equal(isLoopbackHost("[::1]"), true);
+  assert.equal(isLoopbackHost("example.com"), false);
+  assert.equal(isLoopbackHost("127.0.0.1.evil.com"), false);
+
+  assert.equal(isPairToken("pair_abc123"), true);
+  assert.equal(isPairToken("pair_"), false);
+  assert.equal(isPairToken("chrome_abc123"), false);
+  assert.equal(isPairToken("0123456789abcdef0123456789abcdef"), false);
+  assert.equal(isPairToken("pair_bad?extra=1"), false);
+
+  assert.equal(isChromeToken("chrome_abc123"), true);
+  assert.equal(isChromeToken("chrome_"), false);
+  assert.equal(isChromeToken("pair_abc123"), false);
+  assert.equal(isChromeToken("0123456789abcdef0123456789abcdef"), false);
+
+  assert.deepEqual(parseConnectionInput("http://127.0.0.1:4311/?token=pair_secret_123"), {
     ok: true,
     baseUrl: "http://127.0.0.1:4311",
-    token: "secret_123",
+    token: "pair_secret_123",
   });
 
-  assert.deepEqual(parseConnectionInput("  https://localhost:8443/dashboard?foo=1&token=abc_xyz  "), {
+  assert.deepEqual(parseConnectionInput("  https://localhost:8443/dashboard?foo=1&token=pair_abc_xyz  "), {
     ok: true,
     baseUrl: "https://localhost:8443",
-    token: "abc_xyz",
+    token: "pair_abc_xyz",
   });
 
-  assert.deepEqual(parseConnectionInput("127.0.0.1:4311/?token=local_tok"), {
+  assert.deepEqual(parseConnectionInput("http://[::1]:4311/?token=pair_v6_tok"), {
+    ok: true,
+    baseUrl: "http://[::1]:4311",
+    token: "pair_v6_tok",
+  });
+
+  assert.deepEqual(parseConnectionInput("127.0.0.1:4311/?token=pair_local_tok"), {
     ok: true,
     baseUrl: "http://127.0.0.1:4311",
-    token: "local_tok",
+    token: "pair_local_tok",
   });
 
-  assert.deepEqual(parseConnectionInput("bare_token_value"), {
+  assert.deepEqual(parseConnectionInput("pair_bare_token_value"), {
     ok: true,
     baseUrl: DEFAULT_BASE_URL,
-    token: "bare_token_value",
+    token: "pair_bare_token_value",
   });
 
-  assert.deepEqual(parseConnectionInput("token=from_fragment"), {
+  assert.deepEqual(parseConnectionInput("token=pair_from_fragment"), {
     ok: true,
     baseUrl: DEFAULT_BASE_URL,
-    token: "from_fragment",
+    token: "pair_from_fragment",
   });
 
-  assert.deepEqual(parseConnectionInput("http://127.0.0.1:4311/"), {
-    ok: true,
-    baseUrl: "http://127.0.0.1:4311",
-    token: "",
-  });
+  // Reject old unprefixed control panel links/tokens with actionable Copy Chrome link guidance
+  const oldPanelUrl = parseConnectionInput("http://127.0.0.1:4311/?token=0123456789abcdef0123456789abcdef");
+  assert.equal(oldPanelUrl.ok, false);
+  assert.match(oldPanelUrl.error, /Copy Chrome link/i);
+  assert.equal(oldPanelUrl.error.includes("0123456789abcdef"), false);
+
+  const oldBareTok = parseConnectionInput("0123456789abcdef0123456789abcdef");
+  assert.equal(oldBareTok.ok, false);
+  assert.match(oldBareTok.error, /Copy Chrome link/i);
+
+  // Reject already-scoped chrome_ tokens in manual Connect
+  const chromeUrl = parseConnectionInput("http://127.0.0.1:4311/?token=chrome_already_scoped");
+  assert.equal(chromeUrl.ok, false);
+  assert.match(chromeUrl.error, /pair_/i);
+  assert.equal(chromeUrl.error.includes("chrome_already_scoped"), false);
+
+  // Reject missing token or empty pair_ prefix
+  assert.equal(parseConnectionInput("http://127.0.0.1:4311/").ok, false);
+  assert.equal(parseConnectionInput("http://127.0.0.1:4311/?token=pair_").ok, false);
+
+  // Reject non-loopback hosts and embedded credentials
+  assert.equal(parseConnectionInput("http://example.com:4311/?token=pair_abc123").ok, false);
+  assert.equal(parseConnectionInput("https://192.168.1.5:4311/?token=pair_abc123").ok, false);
+  assert.equal(parseConnectionInput("example.com:4311/?token=pair_abc123").ok, false);
+  assert.equal(parseConnectionInput("http://127.0.0.1.evil.com:4311/?token=pair_abc123").ok, false);
+  assert.equal(parseConnectionInput("http://user:pass@127.0.0.1:4311/?token=pair_abc123").ok, false);
+  assert.equal(validateManualPairingInput("http://evil.example:4311", "pair_abc123").ok, false);
+  assert.equal(validateManualPairingInput("http://127.0.0.1:4311", "old_control_token").ok, false);
 
   assert.equal(parseConnectionInput("").ok, false);
   assert.equal(parseConnectionInput("   ").ok, false);
   assert.equal(parseConnectionInput("javascript:alert(1)").ok, false);
   assert.equal(normalizeBaseUrl("http://127.0.0.1:4311/api/"), "http://127.0.0.1:4311");
+  assert.throws(() => normalizeBaseUrl("https://example.com:4311"), /loopback/i);
+  assert.throws(() => normalizeBaseUrl("http://user:pass@127.0.0.1:4311"), /credentials/i);
+
+  assert.equal(
+    redactTokenText("failed pair_secret123 and chrome_secret456 at ?token=rawtok"),
+    "failed [redacted] and [redacted] at ?token=[redacted]",
+  );
 });
 
 test("parseMatchPatterns splits, trims, and deduplicates patterns", () => {
@@ -1205,8 +1268,26 @@ test("background.js honors manual Disconnect and suppresses Native Messaging aut
       return t;
     };
 
-    globalThis.fetch = async (url) => {
+    const fetchCalls = [];
+    globalThis.fetch = async (url, init) => {
       const u = String(url);
+      fetchCalls.push({ url: u, method: init?.method || "GET", headers: init?.headers || {}, redirect: init?.redirect });
+      if (u.endsWith("/api/ext/pair")) {
+        assert.equal(init?.method, "POST");
+        assert.equal(init?.redirect, "error");
+        assert.equal(init?.headers?.["X-Aslan-Token"], "pair_manual_tok");
+        return {
+          ok: true,
+          status: 200,
+          statusText: "OK",
+          text: async () => JSON.stringify({ ok: true, token: "chrome_manual_tok" }),
+        };
+      }
+      if (u.endsWith("/api/ext/disconnect")) {
+        assert.equal(init?.method, "POST");
+        assert.equal(init?.redirect, "error");
+        return { ok: true, status: 200, statusText: "OK", text: async () => JSON.stringify({ ok: true }) };
+      }
       if (u.endsWith("/api/overview")) {
         return {
           ok: true,
@@ -1292,7 +1373,7 @@ test("background.js honors manual Disconnect and suppresses Native Messaging aut
         async sendMessage() { return { ok: true }; },
         async sendNativeMessage() {
           nativeCalls += 1;
-          return { ok: true, baseUrl: "http://127.0.0.1:4311", token: "native_tok" };
+          return { ok: true, baseUrl: "http://127.0.0.1:4311", token: "chrome_native_tok" };
         },
       },
     };
@@ -1306,14 +1387,20 @@ test("background.js honors manual Disconnect and suppresses Native Messaging aut
     await import(`../background.js?manual_disconnect_test=${Date.now()}`);
     await new Promise((r) => setTimeout(r, 25));
 
-    // Initial startup auto-connects via Native Messaging
+    // Initial startup auto-connects via Native Messaging directly with chrome_ credential (no /api/ext/pair)
     assert.equal(nativeCalls, 1);
     assert.equal(store.get("aslan_connected"), true);
+    assert.equal(store.get("aslan_token"), "chrome_native_tok");
+    assert.equal(fetchCalls.some((c) => c.url.endsWith("/api/ext/pair")), false, "native bootstrap must never exchange via /api/ext/pair");
 
-    // 1. User clicks Disconnect -> sets aslan_manual_disconnect = true
+    // 1. User clicks Disconnect -> calls POST /api/ext/disconnect with chrome_ token, sets aslan_manual_disconnect = true
     const discResp = await callBg({ type: "disconnect" });
     assert.equal(discResp.connected, false);
     assert.equal(store.get("aslan_manual_disconnect"), true);
+    assert.equal(store.get("aslan_token"), undefined);
+    const disconnectCalls = fetchCalls.filter((c) => c.url.endsWith("/api/ext/disconnect"));
+    assert.equal(disconnectCalls.length, 1);
+    assert.equal(disconnectCalls[0].headers["X-Aslan-Token"], "chrome_native_tok");
 
     // 2. Subsequent getStatus and poll alarm MUST NOT invoke Native Messaging
     const statusAfterDisc = await callBg({ type: "getStatus", verify: true });
@@ -1325,14 +1412,15 @@ test("background.js honors manual Disconnect and suppresses Native Messaging aut
     assert.equal(nativeCalls, 1, "Native Messaging must NOT auto-reconnect after manual Disconnect");
     assert.equal(store.get("aslan_connected"), undefined);
 
-    // 3. Explicit user Connect clears aslan_manual_disconnect = false and reconnects
+    // 3. Explicit user Connect with pair_ link exchanges via POST /api/ext/pair and stores chrome_ token
     const connResp = await callBg({
       type: "connect",
-      input: "http://127.0.0.1:4311/?token=manual_tok",
+      input: "http://127.0.0.1:4311/?token=pair_manual_tok",
     });
     assert.equal(connResp.connected, true);
     assert.equal(connResp.wsConnected, true);
     assert.equal(store.get("aslan_manual_disconnect"), false);
+    assert.equal(store.get("aslan_token"), "chrome_manual_tok");
   } finally {
     for (const t of createdTimers) clearInterval(t);
     globalThis.chrome = origChrome;
@@ -1466,7 +1554,7 @@ test("background.js disconnect race: disconnect while sendNativeMessage or /api/
           return Promise.resolve({
             ok: true,
             baseUrl: "http://127.0.0.1:4311",
-            token: "native_race_tok",
+            token: "chrome_native_race_tok",
           });
         },
       },
@@ -1486,7 +1574,7 @@ test("background.js disconnect race: disconnect while sendNativeMessage or /api/
     assert.equal(discResp.connected, false);
     assert.equal(store.get("aslan_manual_disconnect"), true);
 
-    resolveNative({ ok: true, baseUrl: "http://127.0.0.1:4311", token: "native_race_tok" });
+    resolveNative({ ok: true, baseUrl: "http://127.0.0.1:4311", token: "chrome_native_race_tok" });
     await new Promise((r) => setTimeout(r, 25));
 
     assert.equal(Boolean(store.get("aslan_connected")), false, "connected must stay false after late sendNativeMessage resolution");
@@ -1599,7 +1687,7 @@ function createMockPopupDom() {
 async function runPopupScenario({ savedReply, subscribeHandler }) {
   const store = new Map([
     ["aslan_baseUrl", "http://127.0.0.1:4311"],
-    ["aslan_token", "popup_tok"],
+    ["aslan_token", "chrome_popup_tok"],
     ["aslan_ui_selected_thread", "thr_1"],
   ]);
   if (savedReply) {
@@ -1939,3 +2027,446 @@ for (const change of ["none", "stop", "block", "host revoked", "navigation"]) {
     if (change === "block") assert.equal(result.error, "blocked_by_domain_rule");
   });
 }
+
+function setupBackgroundHarness({
+  initialStore = [],
+  fetchHandler,
+  nativeHandler = null,
+  wsHandler = null,
+} = {}) {
+  const store = new Map(initialStore);
+  const unregisteredIds = [];
+  const registeredScripts = [{ id: "aslan:legacy_script" }];
+  const sentRuntimeMessages = [];
+  let onMessageListener = null;
+  let onInstalledListener = null;
+
+  const origChrome = globalThis.chrome;
+  const origFetch = globalThis.fetch;
+  const origSetInterval = globalThis.setInterval;
+  const origWebSocket = globalThis.WebSocket;
+  const createdTimers = [];
+
+  globalThis.setInterval = (fn, ms) => {
+    const t = origSetInterval(fn, ms);
+    if (t && typeof t.unref === "function") t.unref();
+    createdTimers.push(t);
+    return t;
+  };
+
+  globalThis.fetch = fetchHandler;
+
+  const { MockWebSocket, instances: wsInstances } = createMockWebSocketFactory((ws, msg) => {
+    if (wsHandler) {
+      wsHandler(ws, msg);
+      return;
+    }
+    if (msg.method === "auth.verify") {
+      ws.serverPush({
+        jsonrpc: "2.0",
+        id: msg.id,
+        result: { ok: true, connectionId: "local-browser-companion", providers: [] },
+      });
+    }
+  });
+  globalThis.WebSocket = MockWebSocket;
+
+  globalThis.chrome = {
+    storage: {
+      local: {
+        async get(keys) {
+          const list = Array.isArray(keys) ? keys : [keys];
+          const out = {};
+          for (const k of list) {
+            if (store.has(k)) out[k] = store.get(k);
+          }
+          return out;
+        },
+        async set(obj) {
+          for (const [k, v] of Object.entries(obj)) store.set(k, v);
+        },
+        async remove(keys) {
+          const list = Array.isArray(keys) ? keys : [keys];
+          for (const k of list) store.delete(k);
+        },
+      },
+    },
+    alarms: {
+      create() {},
+      onAlarm: { addListener() {} },
+    },
+    action: {
+      async setBadgeBackgroundColor() {},
+      async setBadgeText() {},
+    },
+    tabs: {
+      onRemoved: { addListener() {} },
+      async query() { return []; },
+    },
+    notifications: {
+      onClicked: { addListener() {} },
+      async create() {},
+      clear() {},
+    },
+    userScripts: {
+      async configureWorld() {},
+      async getScripts() { return registeredScripts.slice(); },
+      async register() {},
+      async unregister({ ids }) {
+        unregisteredIds.push(...ids);
+        for (let i = registeredScripts.length - 1; i >= 0; i -= 1) {
+          if (ids.includes(registeredScripts[i].id)) registeredScripts.splice(i, 1);
+        }
+      },
+    },
+    runtime: {
+      id: "test-ext-id",
+      getURL: (p) => `chrome-extension://test/${p}`,
+      onInstalled: { addListener(fn) { onInstalledListener = fn; } },
+      onStartup: { addListener() {} },
+      onMessage: { addListener(fn) { onMessageListener = fn; } },
+      onUserScriptConnect: { addListener() {} },
+      onUserScriptMessage: { addListener() {} },
+      async sendMessage(msg) {
+        sentRuntimeMessages.push(msg);
+        return { ok: true };
+      },
+      ...(nativeHandler ? { sendNativeMessage: nativeHandler } : {}),
+    },
+  };
+
+  const callBg = (msg) =>
+    new Promise((resolve) => {
+      onMessageListener(msg, {}, (resp) => resolve(resp));
+    });
+
+  const cleanup = () => {
+    for (const t of createdTimers) clearInterval(t);
+    globalThis.chrome = origChrome;
+    globalThis.fetch = origFetch;
+    globalThis.setInterval = origSetInterval;
+    globalThis.WebSocket = origWebSocket;
+  };
+
+  return {
+    store,
+    wsInstances,
+    unregisteredIds,
+    sentRuntimeMessages,
+    callBg,
+    triggerInstalled: () => onInstalledListener && onInstalledListener({ reason: "update" }),
+    cleanup,
+  };
+}
+
+test("manual Connect exchanges pair_ via POST /api/ext/pair (no redirects), uses chrome_ for overview/WS/storage, and rejects bad inputs", async (t) => {
+  const fetchCalls = [];
+  const wsAuthTokens = [];
+  let pairMode = "ok";
+
+  const harness = setupBackgroundHarness({
+    fetchHandler: async (url, init) => {
+      const u = String(url);
+      fetchCalls.push({ url: u, method: init?.method || "GET", headers: init?.headers || {}, redirect: init?.redirect });
+      if (u.endsWith("/api/ext/pair")) {
+        if (pairMode === "redirect") {
+          return { ok: false, status: 302, statusText: "Found", redirected: true, text: async () => "" };
+        }
+        if (pairMode === "expired") {
+          return {
+            ok: false,
+            status: 410,
+            statusText: "Gone",
+            text: async () => JSON.stringify({ ok: false, error: "pairing_token_expired pair_expired_secret" }),
+          };
+        }
+        if (pairMode === "bad_token") {
+          return {
+            ok: true,
+            status: 200,
+            statusText: "OK",
+            text: async () => JSON.stringify({ ok: true, token: "unprefixed_secret" }),
+          };
+        }
+        return {
+          ok: true,
+          status: 200,
+          statusText: "OK",
+          text: async () => JSON.stringify({ ok: true, token: "chrome_exchanged_999" }),
+        };
+      }
+      if (u.endsWith("/api/overview")) {
+        return {
+          ok: true,
+          status: 200,
+          statusText: "OK",
+          text: async () => JSON.stringify({ ok: true, bridgeName: "Pair Bridge", pid: 9001 }),
+        };
+      }
+      return {
+        ok: true,
+        status: 200,
+        statusText: "OK",
+        text: async () => JSON.stringify({ ok: true, revision: 1, scripts: [], events: [] }),
+      };
+    },
+    wsHandler: (ws, msg) => {
+      if (msg.method === "auth.verify") {
+        wsAuthTokens.push(msg.params.token);
+        ws.serverPush({
+          jsonrpc: "2.0",
+          id: msg.id,
+          result: { ok: true, connectionId: "local-browser-companion", providers: [] },
+        });
+      }
+    },
+  });
+  t.after(harness.cleanup);
+
+  await import(`../background.js?pair_flow_test=${Date.now()}`);
+  await new Promise((r) => setTimeout(r, 20));
+
+  // 1. Old control panel token rejected locally with ZERO fetch calls
+  const oldResp = await harness.callBg({
+    type: "connect",
+    input: "http://127.0.0.1:4311/?token=0123456789abcdef0123456789abcdef",
+  });
+  assert.equal(oldResp.ok, false);
+  assert.match(oldResp.error, /Copy Chrome link/i);
+  assert.equal(oldResp.error.includes("0123456789abcdef"), false);
+  assert.equal(fetchCalls.length, 0);
+
+  // 2. Non-loopback host rejected locally with ZERO fetch calls
+  const remoteResp = await harness.callBg({
+    type: "connect",
+    input: "https://evil.example.com:4311/?token=pair_remote_secret",
+  });
+  assert.equal(remoteResp.ok, false);
+  assert.match(remoteResp.error, /loopback/i);
+  assert.equal(remoteResp.error.includes("pair_remote_secret"), false);
+  assert.equal(fetchCalls.length, 0);
+
+  // 3. Redirected /api/ext/pair response aborted
+  pairMode = "redirect";
+  const redirResp = await harness.callBg({
+    type: "connect",
+    input: "http://127.0.0.1:4311/?token=pair_redir_secret",
+  });
+  assert.equal(redirResp.ok, false);
+  assert.match(redirResp.error, /redirect/i);
+  assert.equal(redirResp.error.includes("pair_redir_secret"), false);
+  assert.equal(harness.store.get("aslan_token"), undefined);
+
+  // 4. Expired / used pair_ token returns actionable error without echoing token
+  pairMode = "expired";
+  const expResp = await harness.callBg({
+    type: "connect",
+    input: "http://127.0.0.1:4311/?token=pair_expired_secret",
+  });
+  assert.equal(expResp.ok, false);
+  assert.match(expResp.error, /expired|already used/i);
+  assert.match(expResp.error, /Copy Chrome link/i);
+  assert.equal(expResp.error.includes("pair_expired_secret"), false);
+
+  // 5. Daemon returning non-chrome_ token is rejected
+  pairMode = "bad_token";
+  const badTokResp = await harness.callBg({
+    type: "connect",
+    input: "http://127.0.0.1:4311/?token=pair_bad_resp",
+  });
+  assert.equal(badTokResp.ok, false);
+  assert.match(badTokResp.error, /chrome_/i);
+  assert.equal(harness.store.get("aslan_token"), undefined);
+
+  // 6. Valid pair_ link exchanges for chrome_ and uses chrome_ everywhere
+  fetchCalls.length = 0;
+  pairMode = "ok";
+  const okResp = await harness.callBg({
+    type: "connect",
+    input: "http://127.0.0.1:4311/?token=pair_valid_once",
+  });
+  assert.equal(okResp.ok, true);
+  assert.equal(okResp.connected, true);
+  assert.equal(okResp.wsConnected, true);
+  assert.equal(harness.store.get("aslan_token"), "chrome_exchanged_999");
+
+  const pairCall = fetchCalls.find((c) => c.url === "http://127.0.0.1:4311/api/ext/pair");
+  assert.ok(pairCall);
+  assert.equal(pairCall.method, "POST");
+  assert.equal(pairCall.redirect, "error");
+  assert.equal(pairCall.headers["X-Aslan-Token"], "pair_valid_once");
+
+  const nonPairCalls = fetchCalls.filter((c) => !c.url.endsWith("/api/ext/pair"));
+  assert.ok(nonPairCalls.length >= 2);
+  for (const call of nonPairCalls) {
+    assert.equal(call.headers["X-Aslan-Token"], "chrome_exchanged_999");
+    assert.equal(call.redirect, "error");
+  }
+  assert.deepEqual(wsAuthTokens, ["chrome_exchanged_999"]);
+});
+
+test("upgrade clears persisted unprefixed control secret, unregisters scripts, and surfaces actionable reconnect notice", async (t) => {
+  const fetchCalls = [];
+  const harness = setupBackgroundHarness({
+    initialStore: [
+      ["aslan_connected", true],
+      ["aslan_baseUrl", "http://127.0.0.1:4311"],
+      ["aslan_token", "0123456789abcdef0123456789abcdef"],
+    ],
+    fetchHandler: async (url) => {
+      fetchCalls.push(String(url));
+      return { ok: true, status: 200, statusText: "OK", text: async () => JSON.stringify({ ok: true }) };
+    },
+  });
+  t.after(harness.cleanup);
+
+  await import(`../background.js?upgrade_cleanup_test=${Date.now()}`);
+  await new Promise((r) => setTimeout(r, 25));
+
+  assert.equal(harness.store.get("aslan_token"), undefined, "legacy unprefixed secret must be cleared");
+  assert.equal(harness.store.get("aslan_connected"), undefined);
+  assert.deepEqual(harness.unregisteredIds, ["aslan:legacy_script"]);
+  assert.equal(fetchCalls.length, 0, "legacy secret must never be sent to daemon");
+  assert.equal(harness.wsInstances.length, 0, "legacy secret must never open WS");
+
+  const status = await harness.callBg({ type: "getStatus", verify: true });
+  assert.equal(status.connected, false);
+  assert.equal(status.reconnectRequired, true);
+  assert.match(status.reconnectNotice, /Copy Chrome link/i);
+  assert.match(status.reconnectNotice, /5 minutes/i);
+  assert.equal(status.reconnectNotice.includes("0123456789abcdef"), false);
+});
+
+test("Disconnect calls POST /api/ext/disconnect best-effort when offline and still cleans up local state", async (t) => {
+  const disconnectAttempts = [];
+  const harness = setupBackgroundHarness({
+    initialStore: [
+      ["aslan_connected", true],
+      ["aslan_baseUrl", "http://127.0.0.1:4311"],
+      ["aslan_token", "chrome_offline_tok"],
+      ["agentScriptPolicy", { mode: "all", allow: [], block: [] }],
+    ],
+    fetchHandler: async (url, init) => {
+      const u = String(url);
+      if (u.endsWith("/api/ext/disconnect")) {
+        disconnectAttempts.push({ url: u, method: init?.method, headers: init?.headers, redirect: init?.redirect });
+      }
+      throw new TypeError("fetch failed: connect ECONNREFUSED 127.0.0.1:4311");
+    },
+  });
+  t.after(harness.cleanup);
+
+  await import(`../background.js?offline_disconnect_test=${Date.now()}`);
+  await new Promise((r) => setTimeout(r, 20));
+
+  const res = await harness.callBg({ type: "disconnect" });
+  assert.equal(res.ok, true);
+  assert.equal(res.connected, false);
+  assert.equal(disconnectAttempts.length, 1);
+  assert.equal(disconnectAttempts[0].method, "POST");
+  assert.equal(disconnectAttempts[0].redirect, "error");
+  assert.equal(disconnectAttempts[0].headers["X-Aslan-Token"], "chrome_offline_tok");
+  assert.equal(harness.store.get("aslan_token"), undefined);
+  assert.equal(harness.store.get("aslan_connected"), undefined);
+  assert.equal(harness.store.get("agentScriptPolicy"), undefined);
+  assert.equal(harness.store.get("aslan_manual_disconnect"), true);
+  assert.deepEqual(harness.unregisteredIds, ["aslan:legacy_script"]);
+});
+
+test("Native Messaging bootstrap rejects non-chrome_ or non-loopback responses and never calls /api/ext/pair", async (t) => {
+  const fetchCalls = [];
+  let nativeResponse = { ok: true, baseUrl: "http://127.0.0.1:4311", token: "pair_should_not_exchange" };
+
+  const harness = setupBackgroundHarness({
+    fetchHandler: async (url) => {
+      fetchCalls.push(String(url));
+      return { ok: true, status: 200, statusText: "OK", text: async () => JSON.stringify({ ok: true }) };
+    },
+    nativeHandler: async () => nativeResponse,
+  });
+  t.after(harness.cleanup);
+
+  await import(`../background.js?native_reject_test=${Date.now()}`);
+  await new Promise((r) => setTimeout(r, 25));
+
+  assert.equal(harness.store.get("aslan_connected"), undefined);
+  assert.equal(harness.store.get("aslan_token"), undefined);
+  assert.equal(fetchCalls.length, 0, "must never exchange pair_ from native host or call /api/overview");
+
+  // Also reject old unprefixed control secret from native host
+  nativeResponse = { ok: true, baseUrl: "http://127.0.0.1:4311", token: "0123456789abcdef0123456789abcdef" };
+  const st1 = await harness.callBg({ type: "getStatus", verify: false });
+  assert.equal(st1.connected, false);
+  assert.equal(fetchCalls.length, 0);
+
+  // Also reject non-loopback baseUrl from native host
+  nativeResponse = { ok: true, baseUrl: "https://evil.example.com", token: "chrome_remote_bad" };
+  const st2 = await harness.callBg({ type: "getStatus", verify: false });
+  assert.equal(st2.connected, false);
+  assert.equal(fetchCalls.length, 0);
+});
+
+test("revoked chrome_ credential on HTTP 401 or WS auth error clears storage, stops reconnect, and notifies popup", async (t) => {
+  // 1. AslanRpcClient probeReachable 401 stops reconnect and triggers onAuthError
+  let authErrors = 0;
+  const { MockWebSocket, instances } = createMockWebSocketFactory(() => {});
+  const client = new AslanRpcClient({
+    baseUrl: "http://127.0.0.1:4311",
+    token: "chrome_revoked_ws",
+    WebSocketImpl: MockWebSocket,
+    fetchImpl: async () => ({ ok: false, status: 401 }),
+    onAuthError: () => {
+      authErrors += 1;
+    },
+    reconnect: true,
+    reconnectBaseMs: 50,
+    reconnectMaxMs: 80,
+  });
+  await assert.rejects(() => client.connect(), (err) => err instanceof AslanRpcError && err.code === -32001);
+  await new Promise((r) => setTimeout(r, 90));
+  assert.equal(authErrors, 1);
+  assert.equal(instances.length, 0, "must not open WS after 401 probe");
+  client.close();
+
+  // 2. Background HTTP 401 revokes active chrome_ session cleanly
+  const harness = setupBackgroundHarness({
+    initialStore: [
+      ["aslan_connected", true],
+      ["aslan_baseUrl", "http://127.0.0.1:4311"],
+      ["aslan_token", "chrome_revoked_http"],
+    ],
+    fetchHandler: async () => ({
+      ok: false,
+      status: 401,
+      statusText: "Unauthorized",
+      text: async () => JSON.stringify({ ok: false, error: "token_revoked" }),
+    }),
+  });
+  t.after(harness.cleanup);
+
+  await import(`../background.js?revoked_http_test=${Date.now()}`);
+  await new Promise((r) => setTimeout(r, 30));
+
+  const status = await harness.callBg({ type: "getStatus", verify: true });
+  assert.equal(status.connected, false);
+  assert.equal(status.reconnectRequired, true);
+  assert.match(status.reconnectNotice, /revoked|expired/i);
+  assert.match(status.reconnectNotice, /Copy Chrome link/i);
+  assert.equal(harness.store.get("aslan_token"), undefined);
+  assert.equal(harness.store.get("aslan_manual_disconnect"), true);
+  assert.deepEqual(harness.unregisteredIds, ["aslan:legacy_script"]);
+  assert.ok(
+    harness.sentRuntimeMessages.some((m) => m?.type === "aslan:authRevoked"),
+    "should notify popup on revocation",
+  );
+});
+
+test("UI and README document aslan --web -> Copy Chrome link (5 minutes, single-use)", () => {
+  for (const rel of ["popup.html", "popup.js", "README.md"]) {
+    const content = fs.readFileSync(path.join(EXT_DIR, rel), "utf8");
+    assert.match(content, /aslan --web/i, `${rel} should mention aslan --web`);
+    assert.match(content, /Copy Chrome link/i, `${rel} should mention Copy Chrome link`);
+    assert.match(content, /5 minutes/i, `${rel} should mention 5 minutes`);
+    assert.match(content, /single-use/i, `${rel} should mention single-use`);
+  }
+});

@@ -11,12 +11,15 @@ Read the [extension privacy notice](../../docs/privacy.html). Your local agent m
 The extension is not yet listed on the Chrome Web Store, so load it directly from this directory:
 
 1. Run `aslan init` and look for a ready provider. If needed, [install and start Ollama](https://ollama.com/download), run `ollama pull llama3.2` (about 2 GB), then check `aslan providers`.
-2. Run `aslan --web`. Keep the terminal open and the printed URL private.
+2. Run `aslan --web` and open the Local Control Panel in your browser. Keep the terminal open and the printed URL private.
 3. Open `chrome://extensions`, turn on **Developer mode** and click **Load unpacked**. Select `~/Aslan/extension` for the one-line install or `apps/extension` in a source checkout.
-4. On an HTTPS page, open Aslan, paste the URL printed by the terminal and click **Connect**.
+4. In the control panel, click **Copy Chrome link** (single-use, valid for 5 minutes).
+5. On an HTTPS page, open the Aslan extension popup, paste the copied Chrome pairing link and click **Connect**.
+
+Manual pairing exchanges the one-time `pair_` link over loopback (`POST /api/ext/pair`, no redirects) for a Chrome-scoped `chrome_` credential. Old control panel tokens are rejected, and any legacy unprefixed token from an earlier version is cleared automatically on upgrade so you can reconnect with **Copy Chrome link**. Clicking **Disconnect** revokes the `chrome_` credential (`POST /api/ext/disconnect`, best-effort if offline) and clears local extension state.
 
 For optional automatic connection, copy the extension ID from Chrome, run
-`aslan ext install-host --ext-id <extension-id>` and reload the extension.
+`aslan ext install-host --ext-id <extension-id>` and reload the extension. Native Messaging supplies a `chrome_` credential directly without manual pairing.
 
 ## Three Workflows You Can Try Right Away
 
@@ -112,8 +115,8 @@ Run `aslan ext add --help` from any terminal for a concise inline reference of t
 - **Trust boundary for `MAIN`-world `localPipe`:** Because `MAIN`-world scripts share the page's JavaScript context and `window` event bus, other scripts running on that page can observe or dispatch the DOM `CustomEvent` messages exchanged with the `localPipe` relay bridge. Prefer `USER_SCRIPT` world whenever direct page-JS access is not needed, and enable `MAIN`-world `localPipe` scripts only on pages you trust.
 - **Troubleshooting Native Messaging auto-connect:**
   - Run `aslan ext install-host --ext-id <extension-id>` with the exact Extension ID shown on `chrome://extensions`, then click **Reload** on the extension card.
-  - Ensure `aslan --web` is running before opening the popup.
-  - If you previously clicked **Disconnect** in the popup, the extension intentionally remembers that choice and skips Native Messaging auto-reconnect until you click **Connect** again.
+  - Ensure `aslan --web` is running before opening the popup. Native Messaging returns a Chrome-scoped `chrome_` credential directly.
+  - If you previously clicked **Disconnect** in the popup (or revoked the connection in the control panel), the extension intentionally remembers that choice and skips Native Messaging auto-reconnect until you click **Connect** with a fresh **Copy Chrome link** (single-use, valid for 5 minutes).
 - **Troubleshooting "Allow User Scripts":**
   - Open `chrome://extensions` → **Details** on **Aslan** → enable **Allow User Scripts** (in newer Chrome releases, Developer Mode alone does not enable `chrome.userScripts`).
   - If scripts still report registration errors after toggling it on, reload the extension once and click the refresh (`↻`) icon in the popup.

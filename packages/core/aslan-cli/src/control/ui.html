@@ -510,6 +510,20 @@
   </header>
 
   <main>
+    <section class="panel" aria-labelledby="chromeHeading">
+      <div class="panel-head">
+        <div class="panel-title-group">
+          <h2 id="chromeHeading">Connect Chrome</h2>
+          <span class="sub">Paste the link into the Aslan extension and click Connect. It works once for 5 minutes. Only the newest link works.</span>
+        </div>
+        <button id="copyChrome" class="primary">Copy Chrome link</button>
+      </div>
+      <div id="chromeFeedback" class="sub" role="status" hidden></div>
+      <input id="manualChromeLink" type="text" aria-label="One-time Chrome link" readonly hidden>
+      <div id="chromeDevices" class="list"></div>
+      <span class="sub">All paired browsers share the permissions under Aslan Browser Companion. Revoke a browser here to end its access.</span>
+    </section>
+
     <!-- Quick Pair Consumer Drawer (hidden until clicked) -->
     <section id="pairDrawer" class="pair-drawer" hidden>
       <div class="panel-head" style="margin-bottom:0">
@@ -1054,10 +1068,66 @@
       }
     }
 
+    const copyChrome = document.getElementById("copyChrome");
+    const chromeFeedback = document.getElementById("chromeFeedback");
+    const manualChromeLink = document.getElementById("manualChromeLink");
+    let expiration;
+    copyChrome.addEventListener("click", async () => {
+      copyChrome.disabled = true;
+      clearTimeout(expiration);
+      manualChromeLink.hidden = true;
+      manualChromeLink.value = "";
+      chromeFeedback.hidden = false;
+      try {
+        const result = await api("/api/control/chrome-link", "POST");
+        if (!result.ok || !result.url) throw new Error();
+        try {
+          await navigator.clipboard.writeText(result.url);
+          chromeFeedback.textContent = "Copied. Paste into Aslan in Chrome within 5 minutes. Keep this link private.";
+        } catch {
+          manualChromeLink.value = result.url;
+          manualChromeLink.hidden = false;
+          manualChromeLink.select();
+          chromeFeedback.textContent = "Copy the selected link and paste it into Aslan in Chrome. Keep it private.";
+        }
+        expiration = setTimeout(() => {
+          manualChromeLink.hidden = true;
+          manualChromeLink.value = "";
+          chromeFeedback.hidden = true;
+        }, 300000);
+      } catch {
+        chromeFeedback.textContent = "Could not create a link. Run aslan --web to reopen the control panel.";
+      } finally {
+        copyChrome.disabled = false;
+      }
+    });
+
+    function renderChromeDevices(devices) {
+      const list = document.getElementById("chromeDevices");
+      if (list.dataset.ids === JSON.stringify(devices)) return;
+      list.dataset.ids = JSON.stringify(devices);
+      list.replaceChildren();
+      for (const device of devices) {
+        const name = device.native ? "Chrome · Auto-connect" : "Chrome · " + device.id.slice(0,8);
+        list.append(el("div", {class:"exposed-row"},
+          el("div", {}, el("strong", {}, name),
+            el("div", {class:"sub"}, "Paired " + new Date(device.createdAt).toLocaleString())),
+          el("button", {class:"danger sm", onClick: async () => {
+            try {
+              const res = await api("/api/control/revoke-chrome", "POST", {id:device.id});
+              if (!res.ok) throw new Error();
+              await loadOverview();
+              showToast("Revoked browser access");
+            } catch { showToast("Could not revoke browser access. Refresh and try again.", "err"); }
+          }}, "Revoke browser")));
+      }
+    }
+
     async function loadOverview() {
       const data = await api("/api/overview");
       if (!data || !data.ok) return;
       overviewData = data;
+      renderChromeDevices(data.chromeDevices || []);
       const ready = (data.providers || []).filter((p) => p.ready);
       const totalModels = ready.reduce((n, p) => n + (p.info.models || []).length, 0);
       const meta = document.getElementById("meta");

@@ -47,12 +47,8 @@ pub fn run_native_host(home: &Path) -> Result<()> {
 }
 
 fn build_bootstrap_response(home: &Path) -> Value {
-    let token_path = home.join("control-token");
-    let token = std::fs::read_to_string(&token_path)
-        .ok()
-        .map(|s| s.trim().to_string())
-        .filter(|s| s.len() >= 16);
-
+    let token = crate::store::StateStore::open(home).ok()
+        .and_then(|store| store.native_credential().ok().flatten());
     let Some(token) = token else {
         return json!({
             "ok": false,
@@ -265,14 +261,14 @@ mod tests {
     fn bootstrap_response_requires_token_and_uses_loopback_runtime_url() {
         let dir = create_private_temp_dir("aslan-nh-test").unwrap();
 
-        // Without control-token -> error
+        // An owner token alone never authorizes the native host.
+        write_private_file(&dir.join("control-token"), b"0123456789abcdef0123456789abcdef\n").unwrap();
         let missing = build_bootstrap_response(&dir);
         assert_eq!(missing["ok"], false);
         assert_eq!(missing["error"], "aslan_web_not_initialized");
 
-        // With control-token + valid loopback runtime.json -> succeeds
-        write_private_file(&dir.join("control-token"), b"0123456789abcdef0123456789abcdef\n")
-            .unwrap();
+        let store = crate::store::StateStore::open(&dir).unwrap();
+        store.install_native_credential().unwrap();
         write_private_file(
             &dir.join("runtime.json"),
             br#"{"webUrl":"http://127.0.0.1:4399"}"#,
@@ -280,6 +276,7 @@ mod tests {
         .unwrap();
         let ok = build_bootstrap_response(&dir);
         assert_eq!(ok["ok"], true);
+        assert_eq!(store.chrome_id(ok["token"].as_str().unwrap()).unwrap().as_deref(), Some("native"));
         assert_eq!(ok["baseUrl"], "http://127.0.0.1:4399");
 
         // Non-loopback webUrl in runtime.json falls back safely to loopback default

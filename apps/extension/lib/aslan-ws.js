@@ -16,7 +16,9 @@ const DEFAULT_PROBE_TIMEOUT_MS = 5000;
 const DEFAULT_RECONNECT_BASE_MS = 500;
 const DEFAULT_RECONNECT_MAX_MS = 15000;
 const MAX_TOOL_RESULT_CACHE = 200;
-const RPC_ERR_UNAUTHORIZED = -32001;
+export const RPC_ERR_UNAUTHORIZED = -32001;
+const WS_CLOSE_UNAUTHORIZED_CODES = new Set([4001, 4003]);
+const WS_CLOSE_REVOKED_RE = /\b(revoked|unauthorized|expired)\b/i;
 
 // A new client after a grant edit or service worker restart must advance
 // beyond the connection generation already accepted by the local daemon.
@@ -74,6 +76,7 @@ export class AslanRpcClient {
    *   token: string,
    *   tools?: Array<{ name: string, description: string, access?: string, inputSchema: Record<string, unknown> }>,
    *   onToolCall?: (name: string, args: Record<string, unknown>, context: {turnId?: string}) => Promise<any> | any,
+   *   onAuthError?: (err: AslanRpcError) => void,
    *   fetchImpl?: typeof fetch,
    *   probeBeforeConnect?: boolean,
    *   WebSocketImpl?: typeof WebSocket,
@@ -89,6 +92,8 @@ export class AslanRpcClient {
     this._token = String(options.token || "");
     this._tools = Array.isArray(options.tools) ? options.tools.slice() : [];
     this._onToolCall = typeof options.onToolCall === "function" ? options.onToolCall : null;
+    this._onAuthError = typeof options.onAuthError === "function" ? options.onAuthError : null;
+    this._authErrorNotified = false;
 
     const hasCustomWs = typeof options.WebSocketImpl === "function";
     const hasCustomFetch = typeof options.fetchImpl === "function";
@@ -186,6 +191,17 @@ export class AslanRpcClient {
     }
   }
 
+  _notifyAuthError(err) {
+    if (this._authErrorNotified) return;
+    this._authErrorNotified = true;
+    this._clearReconnectTimer();
+    if (this._onAuthError) {
+      try {
+        this._onAuthError(err);
+      } catch {}
+    }
+  }
+
   _clearReconnectTimer() {
     if (this._reconnectTimer !== null) {
       clearTimeout(this._reconnectTimer);
@@ -254,7 +270,7 @@ export class AslanRpcClient {
 
     const headers = this._token ? { "X-Aslan-Token": this._token } : {};
     /** @type {RequestInit} */
-    const init = { method: "GET", headers };
+    const init = { method: "GET", headers, redirect: "error" };
     let timer = null;
     if (typeof AbortController === "function") {
       const controller = new AbortController();
@@ -268,9 +284,21 @@ export class AslanRpcClient {
     }
 
     try {
-      await this._fetch(`${this._baseUrl}/api/overview`, init);
+      const res = await this._fetch(`${this._baseUrl}/api/overview`, init);
+      if (res && (res.redirected || res.type === "opaqueredirect" || (res.status >= 300 && res.status < 400))) {
+        return false;
+      }
+      if (res && (res.status === 401 || res.status === 403)) {
+        throw new AslanRpcError(
+          "Unauthorized: Chrome connection expired or was revoked.",
+          RPC_ERR_UNAUTHORIZED,
+        );
+      }
       return true;
-    } catch {
+    } catch (err) {
+      if (err instanceof AslanRpcError && err.code === RPC_ERR_UNAUTHORIZED) {
+        throw err;
+      }
       return false;
     } finally {
       if (timer !== null) {
@@ -344,7 +372,16 @@ export class AslanRpcClient {
     }
 
     if (this._probeBeforeConnect) {
-      const reachable = await this.probeReachable();
+      let reachable;
+      try {
+        reachable = await this.probeReachable();
+      } catch (err) {
+        if (err instanceof AslanRpcError && err.code === RPC_ERR_UNAUTHORIZED) {
+          this._notifyAuthError(err);
+          throw err;
+        }
+        reachable = false;
+      }
       if (this._closed) {
         throw new Error("AslanRpcClient is closed.");
       }
@@ -450,6 +487,7 @@ export class AslanRpcClient {
               );
               if (rpcErr.code === RPC_ERR_UNAUTHORIZED) {
                 authRejected = true;
+                this._notifyAuthError(rpcErr);
               }
               this._authed = false;
               this._authInfo = null;
@@ -461,6 +499,7 @@ export class AslanRpcClient {
             }
             this._authed = true;
             this._authInfo = msg.result ?? { ok: true };
+            this._authErrorNotified = false;
             this._reconnectAttempts = 0;
             this._emitState();
             resolve(this._authInfo);
@@ -472,13 +511,19 @@ export class AslanRpcClient {
             this._pending.delete(idKey);
             clearTimeout(pending.timer);
             if (msg.error) {
-              pending.reject(
-                new AslanRpcError(
-                  msg.error.message || "RPC error",
-                  msg.error.code,
-                  msg.error.data,
-                ),
+              const rpcErr = new AslanRpcError(
+                msg.error.message || "RPC error",
+                msg.error.code,
+                msg.error.data,
               );
+              if (rpcErr.code === RPC_ERR_UNAUTHORIZED) {
+                authRejected = true;
+                this._notifyAuthError(rpcErr);
+                try {
+                  ws.close(1000, "unauthorized");
+                } catch {}
+              }
+              pending.reject(rpcErr);
             } else {
               pending.resolve(msg.result);
             }
@@ -514,10 +559,25 @@ export class AslanRpcClient {
         this._authInfo = null;
 
         const code = ev && typeof ev.code === "number" ? ev.code : 1006;
-        const reason = ev && ev.reason ? `: ${ev.reason}` : "";
+        const rawReason = ev && ev.reason ? String(ev.reason) : "";
+        const reason = rawReason ? `: ${rawReason}` : "";
         const closeErr = new Error(`Aslan WebSocket closed (${code}${reason})`);
         this._rejectAllPending(closeErr);
         failConnect(closeErr);
+
+        if (
+          !this._closed &&
+          !authRejected &&
+          (WS_CLOSE_UNAUTHORIZED_CODES.has(code) || WS_CLOSE_REVOKED_RE.test(rawReason))
+        ) {
+          authRejected = true;
+          this._notifyAuthError(
+            new AslanRpcError(
+              "Chrome connection expired or was revoked.",
+              RPC_ERR_UNAUTHORIZED,
+            ),
+          );
+        }
 
         if (wasAuthed) {
           this._emitState();

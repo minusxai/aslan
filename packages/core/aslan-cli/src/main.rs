@@ -642,6 +642,8 @@ async fn cmd_ext(home: &std::path::Path, action: ExtAction) -> Result<()> {
         ExtAction::InstallHost { ext_ids } => {
             let exe = std::env::current_exe().context("cannot determine aslan binary path")?;
             let installed = install_native_host(&exe, &ext_ids)?;
+            store.install_native_credential()?;
+            let _ = send_daemon_ipc(home, &json!({ "op": "threads_changed" })).await;
             println!(
                 "Installed Chrome Native Messaging host `{}` for extension ID(s): {}",
                 crate::native_host::NATIVE_HOST_NAME,
@@ -652,6 +654,8 @@ async fn cmd_ext(home: &std::path::Path, action: ExtAction) -> Result<()> {
             }
         }
         ExtAction::UninstallHost => {
+            store.revoke_chrome("native")?;
+            let _ = send_daemon_ipc(home, &json!({ "op": "threads_changed" })).await;
             let removed = uninstall_native_host()?;
             if removed == 0 {
                 println!("No Native Messaging host manifests were installed.");

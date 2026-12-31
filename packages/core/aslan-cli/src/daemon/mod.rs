@@ -39,6 +39,7 @@ struct BridgeWorkerHandle {
 struct LocalCompanionEntry {
     session: Arc<RpcSessionCtx>,
     generation: Option<u64>,
+    credential: String,
     grant_generation: u64,
     close_tx: watch::Sender<bool>,
 }
@@ -47,7 +48,7 @@ pub struct DaemonRuntime {
     rpc: RpcEngine,
     workers: Mutex<HashMap<String, BridgeWorkerHandle>>,
     local_companion_sessions: Mutex<Vec<LocalCompanionEntry>>,
-    local_ws_high_water: Mutex<u64>,
+    local_ws_high_water: Mutex<HashMap<String, u64>>,
 }
 
 impl DaemonRuntime {
@@ -56,7 +57,7 @@ impl DaemonRuntime {
             rpc: RpcEngine::new(store),
             workers: Mutex::new(HashMap::new()),
             local_companion_sessions: Mutex::new(Vec::new()),
-            local_ws_high_water: Mutex::new(0),
+            local_ws_high_water: Mutex::new(HashMap::new()),
         })
     }
 
@@ -70,20 +71,25 @@ impl DaemonRuntime {
         &self,
         session: Arc<RpcSessionCtx>,
         generation: Option<u64>,
+        credential: String,
         grant_generation: u64,
         close_tx: watch::Sender<bool>,
     ) -> std::result::Result<(), ()> {
-        let mut high_water = self.local_ws_high_water.lock().await;
+        let mut generations = self.local_ws_high_water.lock().await;
         let mut guard = self.local_companion_sessions.lock().await;
 
+        if !self.store().chrome_digest_active(&credential).unwrap_or(false) {
+            return Err(());
+        }
         if let Some(gen) = generation {
+            let high_water = generations.entry(credential.clone()).or_default();
             if gen <= *high_water {
                 return Err(());
             }
             *high_water = gen;
             guard.retain(|entry| {
                 if let Some(old_gen) = entry.generation {
-                    if old_gen < gen {
+                    if entry.credential == credential && old_gen < gen {
                         let _ = entry.close_tx.send(true);
                         return false;
                     }
@@ -96,6 +102,7 @@ impl DaemonRuntime {
         guard.push(LocalCompanionEntry {
             session,
             generation,
+            credential,
             grant_generation,
             close_tx,
         });
@@ -107,7 +114,9 @@ impl DaemonRuntime {
         let sessions = self.local_companion_sessions.lock().await;
         let current = self.store().get_grant(crate::store::LOCAL_COMPANION_CONNECTION_ID)?;
         for entry in sessions.iter() {
-            if current.as_ref().map(|g| g.grant_generation) != Some(entry.grant_generation) {
+            if current.as_ref().map(|g| g.grant_generation) != Some(entry.grant_generation)
+                || !self.store().chrome_digest_active(&entry.credential)? {
+                entry.session.cancel_generation_turns(entry.grant_generation).await;
                 let _ = entry.close_tx.send(true);
             }
         }
@@ -631,7 +640,7 @@ pub fn running_control_panel_url(home: &std::path::Path) -> Option<(Option<u64>,
         .and_then(|v| v.as_str())
         .map(|s| s.trim_end_matches('/'))
         .filter(|u| u.starts_with("http://127.0.0.1:") || u.starts_with("http://localhost:"))?;
-    let token = std::fs::read_to_string(home.join("control-token"))
+    let token = std::fs::read_to_string(home.join("panel-token"))
         .ok()
         .map(|s| s.trim().to_string())
         .filter(|s| s.len() >= 16)?;
@@ -812,7 +821,7 @@ mod tests {
         let dir = create_private_temp_dir("aslan-daemon-url-test").unwrap();
         assert!(running_control_panel_url(&dir).is_none());
 
-        write_private_file(&dir.join("control-token"), b"0123456789abcdef0123456789abcdef\n")
+        write_private_file(&dir.join("panel-token"), b"0123456789abcdef0123456789abcdef\n")
             .unwrap();
         write_private_file(
             &dir.join("runtime.json"),

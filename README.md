@@ -82,7 +82,11 @@ If none are ready, [install and start Ollama](https://ollama.com/download), run
 
 Run `aslan --web` and leave the terminal open. In `chrome://extensions`, enable Developer mode
 and load `~/Aslan/extension` unpacked (from source, select `apps/extension`).
-Open Aslan on an HTTPS page, paste the private URL from the terminal and click **Connect**.
+In the control panel, click **Copy Chrome link**. Open Aslan on an HTTPS page, paste that link and click **Connect**. Keep the terminal URL private. It signs you into the owner panel.
+
+Only the latest link works, once, for five minutes. Chrome exchanges it for a separate credential that survives restarts. Each manual pairing can be revoked under **Connect Chrome**. All paired browsers use the same Browser Companion permissions. Auto-connect uses its own credential shared by the extension IDs registered with the native helper.
+
+Upgrading from an earlier version? Stop the old daemon, start the updated CLI, reload the unpacked extension and pair again. Re-run `aslan ext install-host --ext-id <id>` if you use the optional native helper.
 Choose **Threads → + New Thread** to chat. See the [Chrome setup guide](https://minusxai.github.io/aslan/#quick-start).
 
 ### 3. Optional website integration example

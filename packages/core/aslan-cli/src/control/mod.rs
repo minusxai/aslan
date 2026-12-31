@@ -46,16 +46,10 @@ pub async fn start_control_panel(
     let listener = TcpListener::bind(&bind_addr).await?;
     let actual_port = listener.local_addr()?.port();
 
-    let token_path = store.home().join("control-token");
-    let token = std::fs::read_to_string(&token_path)
-        .ok()
-        .map(|s| s.trim().to_string())
-        .filter(|s| s.len() >= 16)
-        .unwrap_or_else(|| {
-            let fresh = uuid::Uuid::new_v4().simple().to_string();
-            let _ = write_private_file(&token_path, format!("{fresh}\n").as_bytes());
-            fresh
-        });
+    // Retire credentials previously shared with the extension and old host wrappers.
+    let _ = std::fs::remove_file(store.home().join("control-token"));
+    let token = uuid::Uuid::new_v4().simple().to_string();
+    write_private_file(&store.home().join("panel-token"), format!("{token}\n").as_bytes())?;
     let url = format!("http://127.0.0.1:{actual_port}/?token={token}");
     let expected_host_ip = format!("127.0.0.1:{actual_port}");
     let expected_host_local = format!("localhost:{actual_port}");
@@ -175,7 +169,7 @@ async fn handle_http(
         stream.write_all(handshake.as_bytes()).await?;
         stream.flush().await?;
         let ws = WebSocketStream::from_raw_socket(stream, Role::Server, None).await;
-        handle_local_ws_session(ws, rt, store, token.to_string()).await;
+        handle_local_ws_session(ws, rt, store).await;
         return Ok(());
     }
 
@@ -192,7 +186,18 @@ async fn handle_http(
     }
 
     let cookie_tok = extract_cookie(&cookie_header, COOKIE_NAME).unwrap_or("");
-    let is_authed = x_token == token || (!is_chrome_ext && cookie_tok == token);
+    // An explicit bearer never inherits admin authority from browser cookies.
+    let owner = !is_chrome_ext && (x_token == token || (x_token.is_empty() && cookie_tok == token));
+    if method == "POST" && path == "/api/ext/pair" {
+        return match store.exchange_chrome_code(&x_token)? {
+            Some((id, credential)) => write_json(stream, 200, &json!({"ok":true,"id":id,"token":credential}), cors_origin).await,
+            None => write_json(stream, 401, &json!({"ok":false,"error":"invalid_or_expired_link"}), cors_origin).await,
+        };
+    }
+    let device = store.chrome_id(&x_token)?;
+    if (device.is_some() || is_chrome_ext) && path != "/api/overview" && !path.starts_with("/api/ext/") {
+        return write_json(stream, 403, &json!({"ok":false,"error":"control_panel_only"}), cors_origin).await;
+    }
 
     // Control Panel entry point: exchange `/?token=...` once into an HttpOnly SameSite=Strict cookie
     // and 302-redirect to `/` so the secret disappears from the browser URL bar and history.
@@ -231,7 +236,7 @@ async fn handle_http(
         return Ok(());
     }
 
-    if !is_authed {
+    if !owner && device.is_none() {
         write_json(stream, 401, &json!({ "ok": false, "error": "unauthorized" }), cors_origin)
             .await?;
         return Ok(());
@@ -244,7 +249,7 @@ async fn handle_http(
     };
 
     if method == "GET" && path == "/api/overview" {
-        if is_chrome_ext {
+        if device.is_some() {
             return write_json(stream, 200, &json!({
                 "ok": true,
                 "bridgeName": store.get_config("bridge_name").ok().flatten().unwrap_or_default(),
@@ -274,6 +279,7 @@ async fn handle_http(
                 "grants": grants,
                 "lastExtSyncAt": last_ext_sync_at,
                 "extAllowedThreads": ext_allowed_threads,
+                "chromeDevices": store.chrome_devices()?,
                 "localCompanionTools": local_companion_tools
             }),
             cors_origin,
@@ -282,19 +288,23 @@ async fn handle_http(
         return Ok(());
     }
 
-    // ---- Owner-only Control Panel endpoints (never accessible from chrome-extension://) ----
-
-    if path.starts_with("/api/control/") || path.starts_with("/api/consumers/") {
-        if is_chrome_ext {
-            write_json(
-                stream,
-                403,
-                &json!({ "ok": false, "error": "control_panel_only" }),
-                cors_origin,
-            )
-            .await?;
-            return Ok(());
-        }
+    if method == "POST" && path == "/api/ext/disconnect" {
+        let Some(id) = device else {
+            return write_json(stream, 403, &json!({"ok":false}), cors_origin).await;
+        };
+        store.revoke_chrome(&id)?;
+        rt.close_stale_companions().await?;
+        return write_json(stream, 200, &json!({"ok":true}), cors_origin).await;
+    }
+    if owner && method == "POST" && path == "/api/control/chrome-link" {
+        let code = store.chrome_link_code()?;
+        let url = format!("http://{host_ip}/?token={code}");
+        return write_json(stream, 200, &json!({"ok":true,"url":url}), None).await;
+    }
+    if owner && method == "POST" && path == "/api/control/revoke-chrome" {
+        store.revoke_chrome(body["id"].as_str().unwrap_or_default())?;
+        rt.close_stale_companions().await?;
+        return write_json(stream, 200, &json!({"ok":true}), None).await;
     }
 
     if method == "GET" && path == "/api/control/existing-threads" {
@@ -814,7 +824,6 @@ async fn handle_local_ws_session(
     ws: WebSocketStream<TcpStream>,
     rt: Arc<DaemonRuntime>,
     store: StateStore,
-    expected_token: String,
 ) {
     let (mut ws_write, mut ws_read) = ws.split();
     let (out_tx, mut out_rx) = mpsc::channel::<String>(256);
@@ -855,6 +864,7 @@ async fn handle_local_ws_session(
     ));
     let (close_tx, mut close_rx) = watch::channel(false);
     let mut authed = false;
+    let mut credential = String::new();
     let mut session_grant_gen: u64 = 1;
     let mut heartbeat = tokio::time::interval_at(
         tokio::time::Instant::now() + std::time::Duration::from_secs(30),
@@ -870,6 +880,7 @@ async fn handle_local_ws_session(
             }
             _ = heartbeat.tick() => {
                 if !authed { continue; }
+                if !store.chrome_digest_active(&credential).unwrap_or(false) { break; }
                 let Ok(grant) = store.ensure_local_companion_grant() else { break; };
                 if socket_transition(grant.kernel_status(), session_grant_gen, grant.grant_generation) == SocketTransition::Disconnect {
                     break;
@@ -918,7 +929,7 @@ async fn handle_local_ws_session(
 
                 if method == "auth.verify" {
                     let presented = params.get("token").and_then(|v| v.as_str()).unwrap_or("");
-                    if presented != expected_token {
+                    if authed || store.chrome_id(presented).ok().flatten().is_none() {
                         send_rpc_response(
                             &out_tx,
                             rpc_id,
@@ -931,6 +942,7 @@ async fn handle_local_ws_session(
                         send_rpc_response(&out_tx, rpc_id, Err(RpcError::new(-32000, "grant_init_failed"))).await;
                         break;
                     };
+                    credential = crate::rpc::sha256_hex(presented);
                     let client_gen: Option<u64> = match params.get("generation") {
                         None | Some(Value::Null) => None,
                         Some(v) => match v.as_u64() {
@@ -940,7 +952,7 @@ async fn handle_local_ws_session(
                         },
                     };
                     if rt
-                        .admit_local_companion_session(session.clone(), client_gen, grant.grant_generation, close_tx.clone())
+                        .admit_local_companion_session(session.clone(), client_gen, credential.clone(), grant.grant_generation, close_tx.clone())
                         .await
                         .is_err()
                     {
@@ -989,6 +1001,7 @@ async fn handle_local_ws_session(
                     continue;
                 }
 
+                if !store.chrome_digest_active(&credential).unwrap_or(false) { break; }
                 let Ok(live_grant) = store.ensure_local_companion_grant() else { break; };
                 if socket_transition(live_grant.kernel_status(), session_grant_gen, live_grant.grant_generation) == SocketTransition::Disconnect {
                     send_rpc_response(
@@ -1289,7 +1302,8 @@ mod tests {
 
     #[tokio::test]
     async fn local_companion_ws_speaks_standard_aslan_jsonrpc_with_policy_kernel() {
-        let (dir, _rt, _store, _url, token, port) = spawn_test_control().await;
+        let (dir, _rt, store, _url, _owner, port) = spawn_test_control().await;
+        let (_, token) = store.exchange_chrome_code(&store.chrome_link_code().unwrap()).unwrap().unwrap();
 
         let mut req = format!("ws://127.0.0.1:{port}/aslan/ws")
             .into_client_request()
@@ -1375,7 +1389,8 @@ mod tests {
 
     #[tokio::test]
     async fn local_companion_ws_registers_tools_dispatches_tool_calls_and_guards_reconnect_race() {
-        let (dir, rt, store, _url, token, port) = spawn_test_control().await;
+        let (dir, rt, store, _url, _owner, port) = spawn_test_control().await;
+        let (_, token) = store.exchange_chrome_code(&store.chrome_link_code().unwrap()).unwrap().unwrap();
 
         let connect_companion = |token: String, port: u16| async move {
             let mut req = format!("ws://127.0.0.1:{port}/aslan/ws")
@@ -1531,7 +1546,8 @@ mod tests {
 
     #[tokio::test]
     async fn second_subscribed_ws_receives_live_turn_events_from_socket_one() {
-        let (dir, rt, _store, _url, token, port) = spawn_test_control().await;
+        let (dir, rt, store, _url, _owner, port) = spawn_test_control().await;
+        let (_, token) = store.exchange_chrome_code(&store.chrome_link_code().unwrap()).unwrap().unwrap();
         rt.rpc()
             .set_providers_for_test(vec![DiscoveredProvider {
                 info: ProviderInfo {
@@ -1664,7 +1680,8 @@ mod tests {
 
     #[tokio::test]
     async fn local_ws_rejects_stale_generation_and_fences_superseded_session() {
-        let (dir, _rt, _store, _url, token, port) = spawn_test_control().await;
+        let (dir, _rt, store, _url, _owner, port) = spawn_test_control().await;
+        let (_, token) = store.exchange_chrome_code(&store.chrome_link_code().unwrap()).unwrap().unwrap();
 
         let dial_ws = |port: u16| async move {
             let mut req = format!("ws://127.0.0.1:{port}/aslan/ws")

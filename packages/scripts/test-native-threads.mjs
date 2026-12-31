@@ -77,19 +77,74 @@ exec "${process.execPath}" "${home}/pi.mjs" "$@"
   }
   daemon.stdout.resume();
   assert.ok(url);
-  const token = url.searchParams.get("token");
-  const headers = {"X-Aslan-Token":token};
+  const ownerToken = url.searchParams.get("token");
+  assert.ok(typeof ownerToken === "string" && ownerToken.length > 0, "expected owner token");
+  const ownerHeaders = {"X-Aslan-Token": ownerToken};
   const origin = "chrome-extension://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
   const endpoint = url.origin + "/api/control/existing-threads";
-  const owner = await (await fetch(endpoint, {headers})).json();
+  const owner = await (await fetch(endpoint, {headers: ownerHeaders})).json();
   assert.deepEqual(owner.threads.map(row => row.id).sort(), ids);
-  assert.equal((await fetch(endpoint, {headers:{...headers, origin}})).status, 403);
-  const overview = await (await fetch(url.origin + "/api/overview", {headers:{...headers, origin}})).json();
-  assert.deepEqual(Object.keys(overview).sort(), ["bridgeName","ok","pid"]);
+  assert.equal((await fetch(endpoint, {headers: {...ownerHeaders, origin}})).status, 403);
 
-  async function connect() {
+  const mintPairCode = async () => {
+    const res = await fetch(url.origin + "/api/control/chrome-link", {method: "POST", headers: ownerHeaders});
+    assert.equal(res.status, 200);
+    const body = await res.json();
+    assert.equal(body.ok, true);
+    const link = new URL(body.url);
+    assert.equal(link.origin, url.origin);
+    assert.equal(link.pathname, "/");
+    const code = link.searchParams.get("token");
+    assert.ok(typeof code === "string" && code.startsWith("pair_") && code.length > 5, "expected pair_ token");
+    return code;
+  };
+  const exchange = async code => {
+    const res = await fetch(url.origin + "/api/ext/pair", {method: "POST", headers: {"X-Aslan-Token": code}});
+    return {status: res.status, body: await res.json().catch(() => null)};
+  };
+  const checkCred = (body, code) => {
+    assert.equal(body?.ok, true);
+    assert.ok(typeof body.token === "string" && body.token.startsWith("chrome_") && body.token.length > 7, "expected chrome_ token");
+    assert.ok(body.token !== ownerToken && body.token !== code, "expected fresh chrome_ token");
+    assert.ok(typeof body.id === "string" && body.id.length > 0, "expected chrome credential id");
+    return body;
+  };
+  const pairChrome = async () => {
+    const code = await mintPairCode();
+    const res = await exchange(code);
+    assert.equal(res.status, 200);
+    return checkCred(res.body, code);
+  };
+  const assertWsDenied = async tok => {
+    const c = new AslanRpcClient({baseUrl: url.origin, token: tok, probeBeforeConnect:false, reconnect: false});
+    try { await assert.rejects(c.connect(), {code: -32001}); } finally { c.close(); }
+  };
+
+  // Race two exchanges for the same one-time pair code; only one may succeed.
+  const raceCode = await mintPairCode();
+  await assertWsDenied(raceCode);
+  assert.equal((await exchange(ownerToken)).status, 401);
+  const raced = await Promise.all([exchange(raceCode), exchange(raceCode)]);
+  const won = raced.filter(r => r.status === 200 && r.body?.ok === true);
+  const lost = raced.filter(r => r.status >= 400 && r.status < 500 && r.body?.ok !== true);
+  assert.equal(won.length, 1);
+  assert.equal(lost.length, 1);
+  const cred = checkCred(won[0].body, raceCode);
+  assert.equal((await exchange(cred.token)).status, 401);
+  const chromeHeaders = {"X-Aslan-Token": cred.token};
+
+  assert.ok([401, 403].includes((await fetch(endpoint, {headers: chromeHeaders})).status));
+  const overviewRes = await fetch(url.origin + "/api/overview", {headers: chromeHeaders});
+  assert.equal(overviewRes.status, 200);
+  assert.deepEqual(Object.keys(await overviewRes.json()).sort(), ["bridgeName", "ok", "pid"]);
+  const scriptsRes = await fetch(url.origin + "/api/ext/scripts", {headers: chromeHeaders});
+  assert.equal(scriptsRes.status, 200);
+  assert.equal((await scriptsRes.json()).ok, true);
+  await assertWsDenied(ownerToken);
+
+  async function connect(tok = cred.token) {
     client?.close();
-    client = new AslanRpcClient({baseUrl:url.origin,token,reconnect:false});
+    client = new AslanRpcClient({baseUrl: url.origin, token: tok, probeBeforeConnect:false, reconnect: false});
     assert.ok((await client.connect()).ok);
   }
   const visible = async () => (await client.call("thread.list", {})).threads;
@@ -121,6 +176,36 @@ exec "${process.execPath}" "${home}/pi.mjs" "$@"
   await denied(threadId);
   assert.deepEqual(JSON.parse(run("ext","allowed-threads","--json")), []);
   assert.deepEqual(list().map(row => row.id).sort(), ids);
+
+  // Owner revocation drops the active WS and rejects reconnect and HTTP reuse.
+  const revokeRes = await fetch(url.origin + "/api/control/revoke-chrome", {
+    method: "POST",
+    headers: {...ownerHeaders, "Content-Type": "application/json"},
+    body: JSON.stringify({id: cred.id}),
+  });
+  assert.equal(revokeRes.status, 200);
+  assert.equal((await revokeRes.json()).ok, true);
+  await assert.rejects(visible);
+  await assertWsDenied(cred.token);
+  assert.ok([401, 403].includes((await fetch(url.origin + "/api/ext/scripts", {headers: chromeHeaders})).status));
+
+  // Self-disconnect revokes only the caller's credential.
+  const credA = await pairChrome();
+  const credB = await pairChrome();
+  assert.ok(credA.id !== credB.id && credA.token !== credB.token, "expected distinct chrome credentials");
+  await connect(credA.token);
+  const discRes = await fetch(url.origin + "/api/ext/disconnect", {
+    method: "POST",
+    headers: {"X-Aslan-Token": credA.token},
+  });
+  assert.equal(discRes.status, 200);
+  assert.equal((await discRes.json()).ok, true);
+  await assert.rejects(visible);
+  await assertWsDenied(credA.token);
+  assert.ok([401, 403].includes((await fetch(url.origin + "/api/ext/scripts", {headers: {"X-Aslan-Token": credA.token}})).status));
+  assert.equal((await fetch(url.origin + "/api/ext/scripts", {headers: {"X-Aslan-Token": credB.token}})).status, 200);
+  await connect(credB.token);
+  assert.deepEqual(await visible(), []);
 });
 
 test("macOS desktop discovery with no standalone CLI on PATH", {skip:process.platform !== "darwin"}, t => {

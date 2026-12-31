@@ -92,7 +92,7 @@ cargo install --locked --path packages/core/aslan-cli</pre><button data-copy-tar
                 <p>Check that <strong>ollama</strong> now says <strong>ready</strong> and lists <strong>llama3.2</strong>.</p>
                 <div class="command"><span>Run</span><pre id="providers">aslan providers</pre><button data-copy-target="providers">Copy</button></div>
               </details>
-              <p>Start Aslan and leave this terminal open. You’ll need the full link printed next to <strong>Local Control Panel</strong> in step 4.</p>
+              <p>Start Aslan. Leave this terminal open. The control panel opens in your browser. Keep the terminal link private. It signs you in as the owner.</p>
               <div class="command"><span>Run</span><pre id="bridge">aslan --web</pre><button data-copy-target="bridge">Copy</button></div>
             </div>
             <div id="step-3" class="step" hidden>
@@ -104,8 +104,9 @@ cargo install --locked --path packages/core/aslan-cli</pre><button data-copy-tar
             </div>
             <div id="step-4" class="step" hidden>
               <h3>Connect Chrome to Aslan</h3>
-              <p>Open a regular HTTPS page. Choose <strong>Aslan</strong> from Chrome’s extensions menu. In the terminal where you ran <code>aslan --web</code>, copy the full link after <strong>Local Control Panel</strong>, including <code>?token=</code> and everything after it. Paste it into Aslan and click <strong>Connect</strong>.</p>
-              <p>Look for <strong>WS connected</strong>. Keep the link private because it also opens your control panel. Chrome hides the token in the address bar. Run <code>aslan --web</code> again to see the full link.</p>
+              <p>In the control panel, click <strong>Copy Chrome link</strong>. On a regular HTTPS page, open <strong>Aslan</strong> from Chrome’s extensions menu. Paste the link and click <strong>Connect</strong>. Look for <strong>WS connected</strong>.</p>
+              <p>The link works once for five minutes. Chrome receives its own credential to reconnect. Choose <strong>Revoke browser</strong> in the panel to end access. If you closed the panel, run <code>aslan --web</code> again.</p>
+              <p>Upgrading? Restart Aslan, reload the extension at <code>chrome://extensions</code> and pair again. If you use auto-connect, reinstall the native helper under More Chrome settings.</p>
               <p>Messages and shared page data go to your agent and may reach its cloud provider. <a href="./privacy.html">Read the privacy notice</a>.</p>
             </div>
             <div id="step-5" class="step" hidden>

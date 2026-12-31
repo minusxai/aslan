@@ -5,11 +5,10 @@ Use Aslan in Chrome
   2. Run aslan --web and leave this terminal open.
   3. Open chrome://extensions, enable Developer mode and click Load unpacked.
      Select ~/Aslan/extension (from source, select apps/extension in the checkout).
-  4. Open Aslan on an HTTPS page. Copy the private URL after Local Control
-     Panel in the terminal, including ?token= and the secret. Paste it into
-     Aslan and click Connect. Choose Threads > + New Thread.
-     The link also opens your control panel. Never share it. Run aslan --web
-     again to print it if the browser address bar no longer shows the token.
+  4. Click Copy Chrome link in the control panel. Open Aslan on an HTTPS
+     page, paste the link and click Connect. It works once for five minutes.
+     Keep the private URL in Terminal for the owner panel only.
+     Choose Threads > + New Thread. Use Revoke browser in the panel to unpair.
   Guide: https://minusxai.github.io/aslan/#quick-start
 
 Optional Chrome settings

@@ -15,7 +15,7 @@ const steps = [
   ["Aslan CLI", "Install", "Your computer"],
   ["Aslan CLI", "Starts", "Control panel"],
   ["Aslan folder", "Load into", "Chrome"],
-  ["Aslan CLI", "Connect", "Extension"],
+  ["Extension", "Pair once", "Aslan CLI"],
   ["Your agent", "Reply", "Chrome"],
 ];
 const buttons = document.querySelectorAll(".steps button");

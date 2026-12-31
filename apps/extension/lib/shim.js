@@ -9,6 +9,8 @@
 
 export const DEFAULT_BASE_URL = "http://127.0.0.1:4311";
 export const DEFAULT_PIPE_WS_URL = "ws://127.0.0.1:8765";
+export const PAIR_TOKEN_PREFIX = "pair_";
+export const CHROME_TOKEN_PREFIX = "chrome_";
 
 export const LOCAL_PIPE_PORT_NAME = "aslan-localpipe";
 export const LOCAL_PIPE_DOM_IN_EVENT = "__aslan_localpipe_in_v1";
@@ -16,9 +18,66 @@ export const LOCAL_PIPE_DOM_OUT_EVENT = "__aslan_localpipe_out_v1";
 
 const VALID_RUN_AT = new Set(["document_start", "document_end", "document_idle"]);
 const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]", "::1"]);
+const TOKEN_BODY_RE = /^[A-Za-z0-9._-]+$/;
 
 /**
- * Normalize an http(s) daemon base URL by stripping trailing slashes and paths.
+ * Returns true when a hostname refers exclusively to the local loopback interface.
+ *
+ * @param {string | undefined | null} hostname
+ * @returns {boolean}
+ */
+export function isLoopbackHost(hostname) {
+  return LOOPBACK_HOSTS.has(String(hostname || "").trim().toLowerCase());
+}
+
+/**
+ * Returns true for a well-formed one-time Chrome pairing token (`pair_<random>`).
+ *
+ * @param {unknown} value
+ * @returns {boolean}
+ */
+export function isPairToken(value) {
+  if (typeof value !== "string") return false;
+  const trimmed = value.trim();
+  return (
+    trimmed.startsWith(PAIR_TOKEN_PREFIX) &&
+    trimmed.length > PAIR_TOKEN_PREFIX.length &&
+    TOKEN_BODY_RE.test(trimmed)
+  );
+}
+
+/**
+ * Returns true for a well-formed Chrome-scoped daemon credential (`chrome_<random>`).
+ *
+ * @param {unknown} value
+ * @returns {boolean}
+ */
+export function isChromeToken(value) {
+  if (typeof value !== "string") return false;
+  const trimmed = value.trim();
+  return (
+    trimmed.startsWith(CHROME_TOKEN_PREFIX) &&
+    trimmed.length > CHROME_TOKEN_PREFIX.length &&
+    TOKEN_BODY_RE.test(trimmed)
+  );
+}
+
+/**
+ * Redact any pairing, Chrome, or query-string token substrings from an error message
+ * before displaying or storing it.
+ *
+ * @param {unknown} text
+ * @returns {string}
+ */
+export function redactTokenText(text) {
+  return String(text ?? "")
+    .replace(/\b(?:pair|chrome)_[A-Za-z0-9._~+/=-]+/g, "[redacted]")
+    .replace(/([?&]token=)[^&\s"']+/gi, "$1[redacted]");
+}
+
+/**
+ * Normalize an http(s) loopback daemon base URL by stripping trailing slashes and paths.
+ * Rejects non-loopback hosts and URLs containing embedded credentials.
  *
  * @param {string} rawUrl
  * @returns {string}
@@ -29,6 +88,12 @@ export function normalizeBaseUrl(rawUrl) {
   const parsed = new URL(value);
   if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
     throw new Error("Only http:// and https:// URLs are supported.");
+  }
+  if (parsed.username || parsed.password) {
+    throw new Error("URLs with embedded credentials are not supported.");
+  }
+  if (!isLoopbackHost(parsed.hostname)) {
+    throw new Error("Aslan only connects to local loopback addresses (127.0.0.1, localhost, [::1]).");
   }
   return parsed.origin;
 }
@@ -109,13 +174,53 @@ export function parseScriptDirectives(code) {
   return result;
 }
 
+const PAIRING_GUIDANCE =
+  "Run aslan --web, open the control panel, and click Copy Chrome link (single-use, valid for 5 minutes).";
+
 /**
- * Parse a user-provided connection string.
- * Accepts either:
- *   - a full `aslan --web` URL (e.g. `http://127.0.0.1:4311/?token=abc...`)
- *   - a host:port URL with or without scheme (e.g. `127.0.0.1:4311/?token=abc...`)
- *   - a `token=...` query fragment
- *   - a bare token (defaults baseUrl to `http://127.0.0.1:4311`)
+ * Validate an explicit `(baseUrl, token)` pair for manual Chrome pairing.
+ * Accepts ONLY loopback origins and one-time `pair_` tokens.
+ *
+ * @param {string} rawBaseUrl
+ * @param {string} rawToken
+ * @returns {{ ok: true, baseUrl: string, token: string } | { ok: false, error: string }}
+ */
+export function validateManualPairingInput(rawBaseUrl, rawToken) {
+  let baseUrl;
+  try {
+    baseUrl = normalizeBaseUrl(rawBaseUrl || DEFAULT_BASE_URL);
+  } catch (err) {
+    return { ok: false, error: err?.message || "Aslan only connects to local loopback addresses (127.0.0.1, localhost, [::1])." };
+  }
+
+  const token = String(rawToken ?? "").trim();
+  if (!token) {
+    return { ok: false, error: `Missing Chrome pairing token. ${PAIRING_GUIDANCE}` };
+  }
+  if (isChromeToken(token)) {
+    return {
+      ok: false,
+      error: `Use a one-time Chrome pairing link (pair_ token), not an existing chrome_ credential. ${PAIRING_GUIDANCE}`,
+    };
+  }
+  if (!isPairToken(token)) {
+    return {
+      ok: false,
+      error: `Control panel links and tokens are no longer accepted here. ${PAIRING_GUIDANCE}`,
+    };
+  }
+  return { ok: true, baseUrl, token };
+}
+
+/**
+ * Parse a user-provided manual Chrome pairing string.
+ * Accepts ONLY loopback addresses and a one-time `pair_` token:
+ *   - a full loopback pairing URL (e.g. `http://127.0.0.1:4311/?token=pair_...`)
+ *   - a loopback host:port URL without scheme (e.g. `127.0.0.1:4311/?token=pair_...`)
+ *   - a `token=pair_...` query fragment or bare `pair_...` token (defaults to loopback `DEFAULT_BASE_URL`)
+ *
+ * Rejects non-loopback hosts, old unprefixed control panel tokens, `chrome_` tokens,
+ * and URLs without a `pair_` token.
  *
  * @param {string} raw
  * @param {string} [defaultBaseUrl]
@@ -128,7 +233,7 @@ export function parseConnectionInput(raw, defaultBaseUrl = DEFAULT_BASE_URL) {
     .trim();
 
   if (!trimmed) {
-    return { ok: false, error: "Enter an Aslan --web URL or token." };
+    return { ok: false, error: PAIRING_GUIDANCE };
   }
 
   let fallbackBase = DEFAULT_BASE_URL;
@@ -138,19 +243,29 @@ export function parseConnectionInput(raw, defaultBaseUrl = DEFAULT_BASE_URL) {
     fallbackBase = DEFAULT_BASE_URL;
   }
 
-  // Handle explicit URLs (with scheme) or local host:port URLs without scheme.
-  const looksLikeHostPort = /^(localhost|127\.0\.0\.1|\[::1\]):\d+/i.test(trimmed);
+  // Handle explicit URLs (with scheme) or host:port URLs without scheme.
+  const looksLikeLoopbackHostPort = /^(localhost|127\.0\.0\.1|\[::1\]):\d+/i.test(trimmed);
+  const looksLikeAnyHostPort = /^[a-zA-Z0-9.-]+:\d+(\/|\?|#|$)/.test(trimmed);
   const hasScheme = /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(trimmed);
-  if (looksLikeHostPort || hasScheme) {
-    const candidate = looksLikeHostPort ? `http://${trimmed}` : trimmed;
+  if (looksLikeLoopbackHostPort || looksLikeAnyHostPort || hasScheme) {
+    const candidate = looksLikeLoopbackHostPort || looksLikeAnyHostPort ? `http://${trimmed}` : trimmed;
     let url;
     try {
       url = new URL(candidate);
     } catch {
-      return { ok: false, error: "Invalid Aslan URL." };
+      return { ok: false, error: `Invalid Chrome pairing URL. ${PAIRING_GUIDANCE}` };
     }
     if (url.protocol !== "http:" && url.protocol !== "https:") {
-      return { ok: false, error: "Only http:// and https:// URLs are supported." };
+      return { ok: false, error: "Only http:// and https:// loopback URLs are supported." };
+    }
+    if (url.username || url.password) {
+      return { ok: false, error: "URLs with embedded credentials are not supported." };
+    }
+    if (!isLoopbackHost(url.hostname)) {
+      return {
+        ok: false,
+        error: "Aslan only connects to local loopback addresses (127.0.0.1, localhost, [::1]).",
+      };
     }
 
     let token = url.searchParams.get("token") || "";
@@ -159,33 +274,22 @@ export function parseConnectionInput(raw, defaultBaseUrl = DEFAULT_BASE_URL) {
       const hashParams = new URLSearchParams(hashQuery);
       token = hashParams.get("token") || "";
     }
-    return {
-      ok: true,
-      baseUrl: url.origin,
-      token: token.trim(),
-    };
+    return validateManualPairingInput(url.origin, token);
   }
 
   // Handle `?token=...` or `token=...` fragments.
   if (/^\??token=/i.test(trimmed)) {
     const params = new URLSearchParams(trimmed.replace(/^\?/, ""));
     const token = (params.get("token") || "").trim();
-    if (!token) {
-      return { ok: false, error: "Token value is empty." };
-    }
-    return { ok: true, baseUrl: fallbackBase, token };
+    return validateManualPairingInput(fallbackBase, token);
   }
 
   // Bare token (cannot contain whitespace).
   if (/\s/.test(trimmed)) {
-    return { ok: false, error: "Paste a valid Aslan --web URL or a single token." };
+    return { ok: false, error: `Paste a valid Chrome pairing link. ${PAIRING_GUIDANCE}` };
   }
 
-  return {
-    ok: true,
-    baseUrl: fallbackBase,
-    token: trimmed,
-  };
+  return validateManualPairingInput(fallbackBase, trimmed);
 }
 
 /**

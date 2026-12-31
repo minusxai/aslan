@@ -16,11 +16,15 @@ import {
   LOCAL_PIPE_PORT_NAME,
   buildMainWorldPipeBridgeCode,
   buildUserScriptCode,
+  isChromeToken,
+  isPairToken,
   isRestrictedTabUrl,
   normalizeBaseUrl,
   parseConnectionInput,
   parseScriptDirectives,
+  redactTokenText,
   validateLoopbackWsUrl,
+  validateManualPairingInput,
 } from "./lib/shim.js";
 
 const reviews = createReviewQueue();
@@ -35,6 +39,14 @@ const MAX_NOTIFIED_IDS = 100;
 const MAX_PIPE_RECENT_MESSAGES = 15;
 const OFFSCREEN_URL = "offscreen.html";
 const RPC_ERR_STALE_GENERATION = -32006;
+const DISCONNECT_TIMEOUT_MS = 3000;
+
+const LEGACY_TOKEN_CLEARED_NOTICE =
+  "Previous control panel token was cleared for security. Run aslan --web, open the control panel, and click Copy Chrome link to reconnect (single-use, valid for 5 minutes).";
+const REVOKED_CREDENTIAL_NOTICE =
+  "Your Chrome connection expired or was revoked. Run aslan --web, open the control panel, and click Copy Chrome link to reconnect (single-use, valid for 5 minutes).";
+const OUTDATED_NATIVE_HOST_NOTICE =
+  "Local Aslan native host returned an unsupported credential. Update Aslan, or run aslan --web, open the control panel, and click Copy Chrome link (single-use, valid for 5 minutes).";
 
 const ALLOWED_POPUP_RPC_METHODS = new Set([
   "bridge.providers",
@@ -127,6 +139,7 @@ const STORAGE_KEYS = {
   manualDisconnect: "aslan_manual_disconnect",
   baseUrl: "aslan_baseUrl",
   token: "aslan_token",
+  reconnectNotice: "aslan_reconnect_notice",
   lastRevision: "aslan_lastRevision",
   lastSyncAt: "aslan_lastSyncAt",
   lastSyncError: "aslan_lastSyncError",
@@ -162,11 +175,57 @@ function isUserScriptsAvailable() {
   }
 }
 
-async function getConfig() {
+/**
+ * Clear any legacy unprefixed control panel secrets, stray `pair_` tokens, or
+ * non-loopback daemon URLs left in extension storage (for example after upgrading
+ * from versions prior to 0.1.4) and record an actionable reconnect notice.
+ */
+async function sanitizeStoredCredentials() {
   const data = await chrome.storage.local.get([
     STORAGE_KEYS.connected,
     STORAGE_KEYS.baseUrl,
     STORAGE_KEYS.token,
+  ]);
+  const connected = Boolean(data[STORAGE_KEYS.connected]);
+  const rawToken = typeof data[STORAGE_KEYS.token] === "string" ? data[STORAGE_KEYS.token].trim() : "";
+  const rawBaseUrl = typeof data[STORAGE_KEYS.baseUrl] === "string" ? data[STORAGE_KEYS.baseUrl].trim() : "";
+
+  let baseUrlValid = true;
+  if (rawBaseUrl) {
+    try {
+      normalizeBaseUrl(rawBaseUrl);
+    } catch {
+      baseUrlValid = false;
+    }
+  }
+
+  const hasNonChromeToken = Boolean(rawToken) && !isChromeToken(rawToken);
+  const connectedInvalid = connected && (!isChromeToken(rawToken) || !baseUrlValid);
+  const hasInvalidBaseUrl = Boolean(rawBaseUrl) && !baseUrlValid;
+
+  if (!hasNonChromeToken && !connectedInvalid && !hasInvalidBaseUrl) {
+    return { cleared: false };
+  }
+
+  closeRpcClient();
+  await unregisterAllAslanScripts();
+  await clearConfig();
+  await setBadgeCount(0);
+  if (hasNonChromeToken || connectedInvalid) {
+    await chrome.storage.local.set({
+      [STORAGE_KEYS.reconnectNotice]: LEGACY_TOKEN_CLEARED_NOTICE,
+    });
+  }
+  return { cleared: true };
+}
+
+async function getConfig() {
+  await sanitizeStoredCredentials();
+  const data = await chrome.storage.local.get([
+    STORAGE_KEYS.connected,
+    STORAGE_KEYS.baseUrl,
+    STORAGE_KEYS.token,
+    STORAGE_KEYS.reconnectNotice,
     STORAGE_KEYS.lastRevision,
     STORAGE_KEYS.lastSyncAt,
     STORAGE_KEYS.lastSyncError,
@@ -176,6 +235,7 @@ async function getConfig() {
     connected: Boolean(data[STORAGE_KEYS.connected]),
     baseUrl: data[STORAGE_KEYS.baseUrl] || DEFAULT_BASE_URL,
     token: data[STORAGE_KEYS.token] || "",
+    reconnectNotice: data[STORAGE_KEYS.reconnectNotice] || "",
     lastRevision: typeof data[STORAGE_KEYS.lastRevision] === "number" ? data[STORAGE_KEYS.lastRevision] : null,
     lastSyncAt: data[STORAGE_KEYS.lastSyncAt] || null,
     lastSyncError: data[STORAGE_KEYS.lastSyncError] || "",
@@ -184,14 +244,20 @@ async function getConfig() {
 }
 
 async function saveConfig({ connected, baseUrl, token }) {
+  const normalizedBaseUrl = normalizeBaseUrl(baseUrl);
+  const trimmedToken = String(token || "").trim();
+  if ((connected || trimmedToken) && !isChromeToken(trimmedToken)) {
+    throw new Error("Only Chrome-scoped credentials (chrome_) can be stored.");
+  }
   const previous = await getConfig();
-  if (previous.token !== token || previous.baseUrl !== normalizeBaseUrl(baseUrl)) {
+  if (previous.token !== trimmedToken || previous.baseUrl !== normalizedBaseUrl) {
     await chrome.storage.local.remove(POLICY);
   }
+  await chrome.storage.local.remove([STORAGE_KEYS.reconnectNotice]);
   await chrome.storage.local.set({
     [STORAGE_KEYS.connected]: Boolean(connected),
-    [STORAGE_KEYS.baseUrl]: normalizeBaseUrl(baseUrl),
-    [STORAGE_KEYS.token]: String(token || ""),
+    [STORAGE_KEYS.baseUrl]: normalizedBaseUrl,
+    [STORAGE_KEYS.token]: trimmedToken,
   });
 }
 
@@ -204,12 +270,32 @@ async function clearConfig() {
     STORAGE_KEYS.connected,
     STORAGE_KEYS.baseUrl,
     STORAGE_KEYS.token,
+    STORAGE_KEYS.reconnectNotice,
     STORAGE_KEYS.lastRevision,
     STORAGE_KEYS.lastSyncAt,
     STORAGE_KEYS.lastSyncError,
     STORAGE_KEYS.scriptErrors,
     STORAGE_KEYS.notifiedEventIds,
   ]);
+}
+
+async function handleRevokedCredential(revokedToken, notice = REVOKED_CREDENTIAL_NOTICE) {
+  const current = await chrome.storage.local.get([STORAGE_KEYS.connected, STORAGE_KEYS.token]);
+  const storedToken = typeof current[STORAGE_KEYS.token] === "string" ? current[STORAGE_KEYS.token].trim() : "";
+  if (revokedToken && storedToken && storedToken !== revokedToken) {
+    return false;
+  }
+  if (!current[STORAGE_KEYS.connected] && !storedToken) {
+    return false;
+  }
+  await chrome.storage.local.set({ [STORAGE_KEYS.manualDisconnect]: true });
+  closeRpcClient();
+  await unregisterAllAslanScripts();
+  await clearConfig();
+  await chrome.storage.local.set({ [STORAGE_KEYS.reconnectNotice]: notice });
+  await setBadgeCount(0);
+  chrome.runtime.sendMessage({ type: "aslan:authRevoked", message: notice }).catch(() => {});
+  return true;
 }
 
 function closeRpcClient() {
@@ -423,7 +509,11 @@ async function ensureRpcClient(cfgOverride = null) {
   }
 
   const baseUrl = normalizeBaseUrl(cfg.baseUrl || DEFAULT_BASE_URL);
-  const token = String(cfg.token || "");
+  const token = String(cfg.token || "").trim();
+  if (!isChromeToken(token)) {
+    await sanitizeStoredCredentials();
+    throw new Error(LEGACY_TOKEN_CLEARED_NOTICE);
+  }
   const key = `${baseUrl}|${token}`;
 
   if (rpcClient && rpcClientKey !== key) {
@@ -436,6 +526,11 @@ async function ensureRpcClient(cfgOverride = null) {
       token,
       tools: BROWSER_TOOLS,
       onToolCall: handleBrowserToolCall,
+      onAuthError: () => {
+        if (client === rpcClient) {
+          handleRevokedCredential(token, REVOKED_CREDENTIAL_NOTICE).catch(() => {});
+        }
+      },
     });
     client.onStateChange(({connected}) => {
       if (!connected && client === rpcClient) reviews.cancelIf(() => true, "disconnected");
@@ -462,22 +557,164 @@ async function ensureRpcClient(cfgOverride = null) {
   return rpcClient;
 }
 
+function isRedirectResponse(response) {
+  return Boolean(
+    response &&
+      (response.redirected === true ||
+        response.type === "opaqueredirect" ||
+        (typeof response.status === "number" && response.status >= 300 && response.status < 400)),
+  );
+}
+
 /**
- * Call the local Aslan daemon HTTP API.
+ * Exchange a one-time `pair_` token at a loopback Aslan daemon (`POST /api/ext/pair`,
+ * no redirects) for a persistent Chrome-scoped credential (`chrome_`).
+ *
+ * @param {string} baseUrl
+ * @param {string} pairToken
+ * @returns {Promise<string>}
+ */
+async function exchangePairingToken(baseUrl, pairToken) {
+  const safeBaseUrl = normalizeBaseUrl(baseUrl);
+  const trimmedPair = String(pairToken || "").trim();
+  if (!isPairToken(trimmedPair)) {
+    throw new Error(
+      "Invalid Chrome pairing link. Run aslan --web, open the control panel, and click Copy Chrome link (single-use, valid for 5 minutes).",
+    );
+  }
+
+  let response;
+  try {
+    response = await fetch(`${safeBaseUrl}/api/ext/pair`, {
+      method: "POST",
+      headers: { "X-Aslan-Token": trimmedPair },
+      redirect: "error",
+    });
+  } catch (err) {
+    const msg = String(err?.message || err || "");
+    if (/redirect/i.test(msg)) {
+      throw new Error("Pairing request was redirected and aborted.");
+    }
+    throw new Error(`Cannot reach Aslan daemon at ${safeBaseUrl}. Make sure aslan --web is running.`);
+  }
+
+  if (isRedirectResponse(response)) {
+    throw new Error("Pairing request was redirected and aborted.");
+  }
+
+  let data = null;
+  const text = await response.text();
+  if (text) {
+    try {
+      data = JSON.parse(text);
+    } catch {
+      data = null;
+    }
+  }
+
+  if (!response.ok || (data && data.ok === false)) {
+    const rawDetail = redactTokenText(data?.error || data?.message || "");
+    if (response.status === 404 || response.status === 405) {
+      throw new Error(
+        "Your local Aslan daemon does not support one-time Chrome pairing (/api/ext/pair). Update Aslan and restart aslan --web.",
+      );
+    }
+    if (
+      response.status === 410 ||
+      /expired|used|consumed|spent|one.?time|replay/i.test(rawDetail)
+    ) {
+      throw new Error(
+        "This Chrome link has expired or was already used. Open the Aslan control panel and click Copy Chrome link for a new 5-minute single-use link.",
+      );
+    }
+    if (response.status === 401 || response.status === 403) {
+      throw new Error(
+        "Pairing link was rejected (invalid, expired, or already used). Open the Aslan control panel and click Copy Chrome link for a new 5-minute single-use link.",
+      );
+    }
+    throw new Error(rawDetail || `Pairing failed (${response.status} ${response.statusText}).`);
+  }
+
+  const chromeToken = typeof data?.token === "string" ? data.token.trim() : "";
+  if (data?.ok !== true || !isChromeToken(chromeToken)) {
+    throw new Error(
+      "Aslan daemon did not return a valid Chrome credential (chrome_). Update Aslan and try again.",
+    );
+  }
+
+  return chromeToken;
+}
+
+/**
+ * Notify the local Aslan daemon to revoke the current `chrome_` credential on disconnect.
+ * Strictly best-effort: never blocks local cleanup if the daemon is offline or slow.
+ *
+ * @param {string} baseUrl
+ * @param {string} token
+ */
+async function revokeChromeTokenBestEffort(baseUrl, token) {
+  const trimmedToken = String(token || "").trim();
+  if (!isChromeToken(trimmedToken)) return;
+
+  let safeBaseUrl;
+  try {
+    safeBaseUrl = normalizeBaseUrl(baseUrl || DEFAULT_BASE_URL);
+  } catch {
+    return;
+  }
+
+  /** @type {RequestInit} */
+  const init = {
+    method: "POST",
+    headers: { "X-Aslan-Token": trimmedToken },
+    redirect: "error",
+  };
+  let timer = null;
+  if (typeof AbortController === "function") {
+    const controller = new AbortController();
+    init.signal = controller.signal;
+    timer = setTimeout(() => {
+      try {
+        controller.abort();
+      } catch {}
+    }, DISCONNECT_TIMEOUT_MS);
+    if (timer && typeof timer.unref === "function") {
+      timer.unref();
+    }
+  }
+
+  try {
+    await fetch(`${safeBaseUrl}/api/ext/disconnect`, init);
+  } catch {
+    // Best effort: daemon may already be offline.
+  } finally {
+    if (timer !== null) {
+      clearTimeout(timer);
+    }
+  }
+}
+
+/**
+ * Call the local Aslan daemon HTTP API using a Chrome-scoped credential (`chrome_`).
  *
  * @param {string} path
- * @param {{ method?: string, body?: unknown, config?: { baseUrl: string, token: string } }} [options]
+ * @param {{ method?: string, body?: unknown, config?: { baseUrl: string, token: string }, skipRevocationHandling?: boolean }} [options]
  */
 async function apiFetch(path, options = {}) {
   const cfg = options.config || (await getConfig());
   const baseUrl = normalizeBaseUrl(cfg.baseUrl || DEFAULT_BASE_URL);
-  const headers = {};
-  if (cfg.token) {
-    headers["X-Aslan-Token"] = cfg.token;
+  const token = String(cfg.token || "").trim();
+  if (!isChromeToken(token)) {
+    if (!options.skipRevocationHandling) {
+      await sanitizeStoredCredentials();
+    }
+    throw new Error(LEGACY_TOKEN_CLEARED_NOTICE);
   }
+  const headers = { "X-Aslan-Token": token };
   const init = {
     method: options.method || "GET",
     headers,
+    redirect: "error",
   };
   if (options.body !== undefined) {
     headers["Content-Type"] = "application/json";
@@ -488,7 +725,15 @@ async function apiFetch(path, options = {}) {
   try {
     response = await fetch(`${baseUrl}${path}`, init);
   } catch (err) {
-    throw new Error(`Cannot reach Aslan daemon at ${baseUrl}: ${err?.message || err}`);
+    const msg = String(err?.message || err || "");
+    if (/redirect/i.test(msg)) {
+      throw new Error("Daemon request was redirected and aborted.");
+    }
+    throw new Error(`Cannot reach Aslan daemon at ${baseUrl}: ${redactTokenText(msg)}`);
+  }
+
+  if (isRedirectResponse(response)) {
+    throw new Error("Daemon request was redirected and aborted.");
   }
 
   let data = null;
@@ -502,15 +747,20 @@ async function apiFetch(path, options = {}) {
   }
 
   if (!response.ok) {
-    const detail = data?.error || data?.message || `${response.status} ${response.statusText}`;
     if (response.status === 401 || response.status === 403) {
-      throw new Error(`Unauthorized (${response.status}) — check your Aslan token.`);
+      if (!options.skipRevocationHandling) {
+        await handleRevokedCredential(token, REVOKED_CREDENTIAL_NOTICE);
+      }
+      throw new Error(REVOKED_CREDENTIAL_NOTICE);
     }
+    const detail = redactTokenText(
+      data?.error || data?.message || `${response.status} ${response.statusText}`,
+    );
     throw new Error(detail);
   }
 
   if (data && data.ok === false) {
-    throw new Error(data.error || "Daemon request failed.");
+    throw new Error(redactTokenText(data.error || "Daemon request failed."));
   }
 
   return data ?? { ok: true };
@@ -759,10 +1009,13 @@ async function syncScriptsFromDaemon(options = {}) {
         userScriptsAvailable: true,
       };
     } catch (err) {
-      const errorMsg = String(err?.message || err);
-      await chrome.storage.local.set({
-        [STORAGE_KEYS.lastSyncError]: errorMsg,
-      });
+      const errorMsg = redactTokenText(err?.message || err);
+      const latest = await chrome.storage.local.get(STORAGE_KEYS.connected);
+      if (latest[STORAGE_KEYS.connected]) {
+        await chrome.storage.local.set({
+          [STORAGE_KEYS.lastSyncError]: errorMsg,
+        });
+      }
       return { ok: false, error: errorMsg };
     }
   })();
@@ -775,9 +1028,8 @@ async function syncScriptsFromDaemon(options = {}) {
 }
 
 async function buildStatusPayload({ verifyOverview = false } = {}) {
-  const cfg = await getConfig();
+  let cfg = await getConfig();
   const userScriptsAvailable = isUserScriptsAvailable();
-  const registered = await getRegisteredAslanScripts();
   let overview = cachedOverview;
   let reachabilityError = "";
 
@@ -786,24 +1038,29 @@ async function buildStatusPayload({ verifyOverview = false } = {}) {
       overview = await apiFetch("/api/overview", { config: cfg });
       cachedOverview = overview;
     } catch (err) {
-      reachabilityError = String(err?.message || err);
+      reachabilityError = redactTokenText(err?.message || err);
       overview = null;
       cachedOverview = null;
+      cfg = await getConfig();
     }
   }
+
+  const registered = await getRegisteredAslanScripts();
 
   return {
     ok: true,
     connected: cfg.connected,
     reachable: Boolean(cfg.connected && (overview || rpcClient?.isConnected()) && !reachabilityError),
-    wsConnected: Boolean(rpcClient?.isConnected()),
+    wsConnected: Boolean(cfg.connected && rpcClient?.isConnected()),
     baseUrl: cfg.baseUrl,
     hasToken: Boolean(cfg.token),
+    reconnectRequired: Boolean(!cfg.connected && cfg.reconnectNotice),
+    reconnectNotice: cfg.reconnectNotice || "",
     userScriptsAvailable,
     overview,
     lastRevision: cfg.lastRevision,
     lastSyncAt: cfg.lastSyncAt,
-    lastSyncError: reachabilityError || cfg.lastSyncError || "",
+    lastSyncError: cfg.connected ? reachabilityError || cfg.lastSyncError || "" : "",
     registeredCount: registered.length,
     scriptErrors: cfg.scriptErrors || {},
     pendingCount: cachedPendingCount,
@@ -1165,34 +1422,43 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
           return;
         }
 
+        case "authInvalid": {
+          const current = await chrome.storage.local.get(STORAGE_KEYS.token);
+          const storedToken = typeof current[STORAGE_KEYS.token] === "string" ? current[STORAGE_KEYS.token].trim() : "";
+          await handleRevokedCredential(storedToken, REVOKED_CREDENTIAL_NOTICE);
+          const status = await buildStatusPayload({ verifyOverview: false });
+          sendResponse(status);
+          return;
+        }
+
         case "connect": {
           const parsed =
             typeof msg.input === "string"
               ? parseConnectionInput(msg.input)
-              : {
-                  ok: true,
-                  baseUrl: normalizeBaseUrl(msg.baseUrl || DEFAULT_BASE_URL),
-                  token: String(msg.token || "").trim(),
-                };
+              : validateManualPairingInput(msg.baseUrl || DEFAULT_BASE_URL, msg.token || "");
           if (!parsed.ok) {
             sendResponse({ ok: false, error: parsed.error });
             return;
           }
 
-          const testConfig = { baseUrl: parsed.baseUrl, token: parsed.token };
-          const overview = await apiFetch("/api/overview", { config: testConfig });
+          const chromeToken = await exchangePairingToken(parsed.baseUrl, parsed.token);
+          const chromeConfig = { baseUrl: parsed.baseUrl, token: chromeToken };
+          const overview = await apiFetch("/api/overview", {
+            config: chromeConfig,
+            skipRevocationHandling: true,
+          });
           cachedOverview = overview;
 
           await chrome.storage.local.set({ [STORAGE_KEYS.manualDisconnect]: false });
           await saveConfig({
             connected: true,
             baseUrl: parsed.baseUrl,
-            token: parsed.token,
+            token: chromeToken,
           });
           await ensureRpcClient({
             connected: true,
             baseUrl: parsed.baseUrl,
-            token: parsed.token,
+            token: chromeToken,
           }).catch(() => {});
           ensurePollAlarm();
           await syncScriptsFromDaemon({ force: true });
@@ -1203,8 +1469,12 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
 
         case "disconnect": {
           reviews.cancelIf(() => true, "disconnected");
+          const stored = await chrome.storage.local.get([STORAGE_KEYS.baseUrl, STORAGE_KEYS.token]);
+          const prevBaseUrl = stored?.[STORAGE_KEYS.baseUrl] || DEFAULT_BASE_URL;
+          const prevToken = typeof stored?.[STORAGE_KEYS.token] === "string" ? stored[STORAGE_KEYS.token].trim() : "";
           await chrome.storage.local.set({ [STORAGE_KEYS.manualDisconnect]: true });
           closeRpcClient();
+          await revokeChromeTokenBestEffort(prevBaseUrl, prevToken);
           await unregisterAllAslanScripts();
           await clearConfig();
           await setBadgeCount(0);
@@ -1230,7 +1500,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
           sendResponse({ ok: false, error: `Unknown message type: ${msg.type}` });
       }
     } catch (err) {
-      sendResponse({ ok: false, error: String(err?.message || err) });
+      sendResponse({ ok: false, error: redactTokenText(err?.message || err) });
     }
   })();
 
@@ -1247,8 +1517,9 @@ async function isManuallyDisconnected() {
 }
 
 /**
- * Discovers the local `aslan --web` URL & token cleanly via Chrome Native Messaging
- * (`aslan ext install-host`) without hardcoded ports or manual copy-paste.
+ * Discovers the local `aslan --web` loopback URL & Chrome-scoped credential (`chrome_`)
+ * directly via Chrome Native Messaging (`aslan ext install-host`). Never exchanges a
+ * native bootstrap credential via `/api/ext/pair`.
  */
 async function bootstrapViaNativeMessaging() {
   if (!chrome?.runtime || typeof chrome.runtime.sendNativeMessage !== "function") {
@@ -1269,9 +1540,26 @@ async function bootstrapViaNativeMessaging() {
       if (!resp || resp.ok !== true || !resp.baseUrl || !resp.token) {
         return false;
       }
-      const baseUrl = normalizeBaseUrl(resp.baseUrl);
+      let baseUrl;
+      try {
+        baseUrl = normalizeBaseUrl(resp.baseUrl);
+      } catch {
+        return false;
+      }
       const token = String(resp.token).trim();
-      const overview = await apiFetch("/api/overview", { config: { baseUrl, token } });
+      if (!isChromeToken(token)) {
+        const existingNotice = await chrome.storage.local.get(STORAGE_KEYS.reconnectNotice);
+        if (!existingNotice?.[STORAGE_KEYS.reconnectNotice]) {
+          await chrome.storage.local.set({
+            [STORAGE_KEYS.reconnectNotice]: OUTDATED_NATIVE_HOST_NOTICE,
+          });
+        }
+        return false;
+      }
+      const overview = await apiFetch("/api/overview", {
+        config: { baseUrl, token },
+        skipRevocationHandling: true,
+      });
       if (await isManuallyDisconnected()) {
         return false;
       }
@@ -1296,14 +1584,16 @@ async function bootstrapViaNativeMessaging() {
 
 chrome.runtime.onInstalled.addListener(() => {
   ensurePollAlarm();
-  bootstrapViaNativeMessaging()
+  sanitizeStoredCredentials()
+    .then(() => bootstrapViaNativeMessaging())
     .then(() => syncScriptsFromDaemon({ force: true }))
     .catch(() => {});
 });
 
 chrome.runtime.onStartup.addListener(() => {
   ensurePollAlarm();
-  bootstrapViaNativeMessaging()
+  sanitizeStoredCredentials()
+    .then(() => bootstrapViaNativeMessaging())
     .then(() => syncScriptsFromDaemon({ force: true }))
     .catch(() => {});
 });
@@ -1326,7 +1616,8 @@ if (chrome?.notifications?.onClicked) {
 
 // Poll for daemon changes. New and materially changed scripts await popup approval.
 ensurePollAlarm();
-bootstrapViaNativeMessaging()
+sanitizeStoredCredentials()
+  .then(() => bootstrapViaNativeMessaging())
   .then(() => syncScriptsFromDaemon())
   .catch(() => {});
 setInterval(() => {

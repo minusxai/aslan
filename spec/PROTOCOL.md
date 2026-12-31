@@ -160,7 +160,7 @@ Unauthenticated JSON document. Clients MUST enforce:
    (`expiresAt` is OPTIONAL, echoed when the consumer enforces a session TTL.)
 
 ### 4.2 Local Companion Authentication (Loopback WS)
-1. Local companion connects to `ws://127.0.0.1:<port>/aslan/ws` and sends `auth.verify` with `{ "token": "<control-token>", "generation"?: <u64>, "tools"?: ToolSpec[] }` (`generation` and `tools` are OPTIONAL; or authenticates via query/header + `auth.verify`).
+1. The owner requests a link with `POST /api/control/chrome-link`. Only the latest code is valid, for five minutes. The extension extracts the token and sends it as `X-Aslan-Token` to `POST /api/ext/pair` on loopback. Atomic redemption returns a separate credential and device ID. The optional native helper supplies its own credential after explicit installation. The companion opens `ws://127.0.0.1:<port>/aslan/ws` and sends `auth.verify` with `{ "token": "<companion credential>", "generation"?: <u64>, "tools"?: ToolSpec[] }`. The owner panel secret cannot authenticate this socket. The owner can revoke by ID using `POST /api/control/revoke-chrome`, and the companion can revoke itself using `POST /api/ext/disconnect`.
 2. Bridge validates the loopback token, binds the session to the `local-browser-companion` Grant, and returns `{ "ok": true, "connectionId": "local-browser-companion", "bridgeName": "...", "providers": [...] }`.
 
 ### 4.3 Liveness, Reconnects & Revocation
