@@ -1,0 +1,37 @@
+name: Build Aslan downloads
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-15-intel, ubuntu-22.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: pnpm install --frozen-lockfile
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: packages/core -> target
+      - working-directory: packages/core
+        run: cargo build --locked --release --bin aslan
+      - run: node packages/scripts/test-demo.mjs packages/core/target/release/aslan
+      - name: Package CLI and unpacked extension
+        run: |
+          mkdir -p bundle/extension
+          cp packages/core/target/release/aslan LICENSE bundle/
+          cp -R apps/extension/{*.js,*.html,*.css,manifest.json,lib,icons} bundle/extension/
+          tar -czf "aslan-$(uname -s)-$(uname -m).tar.gz" -C bundle aslan extension LICENSE
+      - uses: actions/upload-artifact@v4
+        with:
+          name: aslan-${{ matrix.os }}
+          path: aslan-*.tar.gz
