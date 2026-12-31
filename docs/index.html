@@ -7,8 +7,8 @@
   <meta name="description" content="Bring your AI assistant into Chrome. Draft customer replies, compare quotes and turn notes into a to-do list with Aslan.">
   <link rel="icon" href="./aslan.svg">
   <link rel="stylesheet" href="./theme.css">
-  <link rel="stylesheet" href="./protocol.css?v=tools">
-  <script src="./protocol.js?v=tools" defer></script>
+  <link rel="stylesheet" href="./protocol.css?v=scene">
+  <script src="./protocol.js?v=scene" defer></script>
   <script src="./copy.js" defer></script>
 </head>
 <body>
@@ -40,30 +40,112 @@
             <span data-chrome>Estimated setup time with Chrome and your AI agent ready.</span><span data-dev hidden>You choose what to share.</span>
           </div>
         </div>
-        <section class="examples" data-chrome aria-label="Examples of tasks for Aslan">
+        <section class="examples" data-chrome aria-label="Interactive examples of tasks for Aslan">
+          <link rel="stylesheet" href="./examples.css?v=1">
+          <svg width="0" height="0" class="sprite" aria-hidden="true"><defs>
+<symbol id="i-home" viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/></symbol>
+<symbol id="i-chat" viewBox="0 0 24 24"><path d="M4 5h16v12H10l-4 3v-3H4z"/></symbol>
+<symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 17V11a6 6 0 0112 0v6l2 1H4zm4 4h4"/></symbol>
+<symbol id="i-file" viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6zM14 3v5h4"/></symbol>
+<symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5"/></symbol>
+<symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+<symbol id="i-more" viewBox="0 0 24 24"><path stroke-width="3" d="M12 5v.01M12 12v.01M12 19v.01"/></symbol>
+<symbol id="i-smile" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M8.5 14q3.5 4 7 0M9 9.5v.5m6-.5v.5"/></symbol>
+<symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0013 0M12 18v3"/></symbol>
+<symbol id="i-micoff" viewBox="0 0 24 24"><path d="M9 6a3 3 0 016 0v6M9 9v3a3 3 0 004 2.8M5.5 11.5A6.5 6.5 0 0016 16.7M12 18v3M4 4l16 16"/></symbol>
+<symbol id="i-cam" viewBox="0 0 24 24"><rect x="3" y="6" width="12" height="12" rx="2"/><path d="M15 11l6-4v10l-6-4z"/></symbol>
+<symbol id="i-hand" viewBox="0 0 24 24"><path d="M8 13V6a1.5 1.5 0 013 0v5-7a1.5 1.5 0 013 0v7-5a1.5 1.5 0 013 0v9a6 6 0 01-11 3l-3-5a1.5 1.5 0 012.5-1.5z"/></symbol>
+<symbol id="i-share" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M12 16V9m-3 3l3-3 3 3"/></symbol>
+<symbol id="i-people" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 19q0-6 6.5-6t6.5 6M16 5a3.3 3.3 0 010 6m2 2.5q3.5 1 3.5 5.5"/></symbol>
+<symbol id="i-status" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" stroke-dasharray="11 2.35"/><circle cx="12" cy="12" r="4"/></symbol>
+<symbol id="i-phone" viewBox="0 0 24 24"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 005 5L15 13l5 2v4q-1 2-3 1.5A17 17 0 013.5 7Q3 5 5 4z"/></symbol>
+<symbol id="i-send" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M3 4l19 8-19 8 2.5-7L14 12l-8.5-1z"/></symbol>
+<symbol id="i-hangup" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M12 8.5c-4 0-7.5 1.3-10 3.7-.5.5-.5 1.2 0 1.7l2.3 2.3c.5.5 1.2.5 1.7.1l2.3-1.7c.4-.3.6-.7.6-1.1v-2.3a11 11 0 016.2 0v2.3c0 .4.2.8.6 1.1l2.3 1.7c.5.4 1.2.4 1.7-.1l2.3-2.3c.5-.5.5-1.2 0-1.7-2.5-2.4-6-3.7-10-3.7z"/></symbol>
+<symbol id="person-a" viewBox="0 0 48 48"><path fill="var(--top)" d="M6 50q0-15 18-15t18 15z"/><path fill="var(--skin)" d="M19 28h10v8q-5 5-10 0z"/><ellipse fill="var(--skin)" cx="24" cy="21" rx="9" ry="10.5"/><path fill="var(--hair)" d="M14 21Q12 8 24 8t10 13l-2-1q0-5-4-6-6 2-12 1-1 2-2 6z"/><path d="M20.5 21v1m7-1v1" stroke="#2b2020" stroke-width="1.6" stroke-linecap="round"/><path d="M20.5 26q3.5 3 7 0" fill="none" stroke="#7b3528" stroke-width="1.4" stroke-linecap="round"/></symbol>
+<symbol id="person-b" viewBox="0 0 48 48"><path fill="var(--hair)" d="M13 36Q10 7 24 7t11 29z"/><path fill="var(--top)" d="M6 50q0-15 18-15t18 15z"/><path fill="var(--skin)" d="M19.5 28h9v8q-4.5 5-9 0z"/><ellipse fill="var(--skin)" cx="24" cy="21.5" rx="8.5" ry="10"/><path fill="var(--hair)" d="M14.5 23Q13 9 24 9t9.5 14q-2-7-7-10-4 7-12 10z"/><path d="M20.5 21.5v1m7-1v1" stroke="#2b2020" stroke-width="1.6" stroke-linecap="round"/><path d="M20.5 26.5q3.5 3 7 0" fill="none" stroke="#7b3528" stroke-width="1.4" stroke-linecap="round"/></symbol>
+</defs></svg>
           <div class="example-bar">
-            <button class="example-tab" aria-pressed="true">Slack</button>
-            <button class="example-tab" aria-pressed="false">WhatsApp</button>
-            <button class="example-tab" aria-pressed="false">Google Meet</button>
+            <button class="example-tab" aria-pressed="true" data-url="app.slack.com/client/shop-floor"><svg viewBox="0 0 24 24" aria-hidden="true"><g><path fill="#e01e5a" d="M5.042 15.165a2.528 2.528 0 0 1-2.52 2.523A2.528 2.528 0 0 1 0 15.165a2.527 2.527 0 0 1 2.522-2.52h2.52zm1.271 0a2.527 2.527 0 0 1 5.042 0v6.313a2.528 2.528 0 0 1-5.042 0z"/><path fill="#36c5f0" d="M8.834 5.042a2.528 2.528 0 1 1 2.521-2.52v2.52zm0 1.271a2.528 2.528 0 0 1 0 5.042H2.522a2.528 2.528 0 0 1 0-5.042z"/></g><g transform="rotate(180 12 12)"><path fill="#2eb67d" d="M5.042 15.165a2.528 2.528 0 0 1-2.52 2.523A2.528 2.528 0 0 1 0 15.165a2.527 2.527 0 0 1 2.522-2.52h2.52zm1.271 0a2.527 2.527 0 0 1 5.042 0v6.313a2.528 2.528 0 0 1-5.042 0z"/><path fill="#ecb22e" d="M8.834 5.042a2.528 2.528 0 1 1 2.521-2.52v2.52zm0 1.271a2.528 2.528 0 0 1 0 5.042H2.522a2.528 2.528 0 0 1 0-5.042z"/></g></svg>Slack</button>
+            <button class="example-tab" aria-pressed="false" data-url="web.whatsapp.com"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#25d366" d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.150-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413Z"/></svg>WhatsApp</button>
+            <button class="example-tab" aria-pressed="false" data-url="meet.google.com/abc-defg-hij"><svg viewBox="0 0 87.5 72" aria-hidden="true"><path fill="#00832d" d="M49.5 36l8.53 9.75 11.47 7.33 2-17.02-2-16.64-11.69 6.44z"/><path fill="#0066da" d="M0 51.5V66c0 3.315 2.685 6 6 6h14.5l3-10.96-3-9.54-9.95-3z"/><path fill="#e94235" d="M20.5 0L0 20.5l10.55 3 9.95-3 2.95-9.41z"/><path fill="#2684fc" d="M20.5 20.5H0v31h20.5z"/><path fill="#00ac47" d="M82.6 8.68L69.5 19.42v33.66l13.16 10.79c1.97 1.54 4.85.135 4.85-2.37V11c0-2.535-2.945-3.925-4.91-2.32zM49.5 36v15.5h-29V72h43c3.315 0 6-2.685 6-6V53.08z"/><path fill="#ffba00" d="M63.5 0h-43v20.5h29V36l20-16.57V6c0-3.315-2.685-6-6-6z"/></svg>Meet</button>
             <button id="rotate" aria-label="Pause examples">Ⅱ</button>
           </div>
+          <div class="address"><span aria-hidden="true">←&ensp;→&ensp;↻</span><span id="example-url" aria-hidden="true">app.slack.com/client/shop-floor</span><strong>Interactive demo</strong></div>
           <div class="conversations">
-            <article>
-              <h3>Draft a team update</h3>
-              <p>Tell the team we sold out of the blue mugs. More arrive Friday.</p>
-              <blockquote>We’re out of blue mugs until Friday. If a customer asks, please offer to set one aside from the next delivery.</blockquote>
+            <article class="slack" aria-label="Slack example">
+              <div class="scene" role="img" aria-label="A Slack channel called shop-floor. Maya says the last blue mug just sold. Leo asks what to tell customers.">
+                <div class="slack-top"><span><svg class="ic"><use href="#i-search"/></svg>Search Juniper Pottery</span></div>
+                <div class="slack-rail"><b>JP</b><span class="on"><svg class="ic"><use href="#i-home"/></svg>Home</span><span><svg class="ic"><use href="#i-chat"/></svg>DMs</span><span><svg class="ic"><use href="#i-bell"/></svg>Activity</span><span><svg class="ic"><use href="#i-file"/></svg>Files</span></div>
+                <div class="slack-side">
+                  <div class="workspace">Juniper Pottery <small>⌄</small></div>
+                  <h4>▾ Channels</h4>
+                  <div class="chan bold"><i>#</i><span>news</span></div><div class="chan bold"><i>#</i><span>deliveries</span><u>2</u></div><div class="chan on"><i>#</i><span>shop-floor</span></div><div class="chan"><i>#</i><span>studio</span></div><div class="chan"><i>#</i><span>weekend-shifts</span></div>
+                  <h4>▾ Direct messages</h4>
+                  <div class="chan"><svg class="av maya" viewBox="0 0 48 48"><use href="#person-a"/></svg><span>Maya Reed</span></div><div class="chan"><svg class="av leo" viewBox="0 0 48 48"><use href="#person-a"/></svg><span>Leo Park</span></div>
+                </div>
+                <div class="slack-main">
+                  <div class="slack-head"><b># shop-floor</b><span><svg class="ic"><use href="#i-people"/></svg>8</span></div>
+                  <div class="slack-tabs"><b>Messages</b><span>Files</span><span>+</span></div>
+                  <div class="feed">
+                    <div class="day"><span>Today ⌄</span></div>
+                    <div class="msg"><svg class="av maya" viewBox="0 0 48 48"><use href="#person-a"/></svg><div><b>Maya Reed</b> <time>9:41 AM</time><div>Last blue mug just sold! 🎉</div><div class="react"><span>🙌 4</span><span>💙 2</span></div></div></div>
+                    <div class="msg"><svg class="av leo" viewBox="0 0 48 48"><use href="#person-a"/></svg><div><b>Leo Park</b> <time>9:43 AM</time><div>Nice! What should we tell people who ask? The next delivery is Friday.</div></div></div>
+                  </div>
+                  <div class="composer"><div class="format"><b>B</b><i>I</i><s>S</s><span>🔗</span><span>≔</span></div><div class="field"><span class="placeholder">Message #shop-floor</span><span class="draft" data-draft="We’re out of blue mugs until Friday. If a customer asks, please offer to set one aside from the next delivery."></span></div><div class="tools"><svg class="ic"><use href="#i-plus"/></svg><span>Aa</span><svg class="ic"><use href="#i-smile"/></svg><span>@</span><em><svg class="ic"><use href="#i-send"/></svg></em></div></div>
+                </div>
+              </div>
+              <div class="ask">
+                <img src="./aslan.svg" alt="" width="34" height="34">
+                <div class="ask-text"><b class="ask-line">You ask Aslan</b><b class="ask-from">Aslan</b><span class="ask-line">“Write the team a reply.”</span><span class="ask-status" role="status" data-thinking="Writing a reply" data-done="Draft ready. You check it and press send."></span></div>
+                <button class="ask-button">Ask Aslan</button>
+              </div>
             </article>
-            <article hidden>
-              <h3>Reply to a customer</h3>
-              <p>Sam wants a birthday cake for Saturday. Ask how many guests and what flavor.</p>
-              <blockquote>Hi Sam! We’d love to make your cake for Saturday. How many people are you expecting, and what flavor would you like?</blockquote>
+            <article class="whatsapp" aria-label="WhatsApp example" hidden>
+              <div class="scene" role="img" aria-label="A WhatsApp chat with Sam Rivera, who asks for a birthday cake for Saturday.">
+                <div class="wa-rail"><svg class="ic on"><use href="#i-chat"/></svg><svg class="ic"><use href="#i-status"/></svg><svg class="ic"><use href="#i-people"/></svg></div>
+                <div class="wa-list">
+                  <div class="wa-title">WhatsApp <svg class="ic"><use href="#i-plus"/></svg><svg class="ic"><use href="#i-more"/></svg></div>
+                  <div class="wa-search"><svg class="ic"><use href="#i-search"/></svg>Search or start a new chat</div>
+                  <div class="pills"><span class="on">All</span><span>Unread</span><span>Groups</span></div>
+                  <div class="row on"><svg class="av sam" viewBox="0 0 48 48"><use href="#person-a"/></svg><div><b>Sam Rivera</b><time>10:24</time><span>Could you make a cake…</span></div></div><div class="row unread"><svg class="av priya" viewBox="0 0 48 48"><use href="#person-b"/></svg><div><b>Priya Shah</b><time>10:02</time><span>Thank you! 😍</span><u>1</u></div></div><div class="row"><svg class="av leo" viewBox="0 0 48 48"><use href="#person-a"/></svg><div><b>Leo Park</b><time>9:15</time><span>Flour is here</span></div></div><div class="row"><svg class="av ana" viewBox="0 0 48 48"><use href="#person-b"/></svg><div><b>Ana Costa</b><time>Yesterday</time><span>See you Monday!</span></div></div>
+                </div>
+                <div class="wa-chat">
+                  <div class="wa-head"><svg class="av sam" viewBox="0 0 48 48"><use href="#person-a"/></svg><div><b>Sam Rivera</b><small>online</small></div><svg class="ic"><use href="#i-cam"/></svg><svg class="ic"><use href="#i-phone"/></svg><svg class="ic"><use href="#i-more"/></svg></div>
+                  <div class="wall">
+                    <div class="wa-day">Today</div>
+                    <div class="bubble in first">Hi! Is this Clover Bakery? 🍰<time>10:21</time></div>
+                    <div class="bubble out first">It is! How can we help?<time>10:22 <i>✓✓</i></time></div>
+                    <div class="bubble in first">Could you make a birthday cake for Saturday?<time>10:24</time></div>
+                  </div>
+                  <div class="wa-compose"><div><svg class="ic"><use href="#i-plus"/></svg><svg class="ic"><use href="#i-smile"/></svg><div class="field"><span class="placeholder">Type a message</span><span class="draft" data-draft="Hi Sam! We’d love to. How many people are you expecting, and what flavor would you like?"></span></div><em><svg class="ic when-empty"><use href="#i-mic"/></svg><svg class="ic when-draft"><use href="#i-send"/></svg></em></div></div>
+                </div>
+              </div>
+              <div class="ask">
+                <img src="./aslan.svg" alt="" width="34" height="34">
+                <div class="ask-text"><b class="ask-line">You ask Aslan</b><b class="ask-from">Aslan</b><span class="ask-line">“Reply to Sam. Ask how many guests and what flavor.”</span><span class="ask-status" role="status" data-thinking="Writing a reply" data-done="Draft ready. You check it and press send."></span></div>
+                <button class="ask-button">Ask Aslan</button>
+              </div>
             </article>
-            <article hidden>
-              <h3>Turn notes into next steps</h3>
-              <p>From my meeting notes, make a checklist. Ana will call the supplier today. I’ll send the quote tomorrow.</p>
-              <blockquote>☐ Today — Ana calls the supplier.<br>☐ Tomorrow — You send the quote.</blockquote>
+            <article class="meet" aria-label="Google Meet example" hidden>
+              <div class="scene" role="img" aria-label="A Google Meet call with Ana, Leo, Priya and you. In the call messages, Ana offers to call the supplier today and you offer to send the quote tomorrow.">
+                <div class="grid"><div class="tile ana-room talking"><svg class="cam ana" viewBox="0 0 48 48"><use href="#person-b"/></svg><span>Ana Costa</span><em><i></i><i></i><i></i></em></div><div class="tile leo-room"><svg class="cam leo" viewBox="0 0 48 48"><use href="#person-a"/></svg><span>Leo Park</span><em><svg class="ic"><use href="#i-micoff"/></svg></em></div><div class="tile priya-room"><svg class="cam priya" viewBox="0 0 48 48"><use href="#person-b"/></svg><span>Priya Shah</span><em><svg class="ic"><use href="#i-micoff"/></svg></em></div><div class="tile you-room"><svg class="cam you" viewBox="0 0 48 48"><use href="#person-a"/></svg><span>You</span><em><svg class="ic"><use href="#i-mic"/></svg></em></div></div>
+                <div class="call-chat"><h4>In-call messages <span>×</span></h4>
+                  <div><b>Ana Costa</b> <time>2:14 PM</time><br>I’ll call the supplier today.</div>
+                  <div><b>You</b> <time>2:15 PM</time><br>I’ll send the quote tomorrow.</div>
+                  <div class="late"><b>Leo Park</b> <time>2:16 PM</time><br>Great, thanks both!</div>
+                  <div class="call-input">Send a message <svg class="ic"><use href="#i-send"/></svg></div>
+                </div>
+                <div class="controls"><span class="when">2:16 PM <i>|</i> Catch-up</span><div><span class="pair"><small>⌃</small><svg class="ic"><use href="#i-mic"/></svg></span><span class="pair"><small>⌃</small><svg class="ic"><use href="#i-cam"/></svg></span><span class="cc">CC</span><span><svg class="ic"><use href="#i-smile"/></svg></span><span><svg class="ic"><use href="#i-share"/></svg></span><span><svg class="ic"><use href="#i-hand"/></svg></span><span class="slim"><svg class="ic"><use href="#i-more"/></svg></span><span class="end"><svg class="ic"><use href="#i-hangup"/></svg></span></div><span class="side"><svg class="ic"><use href="#i-people"/></svg><svg class="ic on"><use href="#i-chat"/></svg></span></div>
+                <div class="notes"><div><img src="./aslan.svg" alt="" width="18" height="18"><b>Meeting notes</b></div><h5>Next steps</h5><span><i></i><b>Ana</b> calls the supplier<small>Today</small></span><span><i></i><b>You</b> send the quote<small>Tomorrow</small></span></div>
+              </div>
+              <div class="ask">
+                <img src="./aslan.svg" alt="" width="34" height="34">
+                <div class="ask-text"><b class="ask-line">You ask Aslan</b><b class="ask-from">Aslan</b><span class="ask-line">“Turn these messages into next steps.”</span><span class="ask-status" role="status" data-thinking="Finding next steps" data-done="Next steps ready for you to check." data-result="Ana calls the supplier today. You send the quote tomorrow."></span></div>
+                <button class="ask-button">Ask Aslan</button>
+              </div>
             </article>
           </div>
+          <div class="demo-note">Simulated example with made-up people. Nothing is sent.</div>
         </section>
         <img data-dev hidden class="computer" src="./pairing.svg" width="600" height="424" alt="A smiling desktop computer connected by an orange cable to a web browser.">
       </div>

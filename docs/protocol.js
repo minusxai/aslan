@@ -114,6 +114,7 @@ bindSwitch("how-it-works", (technical) => {
   }
 });
 
+// These simulated tasks run entirely in the page. They never contact Aslan or the apps shown.
 const examples = document.querySelector(".examples");
 const tabs = examples.querySelectorAll(".example-tab");
 const conversations = examples.querySelectorAll("article");
@@ -122,8 +123,52 @@ const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 let active = 0;
 let playing = !reducedMotion.matches;
 let timer;
+let demoTimer;
+function resetDemo(article) {
+  clearTimeout(demoTimer);
+  delete article.dataset.state;
+  article.querySelector(".ask-status").textContent = "";
+  article.querySelector(".draft")?.replaceChildren();
+  const button = article.querySelector(".ask-button");
+  button.textContent = "Ask Aslan";
+  button.removeAttribute("aria-disabled");
+}
+function runDemo(article) {
+  const status = article.querySelector(".ask-status");
+  const button = article.querySelector(".ask-button");
+  const draft = article.querySelector(".draft");
+  const words = draft?.dataset.draft.split(" ") || [];
+  article.dataset.state = "thinking";
+  status.textContent = status.dataset.thinking;
+  button.textContent = "Working…";
+  // Keep focus on the button while it cannot be used.
+  button.setAttribute("aria-disabled", "true");
+  function finish() {
+    article.dataset.state = "done";
+    status.textContent = status.dataset.done;
+    // The scene is a picture to screen readers, so announce the result here.
+    const result = document.createElement("span");
+    result.className = "spoken";
+    result.textContent = " " + (draft?.dataset.draft || status.dataset.result);
+    status.append(result);
+    button.textContent = "↺ Reset";
+    button.removeAttribute("aria-disabled");
+  }
+  function write(count) {
+    article.dataset.state = "writing";
+    draft.textContent = words.slice(0, count).join(" ");
+    if (count < words.length) demoTimer = setTimeout(() => write(count + 1), 55);
+    else finish();
+  }
+  demoTimer = setTimeout(() => {
+    if (draft) write(reducedMotion.matches ? words.length : 1);
+    else finish();
+  }, 1200);
+}
 function showExample(index) {
+  resetDemo(conversations[active]);
   active = index;
+  byId("example-url").textContent = tabs[index].dataset.url;
   tabs.forEach((tab, i) => {
     tab.setAttribute("aria-pressed", String(i === index));
     conversations[i].hidden = i !== index;
@@ -135,12 +180,20 @@ function playExamples(enabled) {
   rotate.textContent = playing ? "Ⅱ" : "▶";
   rotate.setAttribute("aria-label", playing ? "Pause examples" : "Play examples");
   if (playing && !document.hidden && !examples.hidden) {
-    timer = setInterval(() => showExample((active + 1) % tabs.length), 7000);
+    timer = setInterval(() => {
+      // Hold still while someone is pointing at or tabbing through an example.
+      if (!examples.querySelector(".conversations:is(:hover, :focus-within)")) showExample((active + 1) % tabs.length);
+    }, 7000);
   }
 }
 tabs.forEach((tab, i) => tab.onclick = () => {
   playExamples(false);
-  showExample(i);
+  if (i !== active) showExample(i);
+});
+conversations.forEach((article) => article.querySelector(".ask-button").onclick = () => {
+  playExamples(false);
+  if (article.dataset.state === "done") resetDemo(article);
+  else if (!article.dataset.state) runDemo(article);
 });
 rotate.onclick = () => playExamples(!playing);
 reducedMotion.onchange = () => playExamples(!reducedMotion.matches);
