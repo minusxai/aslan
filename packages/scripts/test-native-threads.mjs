@@ -122,3 +122,22 @@ exec "${process.execPath}" "${home}/pi.mjs" "$@"
   assert.deepEqual(JSON.parse(run("ext","allowed-threads","--json")), []);
   assert.deepEqual(list().map(row => row.id).sort(), ids);
 });
+
+test("macOS desktop discovery with no standalone CLI on PATH", {skip:process.platform !== "darwin"}, t => {
+  const home = mkdtempSync(join(realpathSync(tmpdir()), "desktop-"));
+  t.after(() => rmSync(home, {recursive:true, force:true}));
+  const env = {HOME:home, PATH:"/usr/bin:/bin", ASLAN_HOME:join(home,"state"),
+    ASLAN_OLLAMA_URL:"http://127.0.0.1:1", ASLAN_NO_OPEN:"1"};
+  const providers = () => execFileSync(cli, ["providers"], {cwd:home, env, encoding:"utf8", timeout:10000});
+  mkdirSync(join(home, "Applications/Claude.app"), {recursive:true});
+  const bundled = join(home, "Applications/ChatGPT.app/Contents/Resources/codex-cli/bin");
+  mkdirSync(bundled, {recursive:true});
+  writeFileSync(join(bundled,"codex"), '#!/bin/sh\ncase "$1" in --version) echo desktop-fixture ;; login) exit 1 ;; esac\n', {mode:0o755});
+  const detected = providers();
+  assert.match(detected, /codex\s+detected\s+tools_only\s+desktop-fixture/);
+  assert.match(detected, /Claude Desktop detected.*claude auth login/);
+  const standalone = join(home, ".local/bin");
+  mkdirSync(standalone, {recursive:true});
+  writeFileSync(join(standalone,"codex"), '#!/bin/sh\necho standalone-fixture\n', {mode:0o755});
+  assert.match(providers(), /codex\s+ready\s+tools_only\s+standalone-fixture/);
+});

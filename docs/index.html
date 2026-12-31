@@ -81,6 +81,11 @@ cargo install --locked --path packages/core/aslan-cli</pre><button data-copy-tar
               <p>Look for a provider marked <strong>ready</strong> with a model listed. The Chrome extension allows <code>tools_only</code> providers by default.</p>
               <div class="command"><span>Run</span><pre id="init">aslan init</pre><button data-copy-target="init">Copy</button></div>
               <details>
+                <summary>Using a desktop app?</summary>
+                <p>On macOS, Aslan looks for the Codex command line tool inside Codex.app or ChatGPT.app when it isn’t on your PATH. Sign in to Codex and check for <strong>ready</strong>.</p>
+                <p>Claude Desktop alone needs one more step. <a href="https://code.claude.com/docs/en/setup">Install the Claude Code CLI</a>, run <code>claude auth login</code>, then check <code>aslan providers</code>. Only local coding sessions are available here.</p>
+              </details>
+              <details>
                 <summary>No ready provider? Set up Ollama</summary>
                 <p><a href="https://ollama.com/download" target="_blank" rel="noopener">Install Ollama</a> and open it. On Linux, if the service isn’t running, run <code>ollama serve</code> in another terminal. Download a local model (about 2 GB).</p>
                 <div class="command"><span>Run</span><pre id="pull">ollama pull llama3.2</pre><button data-copy-target="pull">Copy</button></div>

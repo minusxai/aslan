@@ -1,6 +1,6 @@
 //! Native, persistent Codex threads. Only thread/start supports isolatedDynamicTools,
 //! so a resumed session always requires a separate host-level thread grant.
-use super::{find_in_path_or_local, write_jsonl, TempDirGuard};
+use super::{codex, write_jsonl, TempDirGuard};
 use crate::platform::create_private_temp_dir;
 use anyhow::{bail, ensure, Context, Result};
 use aslan_protocol::{ExistingThreadInfo, IsolationTier};
@@ -248,7 +248,7 @@ fn connect() -> Result<(
     Server,
     Client<BufReader<tokio::process::ChildStdout>, tokio::process::ChildStdin>,
 )> {
-    let bin = find_in_path_or_local("codex").context("Codex not installed")?;
+    let bin = codex::executable().context("Codex not installed")?;
     let dir = TempDirGuard(create_private_temp_dir("aslan-codex")?);
     let mut child = Command::new(bin)
         .arg("app-server")

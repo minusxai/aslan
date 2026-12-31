@@ -1034,12 +1034,13 @@
             el("div", { style: "display:flex; align-items:center; gap:8px; flex-wrap:wrap;" },
               el("strong", { style: "font-size:13.5px;" }, p.info.displayName),
               el("span", { class: "sub mono" }, p.info.id),
-              p.ready ? tierPill(p.info.isolationTier) : el("span", { class: "pill danger" }, "Needs login"),
+              p.ready ? tierPill(p.info.isolationTier) : el("span", { class: "pill danger" }, p.available ? "Needs login" : "Needs CLI"),
             ),
             el("span", { class: "sub" }, `${models.length} model${models.length === 1 ? "" : "s"} ${expanded ? "▾" : "▸"}`),
           ),
         );
 
+        if (!p.ready && p.statusDetail) item.append(el("div", { class: "sub" }, p.statusDetail));
         if (expanded && models.length) {
           const matching = q
             ? models.filter((m) => `${m.id} ${m.label}`.toLowerCase().includes(q))

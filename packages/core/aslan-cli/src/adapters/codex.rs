@@ -15,6 +15,29 @@ use crate::adapters::{
 };
 use crate::platform::{create_private_temp_dir, kill_process_group};
 
+pub(super) fn executable() -> Option<PathBuf> {
+    if let Some(bin) = find_in_path_or_local("codex") {
+        return Some(bin);
+    }
+    #[cfg(target_os = "macos")]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let home = std::env::var_os("HOME").map(|h| PathBuf::from(h).join("Applications"));
+        for root in home.into_iter().chain([PathBuf::from("/Applications")]) {
+            for app in ["Codex.app", "ChatGPT.app"] {
+                let resources = root.join(app).join("Contents/Resources");
+                for entry in ["codex-cli/bin/codex", "codex"] {
+                    let bin = resources.join(entry);
+                    if bin.metadata().is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0) {
+                        return Some(bin);
+                    }
+                }
+            }
+        }
+    }
+    None
+}
+
 fn load_models_from_cache() -> Vec<ModelInfo> {
     let default_models = || {
         vec![
@@ -24,10 +47,12 @@ fn load_models_from_cache() -> Vec<ModelInfo> {
             ModelInfo { id: "gpt-6.1-terra".into(), label: "GPT-6.1 Terra".into(), options: None },
         ]
     };
-    let Ok(home) = std::env::var("HOME") else {
+    let Some(home) = std::env::var_os("CODEX_HOME").filter(|h| !h.is_empty())
+        .map(PathBuf::from)
+        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".codex"))) else {
         return default_models();
     };
-    let cache_path = PathBuf::from(home).join(".codex/models_cache.json");
+    let cache_path = home.join("models_cache.json");
     let Ok(raw) = std::fs::read_to_string(cache_path) else {
         return default_models();
     };
@@ -66,11 +91,10 @@ fn load_models_from_cache() -> Vec<ModelInfo> {
 }
 
 pub fn discover() -> Option<DiscoveredProvider> {
-    let bin = find_in_path_or_local("codex")?;
+    let bin = executable()?;
     let ver = cmd_stdout(&bin, &["--version"]).unwrap_or_else(|| "installed".into());
-    let has_codex_home = std::env::var("HOME")
-        .map(|h| PathBuf::from(h).join(".codex").exists())
-        .unwrap_or(false);
+    // Starting the app server can create an empty ~/.codex before sign-in.
+    let ready = cmd_stdout(&bin, &["login", "status"]).is_some();
     Some(DiscoveredProvider {
         info: ProviderInfo {
             id: "codex".into(),
@@ -81,8 +105,12 @@ pub fn discover() -> Option<DiscoveredProvider> {
             models: load_models_from_cache(),
         },
         available: true,
-        ready: has_codex_home,
-        status_detail: format!("{ver} (isolatedDynamicTools · tools_only)"),
+        ready,
+        status_detail: if ready {
+            format!("{ver} (isolatedDynamicTools · tools_only)")
+        } else {
+            format!("{ver} · Sign in to Codex, then refresh Aslan.")
+        },
         binary_path: Some(bin.display().to_string()),
     })
 }
@@ -91,7 +119,7 @@ pub async fn run_turn(mut ctx: TurnRunContext) -> Result<String> {
     let temp_dir = create_private_temp_dir("aslan-cx")?;
     let _cleanup = TempDirGuard(temp_dir.clone());
 
-    let mut cmd = Command::new(find_in_path_or_local("codex").context("codex CLI not found")?);
+    let mut cmd = Command::new(executable().context("codex CLI not found")?);
     cmd.arg("app-server")
         .current_dir(&temp_dir)
         .stdin(Stdio::piped())

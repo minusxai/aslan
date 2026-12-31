@@ -17,7 +17,25 @@ use crate::adapters::{
 use crate::platform::{create_private_temp_dir, kill_process_group};
 
 pub fn discover() -> Option<DiscoveredProvider> {
-    let bin = find_in_path_or_local("claude")?;
+    let bin = find_in_path_or_local("claude");
+    #[cfg(target_os = "macos")]
+    if bin.is_none() && (std::path::Path::new("/Applications/Claude.app").is_dir()
+        || std::env::var_os("HOME").is_some_and(|h| std::path::PathBuf::from(h).join("Applications/Claude.app").is_dir()))
+    {
+        return Some(DiscoveredProvider {
+            info: ProviderInfo {
+                id: "claude".into(), driver: "claude".into(),
+                display_name: "Claude Code".into(),
+                isolation_tier: IsolationTier::ToolsOnly,
+                disclosures: vec![], models: vec![],
+            },
+            available: false,
+            ready: false,
+            status_detail: "Claude Desktop detected. Install the Claude Code CLI from https://code.claude.com/docs/en/setup and run claude auth login.".into(),
+            binary_path: None,
+        });
+    }
+    let bin = bin?;
     let ver = cmd_stdout(&bin, &["--version"]).unwrap_or_else(|| "installed".into());
     let logged_in = cmd_stdout(&bin, &["auth", "status", "--json"])
         .and_then(|s| serde_json::from_str::<Value>(&s).ok())
@@ -51,7 +69,7 @@ pub fn discover() -> Option<DiscoveredProvider> {
         ready: logged_in,
         status_detail: format!(
             "{ver} ({})",
-            if logged_in { "signed in · tools_only" } else { "needs login" }
+            if logged_in { "signed in · tools_only" } else { "run claude auth login" }
         ),
         binary_path: Some(bin.display().to_string()),
     })
