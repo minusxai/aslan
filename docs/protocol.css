@@ -265,3 +265,15 @@ figure img { width: 100%; height: auto; display: block; border: 1px solid #bcc8e
   .chrome-hero { margin: auto }
   #extension p { margin-inline: auto }
 }
+
+.sample-shell { background: white; border: 1px solid #bcc8e4; border-radius: 14px; overflow: hidden; box-shadow: 0 10px 32px #15204418; font-size: 15px }
+.sample-shell header { display: flex; align-items: center; justify-content: space-between; padding: 16px; font-size: 18px }
+.sample-shell header span { color: #066950; background: #def8ed; border-radius: 20px; padding: 5px 9px; font-size: 12px }
+.sample-tabs { display:flex; border-block: 1px solid #d9deef }
+.sample-tabs button { flex: 1; font: inherit; font-weight: 600; padding: 10px 3px; background: white; color: var(--body); border: 0; border-bottom: 3px solid transparent; cursor: pointer }
+.sample-tabs button[aria-pressed=true] { color: var(--blue); border-color: currentColor }
+.sample-pane { padding: 18px; min-height: 250px }
+.sample-pane p { padding: 10px 12px; font-size: 14px; line-height: 1.5; background: var(--sky); border-radius: 12px }
+.sample-tabs + .sample-pane p:first-of-type { background: var(--blue); color:white; margin-left: 12% }
+.chat-sample figcaption { text-align: center; font-size: 13px; margin-top: 12px; color: var(--body) }
+@media(max-width: 480px) { .chat-sample { padding: 4% } .sample-tabs button { font-size: 12px } }

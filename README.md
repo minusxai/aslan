@@ -75,10 +75,9 @@ irm https://minusxai.github.io/aslan/install.ps1 | iex
 The [PowerShell installer](docs/install.ps1) puts Aslan in your home folder. For other commands below,
 replace `aslan` with `& "$HOME\Aslan\aslan.exe"`.
 
-<details>
-<summary>Install from source</summary>
+### Install from source
 
-On macOS or Linux, install Rust, Node.js 22+ and pnpm. Then run
+Install Git, Rust, Node.js 22+ and pnpm. On Windows, use PowerShell with the Visual Studio C++ build tools installed. Then run
 
 ```bash
 git clone https://github.com/minusxai/aslan.git
@@ -88,7 +87,7 @@ cargo install --locked --path packages/core/aslan-cli
 aslan service install
 ```
 
-</details>
+If you skipped the Chrome download, load `apps/extension` from the checkout using **Load unpacked**.
 
 ### 3. Connect Chrome
 

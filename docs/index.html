@@ -22,15 +22,15 @@
   <link rel="icon" type="image/png" sizes="576x576" href="./aslan.png">
   <link rel="icon" href="./aslan.svg">
   <link rel="stylesheet" href="./theme.css">
-  <link rel="stylesheet" href="./protocol.css?v=18">
-  <link rel="stylesheet" href="./setup-preview.css?v=18">
-  <script src="./setup-preview.js?v=18" defer></script>
-  <link rel="stylesheet" href="./chrome-guide.css?v=18">
-  <script src="./chrome-guide.js?v=18" defer></script>
+  <link rel="stylesheet" href="./protocol.css?v=19">
+  <link rel="stylesheet" href="./setup-preview.css?v=19">
+  <script src="./setup-preview.js?v=19" defer></script>
+  <link rel="stylesheet" href="./chrome-guide.css?v=19">
+  <script src="./chrome-guide.js?v=19" defer></script>
   <link rel="stylesheet" href="./try-tasks.css">
-  <script src="./try-tasks.js?v=16" defer></script>
+  <script src="./try-tasks.js?v=19" defer></script>
   <script src="./speech.js" defer></script>
-  <script src="./protocol.js?v=18" defer></script>
+  <script src="./protocol.js?v=19" defer></script>
   <script src="./copy.js" defer></script>
 </head>
 <body>
@@ -239,6 +239,9 @@
                 <p>Stop Aslan and turn off automatic startup</p>
                 <div class="command"><pre id="stop-service">~/.local/bin/aslan service uninstall</pre><button data-copy-target="stop-service">Copy</button></div>
               </details>
+              <details><summary>Install from source</summary>
+                <p>Follow the <a href="https://github.com/minusxai/aslan/blob/main/README.md#install-from-source" target="_blank" rel="noopener">instructions in the README</a> or ask your coding agent to install Aslan for you.</p>
+              </details>
             </div>
             <div id="step-3" class="step" hidden>
               <h3>Connect Chrome</h3>
@@ -294,7 +297,18 @@
           <p>On the Aslan page, find <strong>Exposed Existing Threads</strong>. Click <strong>Browse all</strong>, choose a chat and click <strong>Expose</strong>. Chrome can now continue that conversation.</p>
         </details>
       </div>
-      <figure><img src="./extension.png" loading="lazy" width="840" height="1160" alt="A new chat in the Aslan Chrome extension."></figure>
+      <figure class="chat-sample" aria-label="Preview of the Chrome extension">
+        <div class="sample-shell">
+          <header><strong>Aslan</strong><span>● Connected</span></header>
+          <div class="sample-tabs" role="group" aria-label="Preview sections">
+            <button aria-pressed="true">Chat</button><button aria-pressed="false">Activity</button><button aria-pressed="false">Permissions</button>
+          </div>
+          <div class="sample-pane"><b>Customer replies</b><p>Draft a reply about the blue mugs.</p><p>Thanks for asking! We’ll have more blue mugs on Friday. Would you like me to save one for you?</p></div>
+          <div class="sample-pane" hidden><b>Today</b><p>Drafted a customer reply</p><p>Stopped watching Slack</p></div>
+          <div class="sample-pane" hidden><b>Website access</b><p>By default, ask every time</p><p>Slack · Always allow</p><p>WhatsApp · Deny</p></div>
+        </div>
+        <figcaption>Preview · Explore each tab</figcaption>
+      </figure>
     </section>
 
     <section id="websites" data-dev hidden>
@@ -305,13 +319,8 @@
         <div class="command"><span>Run</span><pre id="path">export PATH="$HOME/.local/bin:$PATH"</pre><button data-copy-target="path">Copy</button></div>
       </details>
       <details><summary>Install from source</summary>
-              <p>Install <a href="https://rustup.rs/">Rust</a>, <a href="https://nodejs.org/en/download">Node.js 22+</a> and <a href="https://pnpm.io/installation">pnpm</a> first.</p>
-              <div class="command"><span>Run</span><pre id="source-install">git clone https://github.com/minusxai/aslan.git
-cd aslan
-pnpm install --frozen-lockfile
-cargo install --locked --path packages/core/aslan-cli</pre><button data-copy-target="source-install">Copy</button></div>
-              <p>For Chrome, load <code>apps/extension</code> from your checkout.</p>
-      </details>
+                <p>Follow the <a href="https://github.com/minusxai/aslan/blob/main/README.md#install-from-source" target="_blank" rel="noopener">instructions in the README</a> or ask your coding agent to install Aslan for you.</p>
+              </details>
       <h3>1. Start Notes</h3>
       <p>With <a href="#quick-start">Aslan installed</a>, Node.js 22+ and a ready agent, run this in a terminal. Leave it open.</p>
       <div class="command"><span>Run</span><pre id="demo">aslan --demo</pre><button data-copy-target="demo">Copy</button></div>

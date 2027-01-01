@@ -180,3 +180,9 @@ bindSwitch("how-it-works", (technical) => {
     protocol.hidden = !technical;
   }
 });
+
+const sampleTabs = document.querySelectorAll(".sample-tabs button");
+sampleTabs.forEach((button, index) => button.addEventListener("click", () => {
+  sampleTabs.forEach(tab => tab.setAttribute("aria-pressed", String(tab === button)));
+  document.querySelectorAll(".sample-pane").forEach((pane, i) => pane.hidden = i !== index);
+}));

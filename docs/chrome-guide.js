@@ -90,14 +90,14 @@
       <div class="cg-panel-card"><div><b>Active Connections</b> <small data-cg="active-count">0</small><p>Web apps and your local browser companion authorized to reach your models.</p></div></div>
     </div>
     <div class="cg-popup cg-confirm-popup">
-      <div class="cg-popup-head">${logo}<span><b>Aslan</b><small>Local companion</small></span><em class="cg-status"><i></i><span data-cg="status">Waiting</span></em></div>
+      <div class="cg-popup-head">${logo}<span><b>Aslan</b><small>Chrome</small></span><em class="cg-status"><i></i><span data-cg="status">Waiting</span></em></div>
       <div class="cg-approve">
         <b>Connect Chrome to Aslan?</b>
         <p>Connect this Chrome profile to Aslan on your computer.</p>
         <div class="cg-approve-actions"><span class="cg-btn-ghost">Cancel</span><span class="cg-submit" data-cg="confirm-connect">Connect</span></div>
       </div>
-      <div class="cg-popup-tabs"><b>Threads</b><span>Scripts</span><span>Events</span><span>Pipe</span></div>
-      <div class="cg-threads"><span>+ New Thread</span><div><b>Ready to chat</b>Click + New Thread to start with your AI.</div></div>
+      <div class="cg-popup-tabs"><b>Chat</b><span>Activity</span><span>Permissions</span></div>
+      <div class="cg-threads"><div><b>Chrome connected</b>You’re ready to set up your agent.</div></div>
     </div>`;
 
   const manualPanel = `<div class="cg-panel">
@@ -108,10 +108,10 @@
     </div>
     <div class="cg-menu"><b>Extensions</b><span class="cg-menu-item" data-cg="menu">${logo}Aslan<span>${icon("pin")}${icon("more")}</span></span><span class="cg-menu-item cg-manage">${icon("gear")}Manage extensions</span></div>
     <div class="cg-popup">
-      <div class="cg-popup-head">${logo}<span><b>Aslan</b><small>Local companion</small></span><em class="cg-status"><i></i><span data-cg="status">Disconnected</span></em></div>
+      <div class="cg-popup-head">${logo}<span><b>Aslan</b><small>Chrome</small></span><em class="cg-status"><i></i><span data-cg="status">Disconnected</span></em></div>
       <div class="cg-connect"><p>Paste the link you copied from the Aslan page.</p><div><span class="cg-input" data-cg="input"><span class="cg-hint">Paste the Chrome link…</span><span class="cg-dots">••••••••••••••••</span></span><span class="cg-submit" data-cg="connect">Connect</span></div></div>
-      <div class="cg-popup-tabs"><b>Threads</b><span>Scripts</span><span>Events</span><span>Pipe</span></div>
-      <div class="cg-threads"><span>+ New Thread</span><div><b>No threads yet</b>Click + New Thread above to start a conversation.</div></div>
+      <div class="cg-popup-tabs"><b>Chat</b><span>Activity</span><span>Permissions</span></div>
+      <div class="cg-threads"><div><b>Chrome connected</b>You’re ready to set up your agent.</div></div>
     </div>`;
 
   // Every step is [delay before it, what it does]. Reduced motion applies them all at once.
@@ -151,7 +151,7 @@
       ],
     },
     connect: {
-      label: "The Aslan control panel detects the Chrome extension. Clicking Connect Chrome opens the Aslan confirmation popup, and clicking Connect shows WS connected.",
+      label: "The Aslan control panel detects the Chrome extension. Clicking Connect Chrome opens the Aslan confirmation popup, and clicking Connect shows Connected.",
       caption: () => "Click Connect Chrome, then Connect in the popup.",
       view: (os) => chrome(os, "Aslan", "127.0.0.1:4311", autoPanel, `<span class="cg-ext-pin">${logo}</span>`),
       steps: (s) => [
@@ -159,13 +159,13 @@
         [550, s.move("connect-chrome")], [750, s.click("connect-chrome")], [260, () => s.add("popup")],
         [700, s.move("confirm-connect")], [750, s.click("confirm-connect")], [420, () => {
           s.add("connected");
-          s.text("status", "WS connected");
+          s.text("status", "Connected");
           s.text("active-count", "1");
         }],
       ],
     },
     manual: {
-      label: "Manual fallback: Copy Chrome link clicked on the Aslan control panel, Aslan opened from Chrome’s puzzle piece menu, link pasted and Connect clicked until WS connected appears.",
+      label: "Manual fallback: Copy Chrome link clicked on the Aslan control panel, Aslan opened from Chrome’s puzzle piece menu, link pasted and Connect clicked until Connected appears.",
       caption: () => "Manual fallback: Copy link → Puzzle piece → Paste → Connect",
       view: (os) => chrome(os, "Aslan", "127.0.0.1:4311", manualPanel),
       steps: (s) => [
@@ -175,7 +175,7 @@
         [650, s.move("input")], [650, s.click("input")], [400, () => s.add("pasted")],
         [550, s.move("connect")], [650, s.click("connect")], [500, () => {
           s.add("connected");
-          s.text("status", "WS connected");
+          s.text("status", "Connected");
           s.text("active-count", "1");
         }],
       ],
