@@ -103,216 +103,60 @@
     }, 1800);
   }
 
+  const ALERTS = {
+    slack: {
+      hostLabel: "app.slack.com", contextLabel: "#shop-floor", sender: "Sam", avatar: "SR", time: "10:12 AM",
+      prompt: "When someone mentions @coconut in this Slack channel, notify me with their message and the thread context. Suggest a reply for me to review.",
+      messageRest: " Can we promise Friday delivery or should we wait for the courier?",
+      draftLines: ["Sam needs a delivery date before replying to a customer.",
+        "“Let’s wait for the courier to confirm before we promise Friday.”"],
+    },
+    whatsapp: {
+      hostLabel: "web.whatsapp.com", contextLabel: "Bakery team", sender: "Dario", time: "10:24",
+      prompt: "When someone tags @coconut in this WhatsApp group, notify me with who asked and what they need. Suggest a short reply.",
+      messageRest: " Can you cover the Saturday morning shift?",
+      draftLines: ["Dario needs cover on Saturday morning.",
+        "“What time does the shift start? I’ll check my calendar.”"],
+    },
+    meet: {
+      hostLabel: "meet.google.com", contextLabel: "Launch sync", sender: "Maya",
+      prompt: "When someone says “coconut” in this Google Meet, notify me using the live captions. Summarize the question and suggest what I could say.",
+      messageRest: ", should we launch today if the payment tests are still running?",
+      draftLines: ["Maya wants a decision on launching before payment tests finish.",
+        "“Let’s wait for the results. When do we expect them?”"],
+    },
+  };
+
   function getTaskConfig(taskId) {
-    if (taskId === "slack") {
+    const alert = ALERTS[taskId];
+    if (alert) {
+      const meet = taskId === "meet";
+      const trigger = meet ? "coconut" : "@coconut";
       return {
-        id: "slack",
+        id: taskId,
         mode: "watch",
-        appName: "Slack",
-        origin: "https://app.slack.com/*",
-        steps: [
-          [
-            "Open ",
-            el("code", null, "app.slack.com"),
-            ", pick a shared chat in Aslan, and click ",
-            el("strong", null, "Watch tab"),
-            ".",
-          ],
-          [
-            "Post a message with ",
-            el("code", null, "@aslan"),
-            " in a test channel or DM.",
-          ],
-          [
-            "Open ",
-            el("strong", null, "Activity"),
-            " and click ",
-            el("strong", null, "Approve & Send"),
-            ". Find your draft in ",
-            el("strong", null, "Chat"),
-            ".",
-          ],
-        ],
-        promptLabel: "Try in an open Slack channel or DM",
-        prompt: "@aslan Draft a short update that Friday’s delivery is confirmed.",
-        permsTitle: "Permissions & privacy",
+        promptLabel: "Paste into Aslan Chat",
+        prompt: "Draft a script for my review with Auto-send off. " + alert.prompt + " Never reply on my behalf.",
+        permsTitle: "Use the built-in trigger instead",
         permsParagraphs: [
-          [
-            "Turn on ",
-            el("strong", null, "Allow User Scripts"),
-            " (",
-            el("code", null, "chrome://extensions"),
-            " → ",
-            el("strong", null, "Details"),
-            " on Aslan) and approve ",
-            el("code", null, "https://app.slack.com/*"),
-            " when Chrome asks.",
-          ],
-          [
-            "Watches only new visible messages in the active watched tab (ignores sidebars, composers, and earlier history). Drafts stay inside Aslan. Click ",
-            el("strong", null, "Stop"),
-            " anytime.",
-          ],
+          ["Open ", el("code", null, alert.hostLabel), meet ? " with captions on. " : ". ",
+            "Choose a shared chat in Aslan and click ", el("strong", null, "Watch tab"),
+            " to get alerts for ", el("code", null, meet ? "Aslan" : "@aslan"), "."],
+          ["If you see ", el("strong", null, "Open Settings"), ", turn on ",
+            el("strong", null, "Allow User Scripts"), " and approve access to this site when asked."],
+          [meet ? "Only visible captions are watched. Your microphone stays private. " :
+            "Only new visible messages in the watched tab are checked. ",
+            "Click ", el("strong", null, "Stop"), " anytime."],
         ],
         preview: {
-          theme: "slack",
-          hostLabel: "app.slack.com",
-          contextLabel: "#shop-floor",
-          watchBadge: "Watching",
-          sender: "Sam",
-          avatar: "SR",
-          time: "10:12 AM",
-          mention: "@aslan",
-          messageRest: " Draft a short update that Friday’s delivery is confirmed.",
-          eventTitle: "Slack @aslan mention",
-          eventMeta: "#shop-floor · Sam",
-          eventSnippet: "@aslan Draft a short update that Friday’s delivery is confirmed.",
-          draftLines: [
-            "Hi team — Friday’s delivery is confirmed and on schedule. Let us know if anything changes before then.",
-          ],
-          safetyNote: "Never posted to Slack · Copy when ready",
-        },
-      };
-    }
-
-    if (taskId === "whatsapp") {
-      return {
-        id: "whatsapp",
-        mode: "watch",
-        appName: "WhatsApp Web",
-        origin: "https://web.whatsapp.com/*",
-        steps: [
-          [
-            "Open ",
-            el("code", null, "web.whatsapp.com"),
-            ", pick a shared chat in Aslan, and click ",
-            el("strong", null, "Watch tab"),
-            ".",
-          ],
-          [
-            "Send a message with ",
-            el("code", null, "@aslan"),
-            " in that chat.",
-          ],
-          [
-            "Open ",
-            el("strong", null, "Activity"),
-            " and click ",
-            el("strong", null, "Approve & Send"),
-            ". Find your draft in ",
-            el("strong", null, "Chat"),
-            ".",
-          ],
-        ],
-        promptLabel: "Try in an open WhatsApp chat",
-        prompt: "@aslan Ask what flavor they’d like for Saturday’s cake and how many guests are coming.",
-        permsTitle: "Permissions & privacy",
-        permsParagraphs: [
-          [
-            "Turn on ",
-            el("strong", null, "Allow User Scripts"),
-            " (",
-            el("code", null, "chrome://extensions"),
-            " → ",
-            el("strong", null, "Details"),
-            " on Aslan) and approve ",
-            el("code", null, "https://web.whatsapp.com/*"),
-            " when Chrome asks.",
-          ],
-          [
-            "Watches only new visible messages in the open chat (ignores the chat list, composers, quoted previews, and earlier history). Drafts stay inside Aslan. Click ",
-            el("strong", null, "Stop"),
-            " anytime.",
-          ],
-        ],
-        preview: {
-          theme: "whatsapp",
-          hostLabel: "web.whatsapp.com",
-          contextLabel: "Bakery team",
-          watchBadge: "Watching",
-          sender: "Dario",
-          time: "10:24",
-          mention: "@aslan",
-          messageRest: " Ask what flavor they’d like for Saturday’s cake and how many guests are coming.",
-          eventTitle: "WhatsApp @aslan mention",
-          eventMeta: "Bakery team · Dario",
-          eventSnippet: "@aslan Ask what flavor they’d like for Saturday’s cake and how many guests are coming.",
-          draftLines: [
-            "What flavor would you like for Saturday’s cake? And how many people should it serve?",
-          ],
-          safetyNote: "Never posted to WhatsApp · Copy when ready",
-        },
-      };
-    }
-
-    if (taskId === "meet") {
-      return {
-        id: "meet",
-        mode: "watch",
-        appName: "Google Meet",
-        origin: "https://meet.google.com/*",
-        steps: [
-          [
-            "Open a ",
-            el("code", null, "meet.google.com"),
-            " call with ",
-            el("strong", null, "Captions (CC)"),
-            " on, pick a shared chat in Aslan, and click ",
-            el("strong", null, "Watch tab"),
-            ".",
-          ],
-          [
-            "Say ",
-            el("strong", null, "“Aslan”"),
-            " with your request. The caption appears in ",
-            el("strong", null, "Activity"),
-            ".",
-          ],
-          [
-            "Review the caption snippet and click ",
-            el("strong", null, "Approve & Send"),
-            ". Find your checklist in ",
-            el("strong", null, "Chat"),
-            ".",
-          ],
-        ],
-        promptLabel: "Say this aloud with captions on",
-        prompt: "Aslan, make a checklist. Sam will call the supplier today. I’ll send the quote tomorrow.",
-        permsTitle: "Permissions & privacy",
-        permsParagraphs: [
-          [
-            "Turn on ",
-            el("strong", null, "Allow User Scripts"),
-            " (",
-            el("code", null, "chrome://extensions"),
-            " → ",
-            el("strong", null, "Details"),
-            " on Aslan) and approve ",
-            el("code", null, "https://meet.google.com/*"),
-            " when Chrome asks.",
-          ],
-          [
-            "Reads visible on-screen live captions (CC) only — never accesses your microphone or tab audio. Drafts stay inside Aslan. Click ",
-            el("strong", null, "Stop"),
-            " anytime.",
-          ],
-        ],
-        preview: {
-          theme: "meet",
-          hostLabel: "meet.google.com",
-          contextLabel: "Catch-up",
-          watchBadge: "CC · Watching",
-          sender: "Dario",
-          mention: "Aslan",
-          messageRest: ", make a checklist. Sam will call the supplier today. I’ll send the quote tomorrow.",
-          eventTitle: "Meet caption",
-          eventMeta: "Catch-up · Dario · Live CC",
-          eventSnippet: "Aslan, make a checklist. Sam will call the supplier today. I’ll send the quote tomorrow.",
-          draftLines: [
-            "☐ Sam — Call the supplier today.",
-            "☐ Dario — Send the quote tomorrow.",
-          ],
-          safetyNote: "Never sent to Meet · Copy when ready",
+          ...alert,
+          theme: taskId,
+          watchBadge: meet ? "CC · Watching" : "Watching",
+          mention: trigger,
+          eventTitle: meet ? "“coconut” in captions" : "@coconut mention",
+          eventMeta: alert.contextLabel + " · " + alert.sender,
+          eventSnippet: trigger + alert.messageRest,
+          safetyNote: "Only you decide whether to reply",
         },
       };
     }
@@ -492,7 +336,7 @@
           el(
             "div",
             { className: "tt-pane-top" },
-            el("span", { className: "tt-pill tt-pill-mint" }, "Draft inside Aslan"),
+            el("span", { className: "tt-pill tt-pill-mint" }, "Suggested reply"),
             el(
               "button",
               {
@@ -525,14 +369,14 @@
               "div",
               { className: "tt-event-top" },
               el("strong", null, p.eventTitle),
-              el("span", { className: "tt-pill tt-pill-pending" }, "Needs approval")
+              el("span", { className: "tt-pill tt-pill-pending" }, "New alert")
             ),
             el("div", { className: "tt-event-meta" }, p.eventMeta),
             el("div", { className: "tt-event-snippet" }, `“${p.eventSnippet}”`),
             el(
               "div",
               { className: "tt-event-actions" },
-              el("span", { className: "tt-event-hint" }, "Drafts in Aslan only"),
+              el("span", { className: "tt-event-hint" }, "To your agent only"),
               el(
                 "button",
                 {
@@ -681,7 +525,7 @@
         });
         previewNote =
           stage === "pending"
-            ? "Try Approve & Send in this demo. Nothing leaves the page."
+            ? "Demo only. Try the alert to see a suggested reply."
             : "Demo only. Your draft stays in Aslan.";
       } else {
         previewCard = cfg.id === "calendar" ? buildCalendarPreview() : buildEmailPreview();
@@ -706,7 +550,9 @@
       const cfg = getTaskConfig(state.task);
 
       const setupEl = el("h3", null, "Try a recipe");
-      const intro = el("p", { className: "tt-setup" },
+      const intro = cfg.mode === "watch"
+        ? el("p", { className: "tt-setup" }, "Get notified when someone needs you. You write the final reply.")
+        : el("p", { className: "tt-setup" },
         "Use a shared chat or choose a recipe in ", el("strong", null, "New chat"),
         " if available.");
 
@@ -764,7 +610,11 @@
         guideEl = el(
           "ol",
           { className: "tt-steps" },
-          ...cfg.steps.map((parts) => el("li", null, ...parts))
+          el("li", null, cfg.id === "meet" ? "Turn on Meet captions. " : "",
+            "Paste the prompt in Aslan Chat and change ", el("code", null, cfg.preview.mention), " if you like."),
+          el("li", null, "Review the script before enabling it. Leave Auto-send off."),
+          el("li", null, "When notified, open ", el("strong", null, "Activity"),
+            ". Approve & Send shares the alert with your agent only.")
         );
 
         footerEl = el(
@@ -799,9 +649,6 @@
         tabsEl,
         guideEl,
         promptCard,
-        cfg.mode === "watch" ? el("p", { className: "tt-settings-tip" },
-          "See ", el("strong", null, "Open Settings"), "? Click it and turn on ",
-          el("strong", null, "Allow User Scripts"), ".") : null,
         footerEl
       );
       left.replaceChildren(leftRoot);
