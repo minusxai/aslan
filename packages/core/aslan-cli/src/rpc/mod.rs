@@ -24,6 +24,7 @@ use crate::adapters::{
 };
 use crate::store::{
     now_ms, AdmitThreadResult, AdmitTurnResult, StateStore, StoredEvent, StoredGrant, StoredThread,
+    LOCAL_COMPANION_CONNECTION_ID,
 };
 
 #[derive(Debug, Clone)]
@@ -127,9 +128,53 @@ pub struct RpcEngine {
     live_sessions: Arc<std::sync::Mutex<Vec<Weak<RpcSessionCtx>>>>,
 }
 
-fn supports_starting_folder(grant: &StoredGrant, id: &str) -> bool {
+pub(crate) fn supports_starting_folder(grant: &StoredGrant, id: &str) -> bool {
     grant.is_local_companion()
         && (matches!(id, "codex" | "claude" | "pi" | "agy") || id.starts_with("t3:"))
+}
+
+fn resolve_workspace_root(
+    grant: &StoredGrant,
+    provider_id: &str,
+    value: Option<&Value>,
+    allow_empty_str: bool,
+) -> Result<Option<String>, RpcError> {
+    let Some(val) = value else {
+        return Ok(None);
+    };
+    if val.is_null() {
+        return Ok(None);
+    }
+    if allow_empty_str {
+        if let Some(s) = val.as_str() {
+            if s.trim().is_empty() {
+                return Ok(None);
+            }
+        }
+    }
+    if !supports_starting_folder(grant, provider_id) {
+        return Err(RpcError::new(
+            rpc_error::INVALID_PARAMS,
+            "This connection or provider cannot choose a starting folder",
+        ));
+    }
+    let invalid = || {
+        RpcError::new(
+            rpc_error::INVALID_PARAMS,
+            "Enter an existing folder using an absolute path or ~/…",
+        )
+    };
+    let raw = val.as_str().ok_or_else(invalid)?;
+    let trimmed = if allow_empty_str { raw.trim() } else { raw };
+    if trimmed.is_empty() {
+        return Err(invalid());
+    }
+    let path = expand_workspace_root(trimmed).ok_or_else(invalid)?;
+    if !path.is_absolute() || !path.is_dir() {
+        return Err(invalid());
+    }
+    let resolved = clean_canonical_path(path.canonicalize().map_err(|_| invalid())?);
+    Ok(Some(resolved.to_str().ok_or_else(invalid)?.to_owned()))
 }
 
 fn user_home_dir() -> Option<std::path::PathBuf> {
@@ -224,6 +269,13 @@ impl RpcEngine {
         ev: &StoredEvent,
         initiating_out_tx: Option<&mpsc::Sender<String>>,
     ) {
+        if connection_id == LOCAL_COMPANION_CONNECTION_ID {
+            if let Ok(Some(t)) = self.store.get_thread(thread_id) {
+                if !t.shared {
+                    return;
+                }
+            }
+        }
         let frame = turn_event_frame(ev).to_string();
         let mut targets: Vec<mpsc::Sender<String>> = Vec::new();
         if let Some(tx) = initiating_out_tx {
@@ -390,6 +442,152 @@ impl RpcEngine {
         }
     }
 
+    /// Owner-only creation of a dedicated local companion chat. Validates provider/model
+    /// permissions through the Lean 4 `policy-kernel`, validates any optional starting
+    /// folder against supported harnesses, and persists the chat as auto-shared.
+    pub async fn create_owner_local_chat(
+        &self,
+        provider_id: &str,
+        model: &str,
+        title: &str,
+        workspace_root: Option<&Value>,
+    ) -> Result<StoredThread, RpcError> {
+        let provider_id = provider_id.trim();
+        let model = model.trim();
+        if provider_id.is_empty() || model.is_empty() {
+            return Err(RpcError::new(
+                rpc_error::INVALID_PARAMS,
+                "providerId and model are required",
+            ));
+        }
+        let grant = self
+            .store
+            .ensure_local_companion_grant()
+            .map_err(|e| RpcError::new(-32000, e.to_string()))?;
+
+        let permit = self
+            .authorize_action(
+                &grant,
+                grant.grant_generation,
+                ActionKind::CreateThread,
+                None,
+                false,
+                false,
+                Some((provider_id, model)),
+                false,
+            )
+            .await?;
+
+        let resolved_ws = resolve_workspace_root(&grant, provider_id, workspace_root, true)?;
+        let clean_title = title.trim();
+        let final_title: String = if clean_title.is_empty() {
+            "Chat".to_string()
+        } else {
+            clean_title.chars().take(120).collect()
+        };
+
+        let stored = StoredThread {
+            thread_id: format!("thr_{}", uuid::Uuid::new_v4().simple()),
+            owner_local_id: permit.connection_id(),
+            connection_id: LOCAL_COMPANION_CONNECTION_ID.to_string(),
+            provider_id: provider_id.to_string(),
+            model: model.to_string(),
+            title: final_title,
+            created_at: now_ms(),
+            native_thread_id: None,
+            workspace_root: resolved_ws,
+            shared: true,
+        };
+        self.store
+            .insert_thread(&stored)
+            .map_err(|e| RpcError::new(-32000, e.to_string()))?;
+        Ok(stored)
+    }
+
+    /// Canonical authorization check for accessing a thread (history, send, cancel,
+    /// script/recipe binding, or notification dispatch). Enforces that the local browser
+    /// companion can only access owner-shared local chats or explicitly allowed external
+    /// threads, while preserving unrelated remote consumers unchanged.
+    pub async fn authorize_thread_access(
+        &self,
+        grant: &StoredGrant,
+        presented_gen: u64,
+        thread_id: &str,
+        action: ActionKind,
+    ) -> Result<(Option<StoredThread>, Permit), RpcError> {
+        let trimmed = thread_id.trim();
+        if trimmed.is_empty() {
+            self.authorize_action(
+                grant,
+                presented_gen,
+                ActionKind::ListThreads,
+                None,
+                false,
+                false,
+                None,
+                false,
+            )
+            .await?;
+            return Err(RpcError::from_deny(DenyReason::ExistingThreadNotAllowed));
+        }
+
+        let created = self
+            .store
+            .get_thread(trimmed)
+            .map_err(|e| RpcError::new(-32000, e.to_string()))?;
+
+        if let Some(thread) = created {
+            if grant.is_local_companion() && !thread.shared {
+                // Verify status, generation, and thread ownership first through policy-kernel.
+                self.authorize_action(
+                    grant,
+                    presented_gen,
+                    ActionKind::ReadHistory,
+                    Some(thread.owner_local_id),
+                    false,
+                    false,
+                    None,
+                    false,
+                )
+                .await?;
+                return Err(RpcError::from_deny(DenyReason::ExistingThreadNotAllowed));
+            }
+            let provider_and_model = if matches!(action, ActionKind::StartTurn) {
+                Some((thread.provider_id.as_str(), thread.model.as_str()))
+            } else {
+                None
+            };
+            let permit = self
+                .authorize_action(
+                    grant,
+                    presented_gen,
+                    action,
+                    Some(thread.owner_local_id),
+                    false,
+                    false,
+                    provider_and_model,
+                    false,
+                )
+                .await?;
+            Ok((Some(thread), permit))
+        } else {
+            let allowed = grant.is_existing_thread_allowed(trimmed);
+            let permit = self
+                .authorize_action(
+                    grant,
+                    presented_gen,
+                    action,
+                    None,
+                    true,
+                    allowed,
+                    None,
+                    false,
+                )
+                .await?;
+            Ok((None, permit))
+        }
+    }
+
     /// Unified JSON-RPC 2.0 request dispatcher for both remote WSS and local WS consumers.
     pub async fn handle_request(
         &self,
@@ -473,6 +671,7 @@ impl RpcEngine {
 
         let mut threads_json: Vec<Value> = created
             .into_iter()
+            .filter(|t| !grant.is_local_companion() || t.shared)
             .map(|t| {
                 json!({
                     "id": t.thread_id,
@@ -537,6 +736,13 @@ impl RpcEngine {
         presented_gen: u64,
         params: &Value,
     ) -> Result<Value, RpcError> {
+        if grant.is_local_companion() {
+            return Err(RpcError::new(
+                rpc_error::FORBIDDEN,
+                "policy_denied: local_companion_thread_create_forbidden",
+            ));
+        }
+
         let provider_id = params.get("providerId").and_then(|v| v.as_str()).unwrap_or("");
         let model = params.get("model").and_then(|v| v.as_str()).unwrap_or("");
         let title = params
@@ -564,22 +770,13 @@ impl RpcEngine {
             )
             .await?;
 
-        let mut payload_hash = sha256_hex(&format!("{provider_id}:{model}:{title}"));
-        let mut workspace_root = None;
-        if let Some(value) = params.get("workspaceRoot") {
-            if !supports_starting_folder(grant, provider_id) {
-                return Err(RpcError::new(rpc_error::INVALID_PARAMS, "This connection or provider cannot choose a starting folder"));
-            }
-            let invalid = || RpcError::new(rpc_error::INVALID_PARAMS, "Enter an existing folder using an absolute path or ~/…");
-            let raw = value.as_str().ok_or_else(invalid)?;
-            let path = expand_workspace_root(raw).ok_or_else(invalid)?;
-            if !path.is_absolute() || !path.is_dir() {
-                return Err(invalid());
-            }
-            let resolved = clean_canonical_path(path.canonicalize().map_err(|_| invalid())?);
-            workspace_root = Some(resolved.to_str().ok_or_else(invalid)?.to_owned());
-            payload_hash = sha256_hex(&json!([provider_id, model, title, workspace_root]).to_string());
-        }
+        let workspace_root =
+            resolve_workspace_root(grant, provider_id, params.get("workspaceRoot"), false)?;
+        let payload_hash = if workspace_root.is_some() {
+            sha256_hex(&json!([provider_id, model, title, workspace_root]).to_string())
+        } else {
+            sha256_hex(&format!("{provider_id}:{model}:{title}"))
+        };
         let idempotency_key = (!client_req_id.is_empty()).then_some(client_req_id);
         let thread_id = format!("thr_{}", uuid::Uuid::new_v4().simple());
         let stored = StoredThread {
@@ -592,6 +789,7 @@ impl RpcEngine {
             created_at: now_ms(),
             native_thread_id: None,
             workspace_root,
+            shared: false,
         };
         let resp = json!({
             "threadId": thread_id,
@@ -656,39 +854,10 @@ impl RpcEngine {
             ));
         }
 
-        let created_thread = self
-            .store
-            .get_thread(thread_id)
-            .map_err(|e| RpcError::new(-32000, e.to_string()))?;
-
-        // Check whether this targets an Aslan-created thread OR an explicitly exposed existing local thread.
+        let (created_thread, permit) = self
+            .authorize_thread_access(grant, presented_gen, thread_id, ActionKind::StartTurn)
+            .await?;
         let is_existing = created_thread.is_none();
-        let permit = if let Some(ref thread) = created_thread {
-            self.authorize_action(
-                grant,
-                presented_gen,
-                ActionKind::StartTurn,
-                Some(thread.owner_local_id),
-                false,
-                false,
-                Some((&thread.provider_id, &thread.model)),
-                false,
-            )
-            .await?
-        } else {
-            let allowed = grant.is_existing_thread_allowed(thread_id);
-            self.authorize_action(
-                grant,
-                presented_gen,
-                ActionKind::StartTurn,
-                None,
-                true,
-                allowed,
-                None,
-                false,
-            )
-            .await?
-        };
 
         let payload_hash = sha256_hex(&format!("{thread_id}:{content}"));
         let idempotency_key = (!client_req_id.is_empty()).then_some(client_req_id);
@@ -871,38 +1040,15 @@ impl RpcEngine {
         params: &Value,
         running_turns: &Arc<Mutex<HashMap<String, RunningTurn>>>,
     ) -> Result<Value, RpcError> {
-        let thread_id = params.get("threadId").and_then(|v| v.as_str()).unwrap_or("");
+        let thread_id = params
+            .get("threadId")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .trim();
         let turn_id = params.get("turnId").and_then(|v| v.as_str()).unwrap_or("");
-        let created = self
-            .store
-            .get_thread(thread_id)
-            .map_err(|e| RpcError::new(-32000, e.to_string()))?;
-        if let Some(t) = created {
-            self.authorize_action(
-                grant,
-                presented_gen,
-                ActionKind::CancelTurn,
-                Some(t.owner_local_id),
-                false,
-                false,
-                None,
-                false,
-            )
+        let _ = self
+            .authorize_thread_access(grant, presented_gen, thread_id, ActionKind::CancelTurn)
             .await?;
-        } else {
-            let allowed = grant.is_existing_thread_allowed(thread_id);
-            self.authorize_action(
-                grant,
-                presented_gen,
-                ActionKind::CancelTurn,
-                None,
-                true,
-                allowed,
-                None,
-                false,
-            )
-            .await?;
-        }
         if let Some(t) = running_turns.lock().await.get(turn_id) {
             let _ = t.cancel_tx.send(true);
             Ok(json!({ "cancelled": true }))
@@ -918,38 +1064,15 @@ impl RpcEngine {
         params: &Value,
         session: &RpcSessionCtx,
     ) -> Result<Value, RpcError> {
-        let thread_id = params.get("threadId").and_then(|v| v.as_str()).unwrap_or("");
+        let thread_id = params
+            .get("threadId")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .trim();
         let after_seq = params.get("afterSeq").and_then(|v| v.as_u64()).unwrap_or(0);
-        let created = self
-            .store
-            .get_thread(thread_id)
-            .map_err(|e| RpcError::new(-32000, e.to_string()))?;
-        if let Some(thread) = created {
-            self.authorize_action(
-                grant,
-                presented_gen,
-                ActionKind::ReadHistory,
-                Some(thread.owner_local_id),
-                false,
-                false,
-                None,
-                false,
-            )
+        let _ = self
+            .authorize_thread_access(grant, presented_gen, thread_id, ActionKind::ReadHistory)
             .await?;
-        } else {
-            let allowed = grant.is_existing_thread_allowed(thread_id);
-            self.authorize_action(
-                grant,
-                presented_gen,
-                ActionKind::ReadHistory,
-                None,
-                true,
-                allowed,
-                None,
-                false,
-            )
-            .await?;
-        }
         session
             .subscribed_threads
             .lock()
@@ -998,6 +1121,13 @@ impl RpcEngine {
                     Ok(Some(g)) => g,
                     _ => return json!({ "ok": false, "error": "grant_not_found" }),
                 };
+                if live_grant.is_local_companion() {
+                    if let Ok(Some(t)) = store.get_thread(&tid) {
+                        if !t.shared {
+                            return json!({ "ok": false, "error": "policy_denied: thread_not_allowed" });
+                        }
+                    }
+                }
                 let tool_is_frozen = frozen_names.iter().any(|n| n == &tool_name);
                 if let Err(err) = engine
                     .authorize_action(
@@ -1093,12 +1223,14 @@ impl RpcEngine {
 
     /// Dispatches a browser user-script event notification through the `local-browser-companion`
     /// Grant and the Lean 4–verified `policy-kernel` (never bypassing `authorize()`).
+    /// Requires the target thread to be either an owner-shared local chat or an explicitly
+    /// exposed pre-existing local thread.
     pub async fn dispatch_companion_notification(
         &self,
         _target_kind: &str,
         thread_id: &str,
-        provider_id: &str,
-        model: &str,
+        _provider_id: &str,
+        _model: &str,
         prompt: &str,
         companion_session: Option<Arc<RpcSessionCtx>>,
     ) -> Result<String, RpcError> {
@@ -1109,201 +1241,49 @@ impl RpcEngine {
         let gen = grant.grant_generation;
         let trimmed_tid = thread_id.trim();
 
-        // 1. If targeting an Aslan-created thread, preserve its full history, native thread ID,
+        let (created_thread, _permit) = self
+            .authorize_thread_access(&grant, gen, trimmed_tid, ActionKind::StartTurn)
+            .await?;
+
+        // 1. Owner-shared local chat: preserve full history, native thread ID,
         //    persisted turn events, and cancellation handle.
-        if !trimmed_tid.is_empty() {
-            if let Some(aslan_thread) = self
-                .store
-                .get_thread(trimmed_tid)
-                .map_err(|e| RpcError::new(-32000, e.to_string()))?
-            {
-                let _permit = self
-                    .authorize_action(
-                        &grant,
-                        gen,
-                        ActionKind::StartTurn,
-                        Some(aslan_thread.owner_local_id),
-                        false,
-                        false,
-                        Some((&aslan_thread.provider_id, &aslan_thread.model)),
-                        false,
-                    )
-                    .await?;
+        if let Some(aslan_thread) = created_thread {
+            let turn_id = format!("notify_{}", uuid::Uuid::new_v4().simple());
+            self.store
+                .insert_turn(
+                    &turn_id,
+                    &aslan_thread.thread_id,
+                    &grant.connection_id,
+                    TurnStatus::Running,
+                )
+                .map_err(|e| RpcError::new(-32000, e.to_string()))?;
 
-                let turn_id = format!("notify_{}", uuid::Uuid::new_v4().simple());
-                self.store
-                    .insert_turn(
-                        &turn_id,
-                        &aslan_thread.thread_id,
-                        &grant.connection_id,
-                        TurnStatus::Running,
-                    )
-                    .map_err(|e| RpcError::new(-32000, e.to_string()))?;
-
-                let stream_tx = if let Some(ref sess) = companion_session {
-                    if sess.is_subscribed(&aslan_thread.thread_id).await {
-                        Some(sess.out_tx.clone())
-                    } else {
-                        None
-                    }
+            let stream_tx = if let Some(ref sess) = companion_session {
+                if sess.is_subscribed(&aslan_thread.thread_id).await {
+                    Some(sess.out_tx.clone())
                 } else {
                     None
-                };
+                }
+            } else {
+                None
+            };
 
-                let started_ev = self
-                    .store
-                    .append_event(
-                        &aslan_thread.thread_id,
-                        &turn_id,
-                        "turn.started",
-                        json!({ "content": prompt }),
-                    )
-                    .map_err(|e| RpcError::new(-32000, e.to_string()))?;
-                self.emit_turn_event(
-                    &grant.connection_id,
+            let started_ev = self
+                .store
+                .append_event(
                     &aslan_thread.thread_id,
-                    &started_ev,
-                    stream_tx.as_ref(),
-                );
-
-                let (cancel_tx, cancel_rx) = watch::channel(false);
-                if let Some(ref sess) = companion_session {
-                    sess.running_turns.lock().await.insert(
-                        turn_id.clone(),
-                        RunningTurn {
-                            cancel_tx,
-                            grant_generation: gen,
-                        },
-                    );
-                    sess.active_turns_counter.fetch_add(1, Ordering::SeqCst);
-                }
-
-                let (frozen_tools, active_session) = if grant.allow_consumer_tools {
-                    if let Some(ref sess) = companion_session {
-                        (sess.consumer_tools.lock().await.clone(), Some(sess.as_ref()))
-                    } else {
-                        (vec![], None)
-                    }
-                } else {
-                    (vec![], None)
-                };
-
-                let history = self
-                    .store
-                    .prior_turns_context(&aslan_thread.thread_id, &turn_id, 16_000);
-                let dispatch_tool = self.make_tool_dispatcher(
-                    grant.connection_id.clone(),
-                    gen,
-                    Some(aslan_thread.owner_local_id),
-                    aslan_thread.thread_id.clone(),
-                    turn_id.clone(),
-                    &frozen_tools,
-                    active_session,
-                    true,
-                );
-                let on_native_thread_id: Option<Arc<dyn Fn(String) + Send + Sync>> = {
-                    let store = self.store.clone();
-                    let tid = aslan_thread.thread_id.clone();
-                    Some(Arc::new(move |native_id: String| {
-                        let _ = store.set_native_thread_id(&tid, &native_id);
-                    }))
-                };
-
-                let turn_state = Arc::new(std::sync::Mutex::new(TurnStatus::Running));
-                let emit: EventEmitFn = {
-                    let engine_emit = self.clone();
-                    let store = self.store.clone();
-                    let cid_emit = grant.connection_id.clone();
-                    let tid = aslan_thread.thread_id.clone();
-                    let tuid = turn_id.clone();
-                    let turn_state = turn_state.clone();
-                    let stream_tx = stream_tx.clone();
-                    Arc::new(move |ev_type: &str, payload: Value| {
-                        let cur = *turn_state.lock().unwrap();
-                        if !matches!(transition_turn(cur, TurnStatus::Running), TurnStatus::Running) {
-                            return;
-                        }
-                        if let Ok(ev) = store.append_event(&tid, &tuid, ev_type, payload) {
-                            engine_emit.emit_turn_event(&cid_emit, &tid, &ev, stream_tx.as_ref());
-                        }
-                    })
-                };
-
-                let run_res = run_provider_turn(TurnRunContext {
-                    provider_id: aslan_thread.provider_id,
-                    model: aslan_thread.model,
-                    prompt: prompt.to_string(),
-                    history,
-                    native_thread_id: aslan_thread.native_thread_id,
-                    workspace_root: aslan_thread.workspace_root.map(Into::into),
-                    on_native_thread_id,
-                    tools: frozen_tools,
-                    dispatch_tool,
-                    emit,
-                    cancel_rx,
-                })
-                .await;
-
-                if let Some(ref sess) = companion_session {
-                    sess.running_turns.lock().await.remove(&turn_id);
-                    sess.active_turns_counter.fetch_sub(1, Ordering::SeqCst);
-                }
-
-                let target_status = match &run_res {
-                    Ok(_) => TurnStatus::Completed,
-                    Err(err) if err.to_string() == "cancelled" => TurnStatus::Cancelled,
-                    Err(_) => TurnStatus::Failed,
-                };
-                let should_emit_terminal = {
-                    let mut st = turn_state.lock().unwrap();
-                    let prev = *st;
-                    let next = transition_turn(prev, target_status);
-                    *st = next;
-                    !turn_is_terminal(prev)
-                        && !matches!(next, TurnStatus::Running)
-                        && next == target_status
-                };
-                let _ = self.store.update_turn_status(&turn_id, target_status);
-                if should_emit_terminal {
-                    let (ev_type, payload) = match &run_res {
-                        Ok(final_text) => ("turn.completed", json!({ "text": final_text })),
-                        Err(err) if err.to_string() == "cancelled" => ("turn.cancelled", json!({})),
-                        Err(err) => ("turn.failed", json!({ "error": err.to_string() })),
-                    };
-                    if let Ok(ev) =
-                        self.store
-                            .append_event(&aslan_thread.thread_id, &turn_id, ev_type, payload)
-                    {
-                        self.emit_turn_event(
-                            &grant.connection_id,
-                            &aslan_thread.thread_id,
-                            &ev,
-                            stream_tx.as_ref(),
-                        );
-                    }
-                }
-
-                return run_res
-                    .map_err(|e| RpcError::new(rpc_error::TURN_EXECUTION_FAILED, e.to_string()));
-            }
-        }
-
-        // 2. Pre-existing local thread (strictly checked against allowlist via policy-kernel).
-        if !trimmed_tid.is_empty() {
-            let allowed = grant.is_existing_thread_allowed(trimmed_tid);
-            let _permit = self
-                .authorize_action(
-                    &grant,
-                    gen,
-                    ActionKind::StartTurn,
-                    None,
-                    true,
-                    allowed,
-                    None,
-                    false,
+                    &turn_id,
+                    "turn.started",
+                    json!({ "content": prompt }),
                 )
-                .await?;
-            let turn_id = format!("notify_{}", uuid::Uuid::new_v4().simple());
+                .map_err(|e| RpcError::new(-32000, e.to_string()))?;
+            self.emit_turn_event(
+                &grant.connection_id,
+                &aslan_thread.thread_id,
+                &started_ev,
+                stream_tx.as_ref(),
+            );
+
             let (cancel_tx, cancel_rx) = watch::channel(false);
             if let Some(ref sess) = companion_session {
                 sess.running_turns.lock().await.insert(
@@ -1315,53 +1295,117 @@ impl RpcEngine {
                 );
                 sess.active_turns_counter.fetch_add(1, Ordering::SeqCst);
             }
-            let res = send_to_existing_thread(trimmed_tid, prompt, cancel_rx).await;
+
+            let (frozen_tools, active_session) = if grant.allow_consumer_tools {
+                if let Some(ref sess) = companion_session {
+                    (sess.consumer_tools.lock().await.clone(), Some(sess.as_ref()))
+                } else {
+                    (vec![], None)
+                }
+            } else {
+                (vec![], None)
+            };
+
+            let history = self
+                .store
+                .prior_turns_context(&aslan_thread.thread_id, &turn_id, 16_000);
+            let dispatch_tool = self.make_tool_dispatcher(
+                grant.connection_id.clone(),
+                gen,
+                Some(aslan_thread.owner_local_id),
+                aslan_thread.thread_id.clone(),
+                turn_id.clone(),
+                &frozen_tools,
+                active_session,
+                true,
+            );
+            let on_native_thread_id: Option<Arc<dyn Fn(String) + Send + Sync>> = {
+                let store = self.store.clone();
+                let tid = aslan_thread.thread_id.clone();
+                Some(Arc::new(move |native_id: String| {
+                    let _ = store.set_native_thread_id(&tid, &native_id);
+                }))
+            };
+
+            let turn_state = Arc::new(std::sync::Mutex::new(TurnStatus::Running));
+            let emit: EventEmitFn = {
+                let engine_emit = self.clone();
+                let store = self.store.clone();
+                let cid_emit = grant.connection_id.clone();
+                let tid = aslan_thread.thread_id.clone();
+                let tuid = turn_id.clone();
+                let turn_state = turn_state.clone();
+                let stream_tx = stream_tx.clone();
+                Arc::new(move |ev_type: &str, payload: Value| {
+                    let cur = *turn_state.lock().unwrap();
+                    if !matches!(transition_turn(cur, TurnStatus::Running), TurnStatus::Running) {
+                        return;
+                    }
+                    if let Ok(ev) = store.append_event(&tid, &tuid, ev_type, payload) {
+                        engine_emit.emit_turn_event(&cid_emit, &tid, &ev, stream_tx.as_ref());
+                    }
+                })
+            };
+
+            let run_res = run_provider_turn(TurnRunContext {
+                provider_id: aslan_thread.provider_id,
+                model: aslan_thread.model,
+                prompt: prompt.to_string(),
+                history,
+                native_thread_id: aslan_thread.native_thread_id,
+                workspace_root: aslan_thread.workspace_root.map(Into::into),
+                on_native_thread_id,
+                tools: frozen_tools,
+                dispatch_tool,
+                emit,
+                cancel_rx,
+            })
+            .await;
+
             if let Some(ref sess) = companion_session {
                 sess.running_turns.lock().await.remove(&turn_id);
                 sess.active_turns_counter.fetch_sub(1, Ordering::SeqCst);
             }
-            return res.map_err(|e| RpcError::new(rpc_error::TURN_EXECUTION_FAILED, e.to_string()));
+
+            let target_status = match &run_res {
+                Ok(_) => TurnStatus::Completed,
+                Err(err) if err.to_string() == "cancelled" => TurnStatus::Cancelled,
+                Err(_) => TurnStatus::Failed,
+            };
+            let should_emit_terminal = {
+                let mut st = turn_state.lock().unwrap();
+                let prev = *st;
+                let next = transition_turn(prev, target_status);
+                *st = next;
+                !turn_is_terminal(prev)
+                    && !matches!(next, TurnStatus::Running)
+                    && next == target_status
+            };
+            let _ = self.store.update_turn_status(&turn_id, target_status);
+            if should_emit_terminal {
+                let (ev_type, payload) = match &run_res {
+                    Ok(final_text) => ("turn.completed", json!({ "text": final_text })),
+                    Err(err) if err.to_string() == "cancelled" => ("turn.cancelled", json!({})),
+                    Err(err) => ("turn.failed", json!({ "error": err.to_string() })),
+                };
+                if let Ok(ev) =
+                    self.store
+                        .append_event(&aslan_thread.thread_id, &turn_id, ev_type, payload)
+                {
+                    self.emit_turn_event(
+                        &grant.connection_id,
+                        &aslan_thread.thread_id,
+                        &ev,
+                        stream_tx.as_ref(),
+                    );
+                }
+            }
+
+            return run_res
+                .map_err(|e| RpcError::new(rpc_error::TURN_EXECUTION_FAILED, e.to_string()));
         }
 
-        // 3. Ephemeral notification turn on a ready provider allowed by the companion grant.
-        let (pid, mid) = if !provider_id.is_empty() && !model.is_empty() {
-            (provider_id.to_string(), model.to_string())
-        } else {
-            let provs = self.filtered_providers_for_grant(&grant).await;
-            let first = provs
-                .into_iter()
-                .find(|p| !p.models.is_empty())
-                .ok_or_else(|| {
-                    RpcError::new(
-                        rpc_error::PROVIDER_OR_MODEL_NOT_ALLOWED,
-                        "no_ready_provider",
-                    )
-                })?;
-            (first.id, first.models[0].id.clone())
-        };
-
-        let _permit = self
-            .authorize_action(
-                &grant,
-                gen,
-                ActionKind::StartTurn,
-                None,
-                false,
-                false,
-                Some((&pid, &mid)),
-                false,
-            )
-            .await?;
-
-        let (frozen_tools, active_session) = if grant.allow_consumer_tools {
-            if let Some(ref sess) = companion_session {
-                (sess.consumer_tools.lock().await.clone(), Some(sess.as_ref()))
-            } else {
-                (vec![], None)
-            }
-        } else {
-            (vec![], None)
-        };
+        // 2. Explicitly exposed pre-existing local thread (already authorized above).
         let turn_id = format!("notify_{}", uuid::Uuid::new_v4().simple());
         let (cancel_tx, cancel_rx) = watch::channel(false);
         if let Some(ref sess) = companion_session {
@@ -1374,39 +1418,11 @@ impl RpcEngine {
             );
             sess.active_turns_counter.fetch_add(1, Ordering::SeqCst);
         }
-
-        let dispatch_tool = self.make_tool_dispatcher(
-            grant.connection_id.clone(),
-            gen,
-            None,
-            "local-companion-notify".to_string(),
-            turn_id.clone(),
-            &frozen_tools,
-            active_session,
-            false,
-        );
-
-        let emit: EventEmitFn = Arc::new(|_, _| {});
-        let res = run_provider_turn(TurnRunContext {
-            provider_id: pid,
-            model: mid,
-            prompt: prompt.to_string(),
-            history: vec![],
-            native_thread_id: None,
-            workspace_root: None,
-            on_native_thread_id: None,
-            tools: frozen_tools,
-            dispatch_tool,
-            emit,
-            cancel_rx,
-        })
-        .await;
-
+        let res = send_to_existing_thread(trimmed_tid, prompt, cancel_rx).await;
         if let Some(ref sess) = companion_session {
             sess.running_turns.lock().await.remove(&turn_id);
             sess.active_turns_counter.fetch_sub(1, Ordering::SeqCst);
         }
-
         res.map_err(|e| RpcError::new(rpc_error::TURN_EXECUTION_FAILED, e.to_string()))
     }
 }
@@ -1530,45 +1546,64 @@ mod tests {
         assert!(!supports_starting_folder(&local, "ollama"));
         assert!(!supports_starting_folder(&remote, "codex"));
 
+        // Local companion cannot call `thread.create` directly; remote cannot set workspaceRoot.
+        assert_eq!(
+            engine
+                .handle_thread_create(
+                    &local,
+                    local.grant_generation,
+                    &json!({"providerId":"codex", "model":"gpt-5.4", "clientRequestId":"denied"}),
+                )
+                .await
+                .unwrap_err()
+                .code,
+            rpc_error::FORBIDDEN
+        );
+        let remote_args = json!({"providerId":"codex", "model":"gpt-5.4", "clientRequestId":"folder", "workspaceRoot":dir});
+        assert!(engine.handle_thread_create(&remote, 1, &remote_args).await.is_err());
+
+        // Owner local chat creation supports optional folder and persists canonical workspace_root.
         let optional = engine
-            .handle_thread_create(
-                &local,
-                local.grant_generation,
-                &json!({"providerId":"codex", "model":"gpt-5.4", "clientRequestId":"optional"}),
-            )
+            .create_owner_local_chat("codex", "gpt-5.4", "Optional Folder", None)
             .await
             .unwrap();
-        assert!(optional["workspaceRoot"].is_null());
+        assert!(optional.workspace_root.is_none());
+        assert!(optional.shared);
 
-        let mut args = json!({"providerId":"codex", "model":"gpt-5.4", "clientRequestId":"folder", "workspaceRoot":dir});
-        assert!(engine.handle_thread_create(&remote, 1, &args).await.is_err());
-        let result = engine.handle_thread_create(&local, local.grant_generation, &args).await.unwrap();
-        let tid = result["threadId"].as_str().unwrap();
-        let saved = engine.store.get_thread(tid).unwrap().unwrap();
+        let blank_folder = engine
+            .create_owner_local_chat("codex", "gpt-5.4", "Blank Folder", Some(&json!("   ")))
+            .await
+            .unwrap();
+        assert!(blank_folder.workspace_root.is_none());
+
+        let with_dir = engine
+            .create_owner_local_chat("codex", "gpt-5.4", "With Dir", Some(&json!(dir)))
+            .await
+            .unwrap();
+        let saved = engine.store.get_thread(&with_dir.thread_id).unwrap().unwrap();
         assert_eq!(
             saved.workspace_root.as_deref(),
             clean_canonical_path(dir.canonicalize().unwrap()).to_str()
         );
-        let other_dir = dir.join("other");
-        std::fs::create_dir(&other_dir).unwrap();
-        args["workspaceRoot"] = json!(&other_dir);
-        assert_eq!(engine.handle_thread_create(&local, local.grant_generation, &args).await.unwrap_err().code, rpc_error::IDEMPOTENCY_CONFLICT);
-        args["clientRequestId"] = json!("invalid");
-        for path in [json!("relative"), json!(dir.join("missing")), json!(false), json!("")] {
-            args["workspaceRoot"] = path;
-            assert!(engine.handle_thread_create(&local, local.grant_generation, &args).await.is_err());
+        assert!(saved.shared);
+
+        for bad_path in [json!("relative"), json!(dir.join("missing")), json!(false)] {
+            assert_eq!(
+                engine
+                    .create_owner_local_chat("codex", "gpt-5.4", "Invalid", Some(&bad_path))
+                    .await
+                    .unwrap_err()
+                    .code,
+                rpc_error::INVALID_PARAMS
+            );
         }
         if let Some(home) = user_home_dir().filter(|p| p.is_dir()) {
             let tilde = engine
-                .handle_thread_create(
-                    &local,
-                    local.grant_generation,
-                    &json!({"providerId":"codex", "model":"gpt-5.4", "clientRequestId":"tilde", "workspaceRoot":"~"}),
-                )
+                .create_owner_local_chat("codex", "gpt-5.4", "Tilde", Some(&json!("~")))
                 .await
                 .unwrap();
             assert_eq!(
-                tilde["workspaceRoot"].as_str(),
+                tilde.workspace_root.as_deref(),
                 clean_canonical_path(home.canonicalize().unwrap()).to_str()
             );
         }
@@ -1956,18 +1991,12 @@ mod tests {
             Arc::new(AtomicU64::new(0)),
         ));
 
-        // Create an Aslan thread owned by local-browser-companion and seed turn 1 history.
+        // Owner creates a shared local chat and seeds turn 1 history.
         let created = engine
-            .handle_request(
-                &companion,
-                companion.grant_generation,
-                "thread.create",
-                &json!({ "providerId": "ollama", "model": "llama3.2", "title": "Notify Thread" }),
-                &session,
-            )
+            .create_owner_local_chat("ollama", "llama3.2", "Notify Thread", None)
             .await
             .unwrap();
-        let tid = created["threadId"].as_str().unwrap().to_string();
+        let tid = created.thread_id.clone();
         store
             .append_event(&tid, "turn_prev", "turn.started", json!({ "content": "Earlier user msg" }))
             .unwrap();
@@ -2038,6 +2067,210 @@ mod tests {
         assert_eq!(f1["params"]["type"], "turn.started");
         assert_eq!(f2["params"]["type"], "text.delta");
         assert_eq!(f3["params"]["type"], "turn.completed");
+
+        // Revoking the chat blocks subsequent companion notifications immediately.
+        store.set_local_chat_shared(&tid, false).unwrap();
+        let revoked_err = engine
+            .dispatch_companion_notification(
+                "aslan",
+                &tid,
+                "",
+                "",
+                "Should be blocked after revoke",
+                Some(session.clone()),
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(revoked_err.code, rpc_error::THREAD_NOT_ALLOWED);
+
+        // Ephemeral notifications without a shared chat or exposed external thread are denied.
+        let ephemeral_err = engine
+            .dispatch_companion_notification(
+                "aslan",
+                "",
+                "ollama",
+                "llama3.2",
+                "Should not run unbound",
+                Some(session.clone()),
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(ephemeral_err.code, rpc_error::THREAD_NOT_ALLOWED);
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn local_companion_enforces_shared_chats_and_preserves_external_and_remote_grants() {
+        let (dir, engine, remote, remote_session) = setup_engine().await;
+        let companion = engine.store().ensure_local_companion_grant().unwrap();
+        let (tx, mut rx) = mpsc::channel::<String>(32);
+        let comp_session = Arc::new(RpcSessionCtx::new(
+            companion.connection_id.clone(),
+            tx,
+            Arc::new(AtomicU64::new(0)),
+        ));
+        engine.register_session(&comp_session).await;
+
+        // 1. Remote consumer still creates, lists, and subscribes to its own thread.
+        let remote_created = engine
+            .handle_request(
+                &remote,
+                remote.grant_generation,
+                "thread.create",
+                &json!({ "providerId": "codex", "model": "gpt-5.4", "title": "Remote Thread", "clientRequestId": "rem-1" }),
+                &remote_session,
+            )
+            .await
+            .unwrap();
+        let remote_tid = remote_created["threadId"].as_str().unwrap().to_string();
+        let remote_list = engine
+            .handle_request(&remote, remote.grant_generation, "thread.list", &json!({}), &remote_session)
+            .await
+            .unwrap();
+        assert_eq!(remote_list["threads"].as_array().unwrap().len(), 1);
+        assert_eq!(remote_list["threads"][0]["threadId"], remote_tid);
+
+        // Local companion cannot access remote consumer's thread (CrossConnection -> FORBIDDEN).
+        for (method, params) in [
+            ("thread.subscribe", json!({ "threadId": remote_tid, "afterSeq": 0 })),
+            ("turn.start", json!({ "threadId": remote_tid, "content": "hi" })),
+            ("turn.cancel", json!({ "threadId": remote_tid, "turnId": "t1" })),
+        ] {
+            let err = engine
+                .handle_request(&companion, companion.grant_generation, method, &params, &comp_session)
+                .await
+                .unwrap_err();
+            assert_eq!(err.code, rpc_error::FORBIDDEN, "expected FORBIDDEN on {method}");
+        }
+
+        // 2. Local companion cannot call `thread.create`.
+        let create_err = engine
+            .handle_request(
+                &companion,
+                companion.grant_generation,
+                "thread.create",
+                &json!({ "providerId": "codex", "model": "gpt-5.4", "title": "Blocked" }),
+                &comp_session,
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(create_err.code, rpc_error::FORBIDDEN);
+
+        // 3. Old private Chrome-created thread (`shared = false`) is hidden and denied across all calls.
+        let old_tid = "thr_legacy_private";
+        engine
+            .store()
+            .insert_thread(&StoredThread {
+                thread_id: old_tid.into(),
+                owner_local_id: companion.local_id,
+                connection_id: LOCAL_COMPANION_CONNECTION_ID.into(),
+                provider_id: "codex".into(),
+                model: "gpt-5.4".into(),
+                title: "Legacy Private".into(),
+                created_at: now_ms(),
+                native_thread_id: None,
+                workspace_root: None,
+                shared: false,
+            })
+            .unwrap();
+        let list0 = engine
+            .handle_request(&companion, companion.grant_generation, "thread.list", &json!({}), &comp_session)
+            .await
+            .unwrap();
+        assert!(list0["threads"].as_array().unwrap().is_empty());
+        for (method, params) in [
+            ("thread.subscribe", json!({ "threadId": old_tid, "afterSeq": 0 })),
+            ("turn.start", json!({ "threadId": old_tid, "content": "hi" })),
+            ("turn.cancel", json!({ "threadId": old_tid, "turnId": "t1" })),
+        ] {
+            let err = engine
+                .handle_request(&companion, companion.grant_generation, method, &params, &comp_session)
+                .await
+                .unwrap_err();
+            assert_eq!(err.code, rpc_error::THREAD_NOT_ALLOWED, "expected THREAD_NOT_ALLOWED on {method}");
+        }
+
+        // Even adding the local thread ID to `ext_allowed_threads` cannot bypass `threads.shared`.
+        engine.store().allow_ext_thread(old_tid).unwrap();
+        let companion = engine.store().ensure_local_companion_grant().unwrap();
+        let bypass_err = engine
+            .handle_request(
+                &companion,
+                companion.grant_generation,
+                "thread.subscribe",
+                &json!({ "threadId": old_tid, "afterSeq": 0 }),
+                &comp_session,
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(bypass_err.code, rpc_error::THREAD_NOT_ALLOWED);
+
+        // 4. Owner shares the old thread -> visible, subscribable, cancellable.
+        engine.store().set_local_chat_shared(old_tid, true).unwrap();
+        let list1 = engine
+            .handle_request(&companion, companion.grant_generation, "thread.list", &json!({}), &comp_session)
+            .await
+            .unwrap();
+        assert_eq!(list1["threads"].as_array().unwrap().len(), 1);
+        assert_eq!(list1["threads"][0]["threadId"], old_tid);
+        let sub1 = engine
+            .handle_request(
+                &companion,
+                companion.grant_generation,
+                "thread.subscribe",
+                &json!({ "threadId": old_tid, "afterSeq": 0 }),
+                &comp_session,
+            )
+            .await
+            .unwrap();
+        assert_eq!(sub1["subscribed"], true);
+
+        // 5. Owner revokes -> generation bumped, event fan-out suppressed, tool dispatch denied, all calls denied.
+        let prev_gen = companion.grant_generation;
+        engine.store().set_local_chat_shared(old_tid, false).unwrap();
+        let companion = engine.store().ensure_local_companion_grant().unwrap();
+        assert_eq!(companion.grant_generation, prev_gen + 1);
+
+        let ev = engine
+            .store()
+            .append_event(old_tid, "turn_x", "text.delta", json!({ "delta": "secret" }))
+            .unwrap();
+        engine.emit_turn_event(LOCAL_COMPANION_CONNECTION_ID, old_tid, &ev, Some(&comp_session.out_tx));
+        assert!(rx.try_recv().is_err(), "revoked chat events must never be emitted to companion");
+
+        let tools = vec![ToolSpec {
+            name: "browser_list_tabs".into(),
+            description: "List".into(),
+            access: "read".into(),
+            input_schema: json!({}),
+        }];
+        let tool_disp = engine.make_tool_dispatcher(
+            LOCAL_COMPANION_CONNECTION_ID.into(),
+            companion.grant_generation,
+            Some(companion.local_id),
+            old_tid.into(),
+            "turn_x".into(),
+            &tools,
+            Some(comp_session.as_ref()),
+            false,
+        );
+        let tool_res = (tool_disp)("browser_list_tabs".into(), json!({})).await;
+        assert_eq!(tool_res["ok"], false);
+        assert!(tool_res["error"].as_str().unwrap().contains("thread_not_allowed"));
+
+        // 6. Explicit external thread grant still works independently.
+        engine.store().allow_ext_thread("ext-native-42").unwrap();
+        let companion = engine.store().ensure_local_companion_grant().unwrap();
+        let ext_ok = engine
+            .authorize_thread_access(
+                &companion,
+                companion.grant_generation,
+                "ext-native-42",
+                ActionKind::StartTurn,
+            )
+            .await;
+        assert!(ext_ok.is_ok());
 
         let _ = std::fs::remove_dir_all(&dir);
     }

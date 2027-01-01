@@ -186,6 +186,22 @@
       border: 1px solid var(--border);
       border-radius: var(--radius);
       padding: 18px 20px;
+      scroll-margin-top: 76px;
+      transition: border-color 0.25s ease, box-shadow 0.25s ease;
+    }
+    section.panel.panel-highlight {
+      border-color: rgba(245, 158, 11, 0.55);
+      box-shadow: 0 0 0 3px var(--accent-soft);
+    }
+    a { color: #fcd34d; }
+    a:hover { color: #fde68a; }
+    code {
+      font-family: var(--mono);
+      font-size: 12px;
+      padding: 1px 5px;
+      border-radius: 5px;
+      background: rgba(148, 163, 184, 0.12);
+      color: var(--fg);
     }
     .panel-head {
       display: flex;
@@ -510,7 +526,190 @@
     #chromeHelp p, #chromeFeedback { margin: 10px 0; }
     #manualChromeLink { width: 100%; }
     #chromeDevices:not(:empty) { margin: 16px 0 8px; }
-    @media (max-width: 540px) { #connectChrome { width: 100%; } }
+
+    /* Chats for Chrome */
+    .mode-tabs {
+      display: inline-flex;
+      gap: 4px;
+      padding: 4px;
+      border-radius: 10px;
+      background: #0b0f17;
+      border: 1px solid var(--border);
+      margin-bottom: 14px;
+    }
+    .mode-tab {
+      background: transparent;
+      border: 1px solid transparent;
+      color: var(--fg-dim);
+      padding: 7px 14px;
+      border-radius: 7px;
+      font-size: 13px;
+      font-weight: 550;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+    }
+    .mode-tab:hover:not(:disabled) {
+      background: rgba(148, 163, 184, 0.08);
+      border-color: transparent;
+      color: var(--fg);
+    }
+    .mode-tab[aria-selected="true"] {
+      background: var(--surface-2);
+      border-color: var(--border-strong);
+      color: var(--fg);
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+    }
+    .chats-action-card {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: #0e131c;
+      padding: 15px 16px;
+      margin-bottom: 16px;
+    }
+    .chat-form {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .chat-form-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 12px;
+    }
+    .chat-form-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      padding-top: 2px;
+    }
+    .field-hint {
+      font-size: 11.5px;
+      color: var(--fg-muted);
+    }
+    .inline-alert {
+      padding: 10px 12px;
+      border-radius: var(--radius-sm);
+      border: 1px solid rgba(239, 68, 68, 0.35);
+      background: var(--danger-soft);
+      color: #fecaca;
+      font-size: 12.5px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .inline-alert.warn {
+      border-color: rgba(245, 158, 11, 0.35);
+      background: var(--accent-soft);
+      color: #fde68a;
+    }
+    .thread-filter-bar {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+    .thread-filter-bar select { width: auto; min-width: 148px; flex: 0 0 auto; }
+    .thread-filter-bar input[type="search"] { flex: 1 1 200px; }
+    .subsection {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .subsection + .subsection {
+      margin-top: 16px;
+      padding-top: 16px;
+      border-top: 1px solid var(--border);
+    }
+    .subsection-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .subsection-title {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--fg);
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+    }
+    .chat-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .chat-list:empty { display: none; }
+    #chatsHeading:focus { outline: none; }
+    #chatsHeading:focus-visible { outline: 2px solid rgba(245, 158, 11, 0.7); outline-offset: 3px; border-radius: 6px; }
+    .chat-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 11px 13px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+      background: rgba(255, 255, 255, 0.015);
+      flex-wrap: wrap;
+    }
+    .chat-row.shared {
+      border-color: rgba(34, 197, 94, 0.25);
+      background: rgba(34, 197, 94, 0.045);
+    }
+    .chat-row-main {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      min-width: 200px;
+      flex: 1;
+    }
+    .chat-row-title {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      flex-wrap: wrap;
+      font-size: 13.5px;
+      font-weight: 600;
+      color: var(--fg);
+    }
+    .auth-notice {
+      border: 1px solid rgba(245, 158, 11, 0.38);
+      background: rgba(245, 158, 11, 0.08);
+      border-radius: 10px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .auth-notice h3 {
+      margin: 0;
+      font-size: 14.5px;
+      font-weight: 650;
+      color: #fde68a;
+    }
+    .auth-notice p {
+      margin: 0;
+      font-size: 13px;
+      color: var(--fg);
+    }
+    .status-dot.warn {
+      background: var(--accent);
+      box-shadow: 0 0 8px rgba(245, 158, 11, 0.65);
+    }
+    @media (max-width: 540px) {
+      #connectChrome { width: 100%; }
+      .mode-tabs { display: flex; width: 100%; }
+      .mode-tab { flex: 1; justify-content: center; }
+      #createChatBtn { width: 100%; }
+      .thread-filter-bar select { width: 100%; }
+    }
     [hidden] { display: none !important; }
   </style>
 </head>
@@ -531,6 +730,21 @@
   </header>
 
   <main>
+    <section id="authNotice" class="panel" aria-labelledby="authNoticeHeading" hidden>
+      <div class="auth-notice">
+        <h3 id="authNoticeHeading">Open a signed-in control panel from your computer</h3>
+        <p>This tab doesn’t have an active local control panel session. For your privacy, Chrome never puts sign-in credentials in a link.</p>
+        <p class="sub">Run this command in your terminal to open a private, signed-in tab:</p>
+        <div class="cmd-box">
+          <span>aslan service open</span>
+          <button id="copyServiceOpenTop" class="sm" type="button">Copy</button>
+        </div>
+        <div class="actions">
+          <button id="retryAuthTop" class="sm primary" type="button">Check again</button>
+        </div>
+      </div>
+    </section>
+
     <section id="chromeSetup" class="panel" aria-labelledby="chromeHeading">
       <div class="panel-head">
         <div class="panel-title-group" role="status">
@@ -551,6 +765,103 @@
       <span class="sub" id="chromePermissions" hidden>Paired browsers share the Aslan Browser Companion permissions. Revoke a browser to end its access.</span>
     </section>
 
+    <!-- CHATS FOR CHROME (Primary Owner Chat Management under Chrome Setup) -->
+    <section id="chats" class="panel" aria-labelledby="chatsHeading">
+      <div class="panel-head">
+        <div class="panel-title-group">
+          <h2 id="chatsHeading" tabindex="-1">Chats for Chrome <span id="chatsSharedSummary" class="pill ok">0 shared</span></h2>
+          <span class="sub">Chrome can read and reply in the chats you share here.</span>
+        </div>
+        <span id="extThreadsSummary" class="pill" hidden>0 existing shared</span>
+      </div>
+
+      <div id="chatsAuthGate" class="auth-notice" hidden>
+        <h3>Sign in to manage Chats for Chrome</h3>
+        <p>Chrome opened this page without credentials to keep your control panel private.</p>
+        <p class="sub">Run <code>aslan service open</code> in your terminal to open a signed-in control panel, then come back to Chats for Chrome.</p>
+        <div class="cmd-box">
+          <span>aslan service open</span>
+          <button id="copyServiceOpenChats" class="sm" type="button">Copy</button>
+        </div>
+        <div class="actions">
+          <button id="retryAuthChats" class="sm primary" type="button">Check again</button>
+        </div>
+      </div>
+
+      <div id="chatsContent">
+        <div id="chatsLoadError" class="inline-alert" hidden>
+          <span id="chatsLoadErrorText">Could not load Chrome chats right now.</span>
+          <button id="retryChatsBtn" class="sm" type="button">Retry</button>
+        </div>
+
+        <div class="mode-tabs" role="tablist" aria-label="Add or share a chat for Chrome">
+          <button id="tabNewChat" class="mode-tab" type="button" role="tab" aria-selected="true" aria-controls="newChatPanel">New chat</button>
+          <button id="tabShareExisting" class="mode-tab" type="button" role="tab" aria-selected="false" aria-controls="shareExistingPanel">Share existing chat</button>
+        </div>
+
+        <div class="chats-action-card">
+          <!-- Tab 1: New chat -->
+          <div id="newChatPanel" role="tabpanel" aria-labelledby="tabNewChat">
+            <div id="chatModelsEmpty" class="empty" hidden></div>
+            <form id="newChatForm" class="chat-form">
+              <div class="chat-form-grid">
+                <div class="field">
+                  <label class="field-label" for="chatModelSelect">AI &amp; model</label>
+                  <select id="chatModelSelect" name="model"></select>
+                </div>
+                <div class="field">
+                  <label class="field-label" for="chatTitleInput">Chat name <span style="color:var(--fg-muted);font-weight:400;">(optional)</span></label>
+                  <input id="chatTitleInput" type="text" placeholder="e.g. Trip research, Inbox helper…" autocomplete="off" />
+                </div>
+              </div>
+              <div id="chatFolderField" class="field" hidden>
+                <label class="field-label" for="chatFolderInput">Start folder <span style="color:var(--fg-muted);font-weight:400;">(optional)</span></label>
+                <input id="chatFolderInput" type="text" placeholder="e.g. ~/Documents/project" autocomplete="off" />
+                <span class="field-hint">Optional folder on this computer for this chat to work in. Leave blank to start without a folder.</span>
+              </div>
+              <div id="createChatError" class="inline-alert" hidden></div>
+              <div class="chat-form-footer">
+                <span class="sub">All paired browsers can use this chat.</span>
+                <button id="createChatBtn" class="primary" type="submit">Create and share</button>
+              </div>
+            </form>
+          </div>
+
+          <!-- Tab 2: Share existing chat -->
+          <div id="shareExistingPanel" role="tabpanel" aria-labelledby="tabShareExisting" hidden>
+            <div class="thread-picker-box">
+              <span class="sub">Pick a past conversation from your local AI apps. Unselected chats stay private on your computer.</span>
+              <div class="thread-filter-bar">
+                <select id="threadHarness" aria-label="Filter by app"><option value="">All apps</option></select>
+                <input id="threadSearch" type="search" placeholder="Search your local chats by title, app, or folder…" autocomplete="off" />
+                <button id="browseThreadsBtn" class="sm" type="button">Hide list</button>
+              </div>
+              <div id="threadPickerResults" class="picker-results"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Shared with Chrome list (dedicated + shared existing native threads) -->
+        <div class="subsection">
+          <div class="subsection-head">
+            <span class="subsection-title">Shared with Chrome <span id="sharedListCount" class="pill ok">0</span></span>
+          </div>
+          <div id="sharedChatsEmpty" class="empty" hidden>No chats are shared with Chrome yet. Start a new chat above or share an existing chat from this computer.</div>
+          <div id="dedicatedSharedList" class="chat-list"></div>
+          <div id="exposedThreadsList" class="chat-list"></div>
+        </div>
+
+        <!-- Previously created / unshared local chats -->
+        <div id="unsharedChatsSection" class="subsection" hidden>
+          <div class="subsection-head">
+            <span class="subsection-title">Private chats <span id="unsharedListCount" class="pill">0</span></span>
+            <span class="sub">Share a chat to use it in Chrome.</span>
+          </div>
+          <div id="unsharedChatsList" class="chat-list"></div>
+        </div>
+      </div>
+    </section>
+
     <!-- Quick Pair Consumer Drawer (hidden until clicked) -->
     <section id="pairDrawer" class="pair-drawer" hidden>
       <div class="panel-head" style="margin-bottom:0">
@@ -567,8 +878,8 @@
       <div id="inspectOut" class="sub" hidden></div>
     </section>
 
-    <!-- 1. ACTIVE CONNECTIONS (Most Actionable — Top of Page) -->
-    <section class="panel">
+    <!-- 1. ACTIVE CONNECTIONS -->
+    <section class="panel" data-auth-section>
       <div class="panel-head">
         <div class="panel-title-group">
           <h2>Active Connections <span id="activeCountPill" class="pill">0</span></h2>
@@ -585,25 +896,8 @@
       </details>
     </section>
 
-    <!-- 2. EXPOSED EXISTING THREADS (Clean Allowlist + Search-to-Add) -->
-    <section class="panel">
-      <div class="panel-head">
-        <div class="panel-title-group">
-          <h2>Exposed Existing Threads <span id="extThreadsSummary" class="pill ok">0 exposed</span></h2>
-          <span class="sub">Chrome can continue only the conversations you share here. Sharing a model keeps its past chats private.</span>
-        </div>
-        <button id="browseThreadsBtn" class="sm">Browse all</button>
-      </div>
-      <div id="exposedThreadsList" class="exposed-chips"></div>
-      <div class="thread-picker-box">
-        <select id="threadHarness" aria-label="Filter by harness"><option value="">All harnesses</option></select>
-        <input id="threadSearch" type="search" placeholder="Search existing local threads to expose…" autocomplete="off" />
-        <div id="threadPickerResults" class="picker-results" hidden></div>
-      </div>
-    </section>
-
-    <!-- 3. LOCAL PROVIDERS (Compact & Expandable — Out of the Way) -->
-    <section class="panel">
+    <!-- 2. LOCAL PROVIDERS (Compact & Expandable — Out of the Way) -->
+    <section class="panel" data-auth-section>
       <div class="panel-head">
         <div class="panel-title-group">
           <h2>Local Providers <span id="providersSummary" class="pill">0 ready</span></h2>
@@ -621,10 +915,20 @@
     let overviewData = null;
     let existingThreads = [];
     let allowedThreadSet = new Set();
+    let controlChats = [];
+    let controlChatModels = [];
+    let controlChatsLoaded = false;
+    let controlChatsError = null;
+    let controlModelsSignature = "";
+    let activeChatsTab = "new";
+    let creatingChat = false;
+    let busyChatIds = new Set();
+    let authRequired = false;
     let openEditorId = null;
     let expandedProviderIds = new Set();
-    let browseThreadsOpen = false;
+    let browseThreadsOpen = true;
     let toastTimer = null;
+    let hashHighlightTimer = null;
 
     function el(tag, attrs = {}, ...children) {
       const node = document.createElement(tag);
@@ -651,14 +955,92 @@
       toastTimer = setTimeout(() => { t.hidden = true; }, 2600);
     }
 
+    function setAuthRequired(required) {
+      const next = Boolean(required);
+      const changed = next !== authRequired;
+      const onChatsHash = window.location.hash.toLowerCase() === "#chats";
+      authRequired = next;
+      document.getElementById("authNotice").hidden = !authRequired || onChatsHash;
+      document.getElementById("chatsAuthGate").hidden = !authRequired;
+      document.getElementById("chatsContent").hidden = authRequired;
+      document.getElementById("chatsSharedSummary").hidden = authRequired;
+      document.getElementById("pairToggleBtn").hidden = authRequired;
+      for (const sec of document.querySelectorAll("[data-auth-section]")) {
+        sec.hidden = authRequired;
+      }
+      if (authRequired) {
+        document.getElementById("pauseAllBtn").hidden = true;
+        document.getElementById("pairDrawer").hidden = true;
+        const meta = document.getElementById("meta");
+        meta.replaceChildren(
+          el("span", { class: "status-dot warn" }),
+          el("span", {}, "Sign-in required"),
+        );
+        if (changed && onChatsHash) {
+          focusChatsFromHash(false);
+        }
+      }
+    }
+
+    async function copyCommandText(cmd, successMsg) {
+      try {
+        await navigator.clipboard.writeText(cmd);
+        showToast(successMsg || "Copied command");
+      } catch {
+        showToast(`Run in terminal: ${cmd}`, "ok");
+      }
+    }
+
     async function api(path, method = "GET", body) {
-      const res = await fetch(path, {
-        method,
-        credentials: "same-origin",
-        headers: body ? { "Content-Type": "application/json" } : {},
-        ...(body ? { body: JSON.stringify(body) } : {}),
-      });
-      return res.json();
+      let res;
+      try {
+        res = await fetch(path, {
+          method,
+          credentials: "same-origin",
+          headers: body ? { "Content-Type": "application/json" } : {},
+          ...(body ? { body: JSON.stringify(body) } : {}),
+        });
+      } catch {
+        return { ok: false, status: 0, error: "Could not reach Aslan on this computer." };
+      }
+      let data = null;
+      try {
+        data = await res.json();
+      } catch {}
+      if (res.status === 401) {
+        setAuthRequired(true);
+        return {
+          ok: false,
+          status: 401,
+          unauthorized: true,
+          error: (data && data.error) || "unauthorized",
+        };
+      }
+      if (res.ok && authRequired) {
+        setAuthRequired(false);
+      }
+      if (!data || typeof data !== "object") {
+        return { ok: false, status: res.status, error: `Request failed (${res.status})` };
+      }
+      return { ...data, status: res.status };
+    }
+
+    function focusChatsFromHash(smooth = true) {
+      const onChatsHash = window.location.hash.toLowerCase() === "#chats";
+      if (authRequired) {
+        document.getElementById("authNotice").hidden = onChatsHash;
+      }
+      if (!onChatsHash) return;
+      const section = document.getElementById("chats");
+      const heading = document.getElementById("chatsHeading");
+      if (!section) return;
+      section.scrollIntoView({ behavior: smooth ? "smooth" : "auto", block: "start" });
+      section.classList.add("panel-highlight");
+      clearTimeout(hashHighlightTimer);
+      hashHighlightTimer = setTimeout(() => section.classList.remove("panel-highlight"), 2200);
+      if (heading) {
+        try { heading.focus({ preventScroll: true }); } catch {}
+      }
     }
 
     function tierPill(tier) {
@@ -735,11 +1117,12 @@
               ? el("span", { class: "pill ok" }, "Online")
               : el("span", { class: "pill" }, "Offline");
 
+        const totalShared = getTotalSharedCount();
         const subtitleParts = [
           isLocal ? "Chrome extension (/aslan/ws)" : g.origin,
           !isLocal && g.account_subject ? g.account_subject : null,
           `${provCount} · ${modelSummary}`,
-          isLocal ? `${allowedThreadSet.size} exposed thread${allowedThreadSet.size === 1 ? "" : "s"}` : null,
+          isLocal ? `${totalShared} shared chat${totalShared === 1 ? "" : "s"}` : null,
         ].filter(Boolean);
 
         const rowActions = el("div", { class: "actions" },
@@ -858,7 +1241,7 @@
               if (res.ok) {
                 openEditorId = null;
                 showToast(`Updated policy for ${g.app_name}`);
-                await loadOverview();
+                await Promise.all([loadOverview(), loadChats()]);
               } else {
                 showToast(res.error || "Failed to update policy", "err");
               }
@@ -935,22 +1318,297 @@
         const res = await api("/api/control/ext-threads", "POST", { allowedThreads: Array.from(next) });
         if (!res.ok) throw new Error();
         allowedThreadSet = new Set(res.allowedThreads || []);
+        renderChats();
         renderExposedThreads();
         renderConnections();
         return true;
       } catch {
-        showToast("Could not save thread access. Refresh and try again.");
+        showToast("Could not update shared chat access. Refresh and try again.", "err");
         return false;
       }
     }
 
     const harnessFilter = document.getElementById("threadHarness");
-    const harnessNames = { codex: "Codex", claude: "Claude Code", pi: "Pi", agy: "Antigravity", t3: "T3 Code" };
-    const threadHarness = t => t.providerId.split(":")[0];
+    const harnessNames = { codex: "Codex", claude: "Claude Code", pi: "Pi", agy: "Antigravity", t3: "T3 Code", ollama: "Ollama" };
+    const threadHarness = t => (t.providerId || "").split(":")[0];
+
+    function providerDisplayName(providerId, fallbackLabel) {
+      if (fallbackLabel) return fallbackLabel;
+      const providers = (overviewData && overviewData.providers) || [];
+      const exact = providers.find((p) => p.info && p.info.id === providerId);
+      if (exact && exact.info && exact.info.displayName) return exact.info.displayName;
+      const base = (providerId || "").split(":")[0];
+      return harnessNames[base] || providerId || "Local AI";
+    }
+
+    function modelDisplayName(providerId, modelId, fallbackLabel) {
+      if (fallbackLabel) return fallbackLabel;
+      const providers = (overviewData && overviewData.providers) || [];
+      const exact = providers.find((p) => p.info && p.info.id === providerId);
+      if (exact && exact.info && Array.isArray(exact.info.models)) {
+        const found = exact.info.models.find((m) => m.id === modelId);
+        if (found && found.label) return found.label;
+      }
+      return modelId || "";
+    }
+
+    function shortDate(value) {
+      if (!value) return "";
+      if (typeof value === "string") return value.slice(0, 10);
+      if (typeof value === "number" && Number.isFinite(value)) {
+        try { return new Date(value).toLocaleDateString(); } catch { return ""; }
+      }
+      return "";
+    }
+
+    function getDedicatedIdSet() {
+      return new Set(controlChats.map((c) => c.id));
+    }
+
+    function getSharedExistingIds() {
+      const dedicatedIds = getDedicatedIdSet();
+      return Array.from(allowedThreadSet).filter((id) => !dedicatedIds.has(id));
+    }
+
+    function getTotalSharedCount() {
+      const sharedDedicated = controlChats.filter((c) => Boolean(c.shared)).length;
+      return sharedDedicated + getSharedExistingIds().length;
+    }
+
+    function setChatsTab(tab) {
+      activeChatsTab = tab === "existing" ? "existing" : "new";
+      const isNew = activeChatsTab === "new";
+      document.getElementById("tabNewChat").setAttribute("aria-selected", String(isNew));
+      document.getElementById("tabShareExisting").setAttribute("aria-selected", String(!isNew));
+      document.getElementById("newChatPanel").hidden = !isNew;
+      document.getElementById("shareExistingPanel").hidden = isNew;
+      if (!isNew) {
+        renderExposedThreads();
+      }
+    }
+
+    function modelOptionKey(m) {
+      return `${m.providerId}\u0000${m.model}`;
+    }
+
+    function getSelectedChatModel() {
+      const select = document.getElementById("chatModelSelect");
+      if (!select) return null;
+      const val = select.value;
+      return controlChatModels.find((m) => modelOptionKey(m) === val) || null;
+    }
+
+    function syncStartFolderVisibility() {
+      const selected = getSelectedChatModel();
+      const folderField = document.getElementById("chatFolderField");
+      if (!folderField) return;
+      folderField.hidden = !(selected && Boolean(selected.supportsFolder));
+    }
+
+    function openChromePermissionsEditor() {
+      openEditorId = "local-browser-companion";
+      renderConnections();
+      const connSection = document.getElementById("activeConnections");
+      if (connSection) connSection.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+
+    function renderChatModels() {
+      const form = document.getElementById("newChatForm");
+      const emptyBox = document.getElementById("chatModelsEmpty");
+      const select = document.getElementById("chatModelSelect");
+      const createBtn = document.getElementById("createChatBtn");
+
+      if (!controlChatsLoaded && !controlChatsError) {
+        form.hidden = false;
+        emptyBox.hidden = true;
+        if (!select.options.length) {
+          select.replaceChildren(el("option", { value: "" }, "Loading available AI models…"));
+        }
+        select.disabled = true;
+        createBtn.disabled = true;
+        document.getElementById("chatFolderField").hidden = true;
+        return;
+      }
+
+      if (!controlChatModels.length) {
+        form.hidden = true;
+        emptyBox.hidden = false;
+        emptyBox.replaceChildren();
+        const readyProviders = ((overviewData && overviewData.providers) || []).filter(
+          (p) => p.ready && (p.info.models || []).length > 0,
+        );
+        if (controlChatsError) {
+          emptyBox.append(el("span", {}, "Could not load available AI models right now. Click Retry above to try again."));
+        } else if (readyProviders.length > 0) {
+          emptyBox.append(
+            el("div", { style: "margin-bottom:10px;" },
+              "No AI models are allowed for Chrome yet. Allow at least one provider under Aslan Browser Companion to start a new chat here."),
+            el("button", {
+              class: "sm primary",
+              type: "button",
+              onClick: openChromePermissionsEditor,
+            }, "Choose allowed models"),
+          );
+        } else {
+          emptyBox.append(
+            el("span", {}, "No local AI models are ready yet. Install Ollama or sign in to a local AI app under Local Providers below, then click Refresh."),
+          );
+        }
+        return;
+      }
+
+      form.hidden = false;
+      emptyBox.hidden = true;
+      select.disabled = creatingChat;
+      createBtn.disabled = creatingChat;
+
+      const enriched = controlChatModels.map((m) => ({
+        ...m,
+        key: modelOptionKey(m),
+        pLabel: providerDisplayName(m.providerId, m.providerLabel || m.providerName || m.displayName),
+        mLabel: modelDisplayName(m.providerId, m.model, m.label || m.modelLabel),
+      }));
+      const sig = JSON.stringify(enriched.map((m) => [m.key, m.pLabel, m.mLabel, Boolean(m.supportsFolder)]));
+      if (sig !== controlModelsSignature) {
+        const prev = select.value;
+        controlModelsSignature = sig;
+        select.replaceChildren();
+        const byProvider = new Map();
+        for (const m of enriched) {
+          if (!byProvider.has(m.providerId)) byProvider.set(m.providerId, { label: m.pLabel, items: [] });
+          byProvider.get(m.providerId).items.push(m);
+        }
+        if (byProvider.size > 1) {
+          for (const group of byProvider.values()) {
+            const optgroup = el("optgroup", { label: group.label });
+            for (const m of group.items) {
+              optgroup.append(el("option", { value: m.key }, `${m.pLabel} — ${m.mLabel}`));
+            }
+            select.append(optgroup);
+          }
+        } else {
+          for (const m of enriched) {
+            select.append(el("option", { value: m.key }, `${m.pLabel} — ${m.mLabel}`));
+          }
+        }
+        if (prev && enriched.some((m) => m.key === prev)) {
+          select.value = prev;
+        } else if (enriched.length) {
+          select.value = enriched[0].key;
+        }
+      }
+      syncStartFolderVisibility();
+    }
+
+    function chatMeta(c) {
+      const pName = providerDisplayName(c.providerId, c.providerLabel || c.providerName);
+      const mName = modelDisplayName(c.providerId, c.model, c.modelLabel || c.label);
+      const folder = c.workspaceRoot || c.workspace_root || "";
+      const date = shortDate(c.updatedAt || c.updated_at || c.createdAt || c.created_at);
+      return [pName, mName, folder, date].filter(Boolean).join(" · ");
+    }
+
+    async function toggleDedicatedChatShare(chat, share) {
+      if (busyChatIds.has(chat.id)) return;
+      busyChatIds.add(chat.id);
+      renderChats();
+      try {
+        const res = await api("/api/control/chats", "POST", {
+          action: share ? "share" : "revoke",
+          id: chat.id,
+        });
+        if (!res.ok) {
+          if (!res.unauthorized) {
+            showToast(res.error || "Could not update chat sharing. Refresh and try again.", "err");
+          }
+          return;
+        }
+        if (Array.isArray(res.chats)) controlChats = res.chats;
+        if (Array.isArray(res.models)) controlChatModels = res.models;
+        await Promise.all([loadChats(), allowedThreadSet.has(chat.id) ? loadExistingThreads() : Promise.resolve()]);
+        renderConnections();
+        const label = chat.title || "chat";
+        showToast(share ? `Re-shared "${label}" with Chrome` : `Unshared "${label}" from Chrome`);
+      } finally {
+        busyChatIds.delete(chat.id);
+        renderChats();
+      }
+    }
+
+    function updateSharedSummaryCounters() {
+      const sharedExisting = getSharedExistingIds();
+      const totalShared = getTotalSharedCount();
+      document.getElementById("chatsSharedSummary").textContent = `${totalShared} shared`;
+      document.getElementById("sharedListCount").textContent = String(totalShared);
+      document.getElementById("extThreadsSummary").textContent = `${sharedExisting.length} existing shared`;
+      document.getElementById("sharedChatsEmpty").hidden = totalShared > 0;
+    }
+
+    function renderChats() {
+      const errBanner = document.getElementById("chatsLoadError");
+      errBanner.hidden = !controlChatsError;
+      if (controlChatsError) {
+        document.getElementById("chatsLoadErrorText").textContent = controlChatsError;
+      }
+
+      renderChatModels();
+
+      const sharedDedicatedBox = document.getElementById("dedicatedSharedList");
+      const unsharedSection = document.getElementById("unsharedChatsSection");
+      const unsharedBox = document.getElementById("unsharedChatsList");
+      sharedDedicatedBox.replaceChildren();
+      unsharedBox.replaceChildren();
+
+      const sharedDedicated = controlChats.filter((c) => Boolean(c.shared));
+      const unsharedDedicated = controlChats.filter((c) => !c.shared);
+
+      for (const chat of sharedDedicated) {
+        const busy = busyChatIds.has(chat.id);
+        const title = chat.title || "Untitled chat";
+        sharedDedicatedBox.append(el("div", { class: "chat-row shared" },
+          el("div", { class: "chat-row-main" },
+            el("div", { class: "chat-row-title" },
+              el("span", {}, title),
+            ),
+            el("div", { class: "sub" }, chatMeta(chat)),
+          ),
+          el("button", {
+            class: "danger sm",
+            type: "button",
+            disabled: busy,
+            onClick: () => toggleDedicatedChatShare(chat, false),
+          }, busy ? "Updating…" : "Unshare"),
+        ));
+      }
+
+      unsharedSection.hidden = unsharedDedicated.length === 0;
+      document.getElementById("unsharedListCount").textContent = String(unsharedDedicated.length);
+      for (const chat of unsharedDedicated) {
+        const busy = busyChatIds.has(chat.id);
+        const title = chat.title || "Untitled chat";
+        unsharedBox.append(el("div", { class: "chat-row" },
+          el("div", { class: "chat-row-main" },
+            el("div", { class: "chat-row-title" },
+              el("span", {}, title),
+            ),
+            el("div", { class: "sub" }, chatMeta(chat)),
+          ),
+          el("button", {
+            class: "sm",
+            type: "button",
+            disabled: busy,
+            onClick: () => toggleDedicatedChatShare(chat, true),
+          }, busy ? "Updating…" : "Share"),
+        ));
+      }
+
+      updateSharedSummaryCounters();
+    }
+
     function threadMeta(t) {
       const harness = threadHarness(t);
-      return [harnessNames[harness] || harness, t.providerId.split(":").slice(1).join(":"),
-        t.model, t.workspaceRoot || t.projectTitle, t.updatedAt?.slice(0, 10), t.id.slice(-8),
+      return [harnessNames[harness] || harness, (t.providerId || "").split(":").slice(1).join(":"),
+        t.model, t.workspaceRoot || t.projectTitle, shortDate(t.updatedAt),
         t.isolationTier === "controls_host" ? "May use local files and commands" : ""].filter(Boolean).join(" · ");
     }
     let threadLimit = 40;
@@ -958,48 +1616,57 @@
       const exposedBox = document.getElementById("exposedThreadsList");
       const pickerBox = document.getElementById("threadPickerResults");
       const query = (document.getElementById("threadSearch").value || "").trim().toLowerCase();
+      const dedicatedIds = getDedicatedIdSet();
+      const sharedExistingIds = getSharedExistingIds();
 
-      document.getElementById("extThreadsSummary").textContent = `${allowedThreadSet.size} exposed`;
       exposedBox.replaceChildren();
       pickerBox.replaceChildren();
 
       const byId = new Map(existingThreads.map((t) => [t.id, t]));
-      if (allowedThreadSet.size === 0) {
-        exposedBox.append(el("div", { class: "empty" }, "No existing threads exposed (default-deny). Search below to expose one."));
-      } else {
-        for (const id of allowedThreadSet) {
-          const t = byId.get(id);
-          const meta = t ? threadMeta(t) : id;
-          exposedBox.append(el("div", { class: "exposed-row" },
-            el("div", {},
-              el("div", { style: "font-weight:600; font-size:13.5px;" }, t ? (t.title || id) : id),
-              el("div", { class: "sub" }, meta),
+      for (const id of sharedExistingIds) {
+        const t = byId.get(id);
+        const meta = t ? threadMeta(t) : id;
+        exposedBox.append(el("div", { class: "chat-row shared" },
+          el("div", { class: "chat-row-main" },
+            el("div", { class: "chat-row-title" },
+              el("span", {}, t ? (t.title || "Untitled chat") : id),
+              el("span", { class: "pill" }, "Existing chat"),
             ),
-            el("button", {
-              class: "danger sm",
-              onClick: async () => {
-                if (!await saveAllowedThreads(id, false)) return;
-                showToast("Revoked thread access");
-              },
-            }, "Revoke"),
-          ));
-        }
+            el("div", { class: "sub" }, meta),
+          ),
+          el("button", {
+            class: "danger sm",
+            type: "button",
+            onClick: async () => {
+              if (!await saveAllowedThreads(id, false)) return;
+              showToast(`Unshared "${(t && t.title) || "chat"}" from Chrome`);
+            },
+          }, "Unshare"),
+        ));
       }
+
+      updateSharedSummaryCounters();
 
       const showPicker = browseThreadsOpen || query.length > 0;
       pickerBox.hidden = !showPicker;
+      document.getElementById("browseThreadsBtn").textContent = showPicker ? "Hide list" : "Browse all";
       if (!showPicker) return;
 
       const candidates = existingThreads.filter((t) => {
-        if (allowedThreadSet.has(t.id)) return false;
+        if (allowedThreadSet.has(t.id) || dedicatedIds.has(t.id)) return false;
         if (harnessFilter.value && threadHarness(t) !== harnessFilter.value) return false;
         if (!query) return true;
-        return `${t.title} ${threadMeta(t)} ${t.providerId} ${t.model} ${t.id}`.toLowerCase().includes(query);
+        return `${t.title || ""} ${threadMeta(t)} ${t.providerId || ""} ${t.model || ""} ${t.id || ""}`.toLowerCase().includes(query);
       });
 
       if (!candidates.length) {
-        pickerBox.append(el("div", { class: "sub", style: "padding:10px; text-align:center;" },
-          existingThreads.length ? "No other matching threads." : "No existing local threads discovered."));
+        const totalUnshared = existingThreads.filter((t) => !allowedThreadSet.has(t.id) && !dedicatedIds.has(t.id)).length;
+        const msg = !existingThreads.length
+          ? "No existing local chats found on this computer yet. Start a New chat above, or open a chat in Claude Code, Codex, Pi, or another supported app and click Refresh."
+          : !totalUnshared
+            ? "All discovered local chats are already shared with Chrome."
+            : "No chats match your search. Try a different word or switch to All apps.";
+        pickerBox.append(el("div", { class: "sub", style: "padding:12px; text-align:center;" }, msg));
         return;
       }
 
@@ -1007,24 +1674,23 @@
         const meta = threadMeta(t);
         pickerBox.append(el("div", { class: "picker-row" },
           el("div", { style: "min-width:0; flex:1;" },
-            el("div", { style: "font-weight:550; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" }, t.title || t.id),
+            el("div", { style: "font-weight:550; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" }, t.title || "Untitled chat"),
             el("div", { class: "sub" }, meta),
           ),
           el("button", {
             class: "sm",
+            type: "button",
             onClick: async () => {
               if (!await saveAllowedThreads(t.id, true)) return;
               document.getElementById("threadSearch").value = "";
-              browseThreadsOpen = false;
-              document.getElementById("browseThreadsBtn").textContent = "Browse all";
               renderExposedThreads();
-              showToast(`Exposed "${t.title || t.id}"`);
+              showToast(`Shared "${t.title || "chat"}" with Chrome`);
             },
-          }, "Expose"),
+          }, "Share"),
         ));
       }
       if (candidates.length > threadLimit) {
-        pickerBox.append(el("button", { class: "sm", onClick: () => {
+        pickerBox.append(el("button", { class: "sm", type: "button", onClick: () => {
           const top = pickerBox.scrollTop;
           threadLimit += 40;
           renderExposedThreads();
@@ -1227,8 +1893,26 @@
         el("span", { class: "status-dot" }),
         el("span", {}, `${data.bridgeName || "Aslan"} · ${ready.length} providers · ${totalModels} models`),
       );
+      renderChats();
       renderConnections();
       renderProviders();
+    }
+
+    async function loadChats() {
+      const r = await api("/api/control/chats");
+      if (r && r.unauthorized) return;
+      if (r && r.ok) {
+        controlChats = Array.isArray(r.chats) ? r.chats : [];
+        controlChatModels = Array.isArray(r.models) ? r.models : [];
+        controlChatsLoaded = true;
+        controlChatsError = null;
+      } else {
+        controlChatsLoaded = true;
+        controlChatsError = (r && r.error) || "Could not load Chrome chats right now.";
+      }
+      renderChats();
+      renderExposedThreads();
+      renderConnections();
     }
 
     async function loadExistingThreads() {
@@ -1236,15 +1920,96 @@
       if (r && r.ok) {
         existingThreads = r.threads || [];
         const selected = harnessFilter.value;
-        harnessFilter.replaceChildren(new Option("All harnesses", ""));
+        harnessFilter.replaceChildren(new Option("All apps", ""));
         for (const key of new Set(existingThreads.map(threadHarness))) {
+          if (!key) continue;
           harnessFilter.add(new Option(harnessNames[key] || key, key, false, key === selected));
         }
         allowedThreadSet = new Set(r.allowedThreads || []);
+        renderChats();
         renderExposedThreads();
         renderConnections();
       }
     }
+
+    async function loadAllData() {
+      await Promise.all([loadOverview(), loadChats(), loadExistingThreads()]);
+    }
+
+    document.getElementById("tabNewChat").addEventListener("click", () => setChatsTab("new"));
+    document.getElementById("tabShareExisting").addEventListener("click", () => setChatsTab("existing"));
+    for (const tabBtn of [document.getElementById("tabNewChat"), document.getElementById("tabShareExisting")]) {
+      tabBtn.addEventListener("keydown", (ev) => {
+        if (ev.key === "ArrowLeft" || ev.key === "ArrowRight") {
+          ev.preventDefault();
+          const next = activeChatsTab === "new" ? "existing" : "new";
+          setChatsTab(next);
+          document.getElementById(next === "new" ? "tabNewChat" : "tabShareExisting").focus();
+        }
+      });
+    }
+    document.getElementById("chatModelSelect").addEventListener("change", () => {
+      document.getElementById("createChatError").hidden = true;
+      syncStartFolderVisibility();
+    });
+
+    document.getElementById("newChatForm").addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      if (creatingChat) return;
+      const errBox = document.getElementById("createChatError");
+      const selected = getSelectedChatModel();
+      if (!selected) {
+        errBox.textContent = "Choose an AI and model first.";
+        errBox.hidden = false;
+        return;
+      }
+      const titleInput = document.getElementById("chatTitleInput");
+      const folderInput = document.getElementById("chatFolderInput");
+      const createBtn = document.getElementById("createChatBtn");
+      const title = titleInput.value.trim();
+      const folder = folderInput.value.trim();
+      const payload = {
+        action: "create",
+        providerId: selected.providerId,
+        model: selected.model,
+        title,
+        ...(selected.supportsFolder && folder ? { workspaceRoot: folder } : {}),
+      };
+      errBox.hidden = true;
+      creatingChat = true;
+      createBtn.disabled = true;
+      createBtn.textContent = "Creating…";
+      document.getElementById("chatModelSelect").disabled = true;
+      try {
+        const res = await api("/api/control/chats", "POST", payload);
+        if (!res.ok) {
+          if (!res.unauthorized) {
+            const msg = res.error || "Could not create chat right now. Please try again.";
+            errBox.textContent = msg;
+            errBox.hidden = false;
+            showToast(msg, "err");
+          }
+          return;
+        }
+        titleInput.value = "";
+        folderInput.value = "";
+        if (Array.isArray(res.chats)) controlChats = res.chats;
+        if (Array.isArray(res.models)) controlChatModels = res.models;
+        await loadChats();
+        renderConnections();
+        showToast(title ? `Created and shared "${title}"` : "Created and shared chat for Chrome");
+      } finally {
+        creatingChat = false;
+        createBtn.textContent = "Create and share";
+        renderChatModels();
+      }
+    });
+
+    document.getElementById("retryChatsBtn").addEventListener("click", () => loadChats());
+    document.getElementById("copyServiceOpenTop").addEventListener("click", () => copyCommandText("aslan service open", "Copied aslan service open"));
+    document.getElementById("copyServiceOpenChats").addEventListener("click", () => copyCommandText("aslan service open", "Copied aslan service open"));
+    document.getElementById("retryAuthTop").addEventListener("click", () => loadAllData());
+    document.getElementById("retryAuthChats").addEventListener("click", () => loadAllData());
 
     document.getElementById("clearRevokedBtn").addEventListener("click", async (ev) => {
       ev.preventDefault();
@@ -1259,7 +2024,10 @@
     document.getElementById("pairToggleBtn").addEventListener("click", () => {
       const d = document.getElementById("pairDrawer");
       d.hidden = !d.hidden;
-      if (!d.hidden) document.getElementById("consumerUrl").focus();
+      if (!d.hidden) {
+        d.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        document.getElementById("consumerUrl").focus();
+      }
     });
     document.getElementById("pairCloseBtn").addEventListener("click", () => {
       document.getElementById("pairDrawer").hidden = true;
@@ -1296,13 +2064,11 @@
 
     document.getElementById("browseThreadsBtn").addEventListener("click", () => {
       browseThreadsOpen = !browseThreadsOpen;
-      document.getElementById("browseThreadsBtn").textContent = browseThreadsOpen ? "Hide list" : "Browse all";
       renderExposedThreads();
     });
     harnessFilter.addEventListener("change", () => {
       threadLimit = 40;
       browseThreadsOpen = true;
-      document.getElementById("browseThreadsBtn").textContent = "Hide list";
       renderExposedThreads();
     });
     document.getElementById("threadSearch").addEventListener("input", () => {
@@ -1313,16 +2079,20 @@
 
     document.getElementById("refreshBtn").addEventListener("click", async () => {
       await api("/api/providers/refresh", "POST");
-      await Promise.all([loadOverview(), loadExistingThreads()]);
-      showToast("Refreshed providers & threads");
+      await loadAllData();
+      if (!authRequired) showToast("Refreshed providers & chats");
     });
 
-    loadOverview();
-    loadExistingThreads();
+    window.addEventListener("hashchange", () => focusChatsFromHash(true));
+    renderChats();
+    loadAllData().then(() => focusChatsFromHash(false));
     // Auto-refresh only when not editing a policy drawer so checkboxes never reset mid-edit.
     setInterval(() => {
       if (!waitingUntil && setup.dataset.state !== "ready") detectChrome();
-      if (!openEditorId) loadOverview();
+      if (!authRequired && !openEditorId && !creatingChat && busyChatIds.size === 0) {
+        loadOverview();
+        loadChats();
+      }
     }, 6000);
   </script>
 </body>

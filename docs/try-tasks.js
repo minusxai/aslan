@@ -144,7 +144,7 @@
             "To let your AI fill ",
             el("code", null, "calendar.google.com"),
             ", allow that site in Aslan’s ",
-            el("strong", null, "Connection"),
+            el("strong", null, "Permissions"),
             " panel, turn on ",
             el("strong", null, "Allow User Scripts"),
             " under Aslan’s ",
@@ -180,7 +180,7 @@
             "Before trying it, allow ",
             el("code", null, "app.slack.com"),
             " in Aslan’s ",
-            el("strong", null, "Connection"),
+            el("strong", null, "Permissions"),
             " panel, turn on ",
             el("strong", null, "Allow User Scripts"),
             " under Aslan’s ",
@@ -412,11 +412,9 @@
       const setupEl = el(
         "p",
         { className: "tt-setup" },
-        "Copy a prompt below. Open Aslan, click ",
-        el("strong", null, "+ New Thread"),
-        " → choose your AI and model → ",
-        el("strong", null, "Create Thread"),
-        ". Paste the prompt and click ",
+        "Copy a prompt below. In Chrome, open Aslan’s ",
+        el("strong", null, "Chat"),
+        " tab, paste the prompt and click ",
         el("strong", null, "Send"),
         "."
       );
@@ -550,11 +548,11 @@
         "details",
         null,
         el("summary", null, "Try the built-in " + app + " recipe"),
-        el("p", null, "Open " + app + " in Chrome. In Aslan, choose a thread and click Watch tab. If prompted, turn on Allow User Scripts in Aslan’s Chrome extension details."),
+        el("p", null, "Open " + app + " in Chrome. In Aslan, choose a chat and click Watch tab. If prompted, turn on Allow User Scripts in Aslan’s Chrome extension details."),
         el("p", null, state.task === "meet"
           ? "Turn on captions in Meet and say “Aslan, what are the next steps?”"
           : "In a test chat, type “@aslan Can you draft a friendly welcome?” and send it."),
-        el("p", null, "Open Events in Aslan. Review the match and click Approve & Send to get a draft in your thread. The recipe won’t post it for you.")
+        el("p", null, "Open Activity in Aslan. Review the match and click Approve & Send to get a draft in your chat. The recipe won’t post it for you.")
       ) : null;
 
       const leftRoot = el(

@@ -27,9 +27,10 @@ use crate::adapters::list_all_existing_threads;
 use crate::daemon::DaemonRuntime;
 use crate::pairing::{discover_consumer_well_known, format_human_duration};
 use crate::platform::write_private_file;
-use crate::rpc::{send_rpc_response, RpcError, RpcSessionCtx};
+use crate::rpc::{send_rpc_response, supports_starting_folder, RpcError, RpcSessionCtx};
 use crate::store::{
-    now_ms, StateStore, StoredExtEvent, StoredExtScript, LOCAL_COMPANION_CONNECTION_ID,
+    now_ms, StateStore, StoredExtEvent, StoredExtScript, StoredThread,
+    LOCAL_COMPANION_CONNECTION_ID,
 };
 
 const CONTROL_PANEL_HTML: &str = include_str!("ui.html");
@@ -307,6 +308,122 @@ async fn handle_http(
         return write_json(stream, 200, &json!({"ok":true}), None).await;
     }
 
+    if owner && method == "GET" && path == "/api/control/chats" {
+        let companion_grant = store.ensure_local_companion_grant()?;
+        let chats: Vec<Value> = store
+            .list_threads_for_connection(LOCAL_COMPANION_CONNECTION_ID)?
+            .iter()
+            .map(local_chat_json)
+            .collect();
+        let mut models: Vec<Value> = Vec::new();
+        for p in rt.rpc().filtered_providers_for_grant(&companion_grant).await {
+            let supports_folder = supports_starting_folder(&companion_grant, &p.id);
+            for m in p.models {
+                models.push(json!({
+                    "providerId": p.id,
+                    "model": m.id,
+                    "supportsFolder": supports_folder
+                }));
+            }
+        }
+        return write_json(
+            stream,
+            200,
+            &json!({ "ok": true, "chats": chats, "models": models }),
+            None,
+        )
+        .await;
+    }
+
+    if owner && method == "POST" && path == "/api/control/chats" {
+        let action = body.get("action").and_then(|v| v.as_str()).unwrap_or("");
+        match action {
+            "create" => {
+                let provider_id = body.get("providerId").and_then(|v| v.as_str()).unwrap_or("");
+                let model = body.get("model").and_then(|v| v.as_str()).unwrap_or("");
+                let title = body.get("title").and_then(|v| v.as_str()).unwrap_or("");
+                match rt
+                    .rpc()
+                    .create_owner_local_chat(provider_id, model, title, body.get("workspaceRoot"))
+                    .await
+                {
+                    Ok(created) => {
+                        return write_json(
+                            stream,
+                            200,
+                            &json!({ "ok": true, "chat": local_chat_json(&created) }),
+                            None,
+                        )
+                        .await;
+                    }
+                    Err(err) => {
+                        let status = match err.code {
+                            rpc_error::INVALID_PARAMS => 400,
+                            rpc_error::FORBIDDEN
+                            | rpc_error::PROVIDER_OR_MODEL_NOT_ALLOWED
+                            | rpc_error::THREAD_NOT_ALLOWED
+                            | rpc_error::STALE_GENERATION => 403,
+                            _ => 500,
+                        };
+                        return write_json(
+                            stream,
+                            status,
+                            &json!({ "ok": false, "error": err.message }),
+                            None,
+                        )
+                        .await;
+                    }
+                }
+            }
+            "share" | "revoke" => {
+                let id = body.get("id").and_then(|v| v.as_str()).unwrap_or("").trim();
+                if id.is_empty() {
+                    return write_json(
+                        stream,
+                        400,
+                        &json!({ "ok": false, "error": "id is required" }),
+                        None,
+                    )
+                    .await;
+                }
+                let _ = store.ensure_local_companion_grant()?;
+                let shared = action == "share";
+                match store.set_local_chat_shared(id, shared)? {
+                    Some(updated) => {
+                        if !shared {
+                            rt.close_stale_companions().await?;
+                        }
+                        return write_json(
+                            stream,
+                            200,
+                            &json!({ "ok": true, "chat": local_chat_json(&updated) }),
+                            None,
+                        )
+                        .await;
+                    }
+                    None => {
+                        return write_json(
+                            stream,
+                            404,
+                            &json!({ "ok": false, "error": "chat_not_found" }),
+                            None,
+                        )
+                        .await;
+                    }
+                }
+            }
+            _ => {
+                return write_json(
+                    stream,
+                    400,
+                    &json!({ "ok": false, "error": "invalid_action" }),
+                    None,
+                )
+                .await;
+            }
+        }
+    }
+
     if method == "GET" && path == "/api/control/existing-threads" {
         let threads = list_all_existing_threads().await;
         let allowed = store.ext_allowed_threads().unwrap_or_default();
@@ -375,6 +492,9 @@ async fn handle_http(
         match store.update_grant_policy(cid, &providers, &models, allow_tools, max_tier) {
             Ok(Some(updated)) => {
                 let _ = rt.force_reconnect(cid).await;
+                if cid == LOCAL_COMPANION_CONNECTION_ID {
+                    let _ = rt.close_stale_companions().await;
+                }
                 write_json(stream, 200, &json!({ "ok": true, "grant": updated }), None).await?;
             }
             Ok(None) => {
@@ -560,34 +680,29 @@ async fn handle_http(
             .trim()
             .to_string();
 
-        // Enforce Lean 4–verified `policy-kernel` check before allowing a script to bind an existing thread.
-        if !thread_id.is_empty() && store.get_thread(&thread_id).ok().flatten().is_none() {
-            let grant = store.ensure_local_companion_grant()?;
-            let allowed = grant.is_existing_thread_allowed(&thread_id);
-            if rt
-                .rpc()
-                .authorize_action(
-                    &grant,
-                    grant.grant_generation,
-                    policy_kernel::ActionKind::StartTurn,
-                    None,
-                    true,
-                    allowed,
-                    None,
-                    false,
-                )
-                .await
-                .is_err()
-            {
-                write_json(
-                    stream,
-                    403,
-                    &json!({ "ok": false, "error": "thread_not_allowed" }),
-                    cors_origin,
-                )
-                .await?;
-                return Ok(());
-            }
+        // Standalone page scripts may run without an AI destination. They cannot
+        // send notifications, directly select a model, or enable auto-send.
+        let standalone = thread_id.is_empty() && provider_id.is_empty() && model.is_empty() && !auto_send;
+        let grant = store.ensure_local_companion_grant()?;
+        if !standalone && rt
+            .rpc()
+            .authorize_thread_access(
+                &grant,
+                grant.grant_generation,
+                &thread_id,
+                policy_kernel::ActionKind::StartTurn,
+            )
+            .await
+            .is_err()
+        {
+            write_json(
+                stream,
+                403,
+                &json!({ "ok": false, "error": "thread_not_allowed" }),
+                cors_origin,
+            )
+            .await?;
+            return Ok(());
         }
 
         let script = StoredExtScript {
@@ -626,6 +741,32 @@ async fn handle_http(
         let id = body.get("id").and_then(|v| v.as_str()).unwrap_or("");
         let enabled = body.get("enabled").and_then(|v| v.as_bool());
         let auto_send = body.get("autoSend").and_then(|v| v.as_bool());
+        if enabled == Some(true) || auto_send == Some(true) {
+            if let Some(existing) = store.get_ext_script(id).ok().flatten() {
+                let grant = store.ensure_local_companion_grant()?;
+                let standalone = existing.thread_id.is_empty() && !auto_send.unwrap_or(existing.auto_send);
+                if !standalone && rt
+                    .rpc()
+                    .authorize_thread_access(
+                        &grant,
+                        grant.grant_generation,
+                        &existing.thread_id,
+                        policy_kernel::ActionKind::StartTurn,
+                    )
+                    .await
+                    .is_err()
+                {
+                    write_json(
+                        stream,
+                        403,
+                        &json!({ "ok": false, "error": "thread_not_allowed" }),
+                        cors_origin,
+                    )
+                    .await?;
+                    return Ok(());
+                }
+            }
+        }
         match store.toggle_ext_script(id, enabled, auto_send) {
             Ok(Some(saved)) => {
                 write_json(stream, 200, &json!({ "ok": true, "script": saved }), cors_origin).await?;
@@ -660,7 +801,27 @@ async fn handle_http(
     }
 
     if method == "GET" && path == "/api/ext/events" {
-        let events = store.list_ext_events(80).unwrap_or_default();
+        let mut events = store.list_ext_events(80).unwrap_or_default();
+        if device.is_some() {
+            let grant = store.ensure_local_companion_grant()?;
+            let mut filtered = Vec::with_capacity(events.len());
+            for ev in events {
+                if rt
+                    .rpc()
+                    .authorize_thread_access(
+                        &grant,
+                        grant.grant_generation,
+                        &ev.thread_id,
+                        policy_kernel::ActionKind::ReadHistory,
+                    )
+                    .await
+                    .is_ok()
+                {
+                    filtered.push(ev);
+                }
+            }
+            events = filtered;
+        }
         write_json(stream, 200, &json!({ "ok": true, "events": events }), cors_origin).await?;
         return Ok(());
     }
@@ -680,19 +841,41 @@ async fn handle_http(
         let title = body.get("title").and_then(|v| v.as_str()).unwrap_or("").to_string();
         let payload = body.get("payload").cloned().unwrap_or(json!({}));
 
-        let script = store.get_ext_script(&script_id).ok().flatten();
-        let script_name = script
-            .as_ref()
-            .map(|s| s.name.clone())
-            .unwrap_or_else(|| script_id.clone());
-        let bound_thread = script
-            .as_ref()
-            .map(|s| s.thread_id.clone())
-            .unwrap_or_default();
-        let should_auto = script
-            .as_ref()
-            .map(|s| s.auto_send && (!s.thread_id.is_empty() || !s.provider_id.is_empty()))
-            .unwrap_or(false);
+        let Some(script) = store.get_ext_script(&script_id).ok().flatten() else {
+            write_json(
+                stream,
+                404,
+                &json!({ "ok": false, "error": "script_not_found" }),
+                cors_origin,
+            )
+            .await?;
+            return Ok(());
+        };
+        let grant = store.ensure_local_companion_grant()?;
+        if rt
+            .rpc()
+            .authorize_thread_access(
+                &grant,
+                grant.grant_generation,
+                &script.thread_id,
+                policy_kernel::ActionKind::StartTurn,
+            )
+            .await
+            .is_err()
+        {
+            write_json(
+                stream,
+                403,
+                &json!({ "ok": false, "error": "thread_not_allowed" }),
+                cors_origin,
+            )
+            .await?;
+            return Ok(());
+        }
+
+        let script_name = script.name.clone();
+        let bound_thread = script.thread_id.clone();
+        let should_auto = script.auto_send && !script.thread_id.trim().is_empty();
 
         let ev_id = format!("evt_{}", &uuid::Uuid::new_v4().simple().to_string()[..12]);
         let ev = StoredExtEvent {
@@ -721,14 +904,12 @@ async fn handle_http(
         }
 
         if should_auto {
-            if let Some(sc) = script {
-                let rt_bg = rt.clone();
-                let store_bg = store.clone();
-                let ev_bg = ev.clone();
-                tokio::spawn(async move {
-                    dispatch_ext_event_bg(rt_bg, store_bg, sc, ev_bg).await;
-                });
-            }
+            let rt_bg = rt.clone();
+            let store_bg = store.clone();
+            let ev_bg = ev.clone();
+            tokio::spawn(async move {
+                dispatch_ext_event_bg(rt_bg, store_bg, script, ev_bg).await;
+            });
         }
 
         write_json(stream, 200, &json!({ "ok": true, "eventRecord": ev }), cors_origin).await?;
@@ -752,6 +933,27 @@ async fn handle_http(
             .await?;
             return Ok(());
         };
+        let grant = store.ensure_local_companion_grant()?;
+        if ev.thread_id != script.thread_id || rt
+            .rpc()
+            .authorize_thread_access(
+                &grant,
+                grant.grant_generation,
+                &script.thread_id,
+                policy_kernel::ActionKind::StartTurn,
+            )
+            .await
+            .is_err()
+        {
+            write_json(
+                stream,
+                403,
+                &json!({ "ok": false, "error": "thread_not_allowed" }),
+                cors_origin,
+            )
+            .await?;
+            return Ok(());
+        }
         let _ = store.update_ext_event_status(&ev.id, "sending", "", "");
         let rt_bg = rt.clone();
         let store_bg = store.clone();
@@ -778,6 +980,20 @@ async fn handle_http(
 
     write_json(stream, 404, &json!({ "ok": false, "error": "not_found" }), cors_origin).await?;
     Ok(())
+}
+
+fn local_chat_json(t: &StoredThread) -> Value {
+    let mut obj = json!({
+        "id": t.thread_id,
+        "title": t.title,
+        "providerId": t.provider_id,
+        "model": t.model,
+        "shared": t.shared
+    });
+    if let Some(ref ws) = t.workspace_root {
+        obj["workspaceRoot"] = json!(ws);
+    }
+    obj
 }
 
 fn parse_tool_specs(val: &Value) -> Vec<ToolSpec> {
@@ -1193,6 +1409,8 @@ mod tests {
         // 3. chrome-extension:// origin is blocked from owner-only /api/control/* and /api/consumers/* endpoints
         for (method, ep) in [
             ("GET", "/api/control/existing-threads"),
+            ("GET", "/api/control/chats"),
+            ("POST", "/api/control/chats"),
             ("POST", "/api/consumers/delete"),
             ("POST", "/api/consumers/clear-revoked"),
             ("POST", "/api/consumers/pause-all"),
@@ -1302,8 +1520,9 @@ mod tests {
 
     #[tokio::test]
     async fn local_companion_ws_speaks_standard_aslan_jsonrpc_with_policy_kernel() {
-        let (dir, _rt, store, _url, _owner, port) = spawn_test_control().await;
+        let (dir, _rt, store, _url, owner_token, port) = spawn_test_control().await;
         let (_, token) = store.exchange_chrome_code(&store.chrome_link_code().unwrap()).unwrap().unwrap();
+        let http = reqwest::Client::new();
 
         let mut req = format!("ws://127.0.0.1:{port}/aslan/ws")
             .into_client_request()
@@ -1336,7 +1555,7 @@ mod tests {
         assert_eq!(auth_reply["result"]["providers"][0]["id"], "codex");
         assert_eq!(auth_reply["result"]["providers"][0]["supportsStartingFolder"], true);
 
-        // 2. Create a thread via standard `thread.create`
+        // 2. Local companion `thread.create` is denied with FORBIDDEN (-32002)
         ws.send(Message::Text(
             json!({
                 "jsonrpc": "2.0",
@@ -1351,9 +1570,28 @@ mod tests {
         .unwrap();
         let create_reply: Value =
             serde_json::from_str(&ws.next().await.unwrap().unwrap().into_text().unwrap()).unwrap();
-        let created_tid = create_reply["result"]["threadId"].as_str().unwrap().to_string();
+        assert_eq!(create_reply["error"]["code"], rpc_error::FORBIDDEN);
 
-        // 3. `thread.list` returns the created thread (and zero unexposed existing threads)
+        // 3. Owner creates a dedicated chat via POST /api/control/chats (auto-shared)
+        let owner_create: Value = http
+            .post(format!("http://127.0.0.1:{port}/api/control/chats"))
+            .header("Cookie", format!("{COOKIE_NAME}={owner_token}"))
+            .json(&json!({
+                "action": "create",
+                "providerId": "codex",
+                "model": "gpt-5.4",
+                "title": "Owner WS Test"
+            }))
+            .send()
+            .await
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        assert_eq!(owner_create["ok"], true);
+        let created_tid = owner_create["chat"]["id"].as_str().unwrap().to_string();
+
+        // 4. `thread.list` returns the owner-shared chat (and zero unexposed existing threads)
         ws.send(Message::Text(
             json!({ "jsonrpc": "2.0", "id": 3, "method": "thread.list", "params": {} })
                 .to_string()
@@ -1367,7 +1605,7 @@ mod tests {
         assert_eq!(threads.len(), 1);
         assert_eq!(threads[0]["threadId"], created_tid);
 
-        // 4. Attempting `turn.start` on an unexposed existing thread is denied by policy-kernel (-32004)
+        // 5. Attempting `turn.start` on an unexposed existing thread is denied by policy-kernel (-32004)
         ws.send(Message::Text(
             json!({
                 "jsonrpc": "2.0",
@@ -1603,22 +1841,13 @@ mod tests {
         let mut ws1 = connect_ws(token.clone(), port).await;
         let mut ws2 = connect_ws(token.clone(), port).await;
 
-        // Socket 1 creates a thread.
-        ws1.send(Message::Text(
-            json!({
-                "jsonrpc": "2.0",
-                "id": "c1",
-                "method": "thread.create",
-                "params": { "providerId": "mock-fanout", "model": "m1", "title": "Fanout Test", "clientRequestId": "fanout-thr-1" }
-            })
-            .to_string()
-            .into(),
-        ))
-        .await
-        .unwrap();
-        let create_reply: Value =
-            serde_json::from_str(&ws1.next().await.unwrap().unwrap().into_text().unwrap()).unwrap();
-        let tid = create_reply["result"]["threadId"].as_str().unwrap().to_string();
+        // Owner creates a shared local chat.
+        let created = rt
+            .rpc()
+            .create_owner_local_chat("mock-fanout", "m1", "Fanout Test", None)
+            .await
+            .unwrap();
+        let tid = created.thread_id;
 
         // Socket 2 subscribes to that thread.
         ws2.send(Message::Text(
@@ -1814,6 +2043,580 @@ mod tests {
 
         let _ = ws2.close(None).await;
         let _ = ws_cli.close(None).await;
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn owner_chats_api_model_permissions_folders_old_threads_and_revocation() {
+        let (dir, rt, store, _url, owner_token, port) = spawn_test_control().await;
+        rt.rpc()
+            .set_providers_for_test(vec![
+                DiscoveredProvider {
+                    info: ProviderInfo {
+                        id: "codex".into(),
+                        driver: "codex".into(),
+                        display_name: "Codex".into(),
+                        isolation_tier: IsolationTier::ToolsOnly,
+                        disclosures: vec![],
+                        models: vec![
+                            ModelInfo { id: "gpt-5.4".into(), label: "GPT 5.4".into(), options: None },
+                            ModelInfo { id: "gpt-5.4-mini".into(), label: "GPT 5.4 Mini".into(), options: None },
+                        ],
+                    },
+                    available: true,
+                    ready: true,
+                    status_detail: "ready".into(),
+                    binary_path: None,
+                },
+                DiscoveredProvider {
+                    info: ProviderInfo {
+                        id: "ollama".into(),
+                        driver: "ollama".into(),
+                        display_name: "Ollama".into(),
+                        isolation_tier: IsolationTier::ToolsOnly,
+                        disclosures: vec![],
+                        models: vec![ModelInfo { id: "llama3.2".into(), label: "Llama 3.2".into(), options: None }],
+                    },
+                    available: true,
+                    ready: true,
+                    status_detail: "ready".into(),
+                    binary_path: None,
+                },
+                DiscoveredProvider {
+                    info: ProviderInfo {
+                        id: "t3:codex".into(),
+                        driver: "t3-codex".into(),
+                        display_name: "T3 Codex".into(),
+                        isolation_tier: IsolationTier::ControlsHost,
+                        disclosures: vec![],
+                        models: vec![ModelInfo { id: "gpt-5.4".into(), label: "GPT 5.4".into(), options: None }],
+                    },
+                    available: true,
+                    ready: true,
+                    status_detail: "ready".into(),
+                    binary_path: None,
+                },
+            ])
+            .await;
+
+        let (_, chrome_token) = store
+            .exchange_chrome_code(&store.chrome_link_code().unwrap())
+            .unwrap()
+            .unwrap();
+        let http = reqwest::Client::new();
+        let base = format!("http://127.0.0.1:{port}");
+        let owner_cookie = format!("{COOKIE_NAME}={owner_token}");
+
+        // 1. Auth boundaries on /api/control/chats
+        assert_eq!(http.get(format!("{base}/api/control/chats")).send().await.unwrap().status(), 401);
+        assert_eq!(
+            http.get(format!("{base}/api/control/chats"))
+                .header("X-Aslan-Token", &chrome_token)
+                .send()
+                .await
+                .unwrap()
+                .status(),
+            403
+        );
+        assert_eq!(
+            http.post(format!("{base}/api/control/chats"))
+                .header("X-Aslan-Token", &chrome_token)
+                .json(&json!({ "action": "create", "providerId": "codex", "model": "gpt-5.4", "title": "Nope" }))
+                .send()
+                .await
+                .unwrap()
+                .status(),
+            403
+        );
+
+        // 2. Seed an old private Chrome-created thread and an unrelated remote consumer thread.
+        let companion = store.ensure_local_companion_grant().unwrap();
+        store
+            .insert_thread(&StoredThread {
+                thread_id: "thr_old_private".into(),
+                owner_local_id: companion.local_id,
+                connection_id: LOCAL_COMPANION_CONNECTION_ID.into(),
+                provider_id: "codex".into(),
+                model: "gpt-5.4".into(),
+                title: "Old Chrome Chat".into(),
+                created_at: now_ms() - 5000,
+                native_thread_id: None,
+                workspace_root: None,
+                shared: false,
+            })
+            .unwrap();
+        store
+            .insert_thread(&StoredThread {
+                thread_id: "thr_remote_other".into(),
+                owner_local_id: 999,
+                connection_id: "conn_remote".into(),
+                provider_id: "codex".into(),
+                model: "gpt-5.4".into(),
+                title: "Remote Chat".into(),
+                created_at: now_ms() - 4000,
+                native_thread_id: None,
+                workspace_root: None,
+                shared: false,
+            })
+            .unwrap();
+
+        // 3. GET /api/control/chats returns local chats (excluding remote) and permitted models with supportsFolder.
+        let list_res: Value = http
+            .get(format!("{base}/api/control/chats"))
+            .header("Cookie", &owner_cookie)
+            .send()
+            .await
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        assert_eq!(list_res["ok"], true);
+        let chats = list_res["chats"].as_array().unwrap();
+        assert_eq!(chats.len(), 1);
+        assert_eq!(chats[0]["id"], "thr_old_private");
+        assert_eq!(chats[0]["title"], "Old Chrome Chat");
+        assert_eq!(chats[0]["providerId"], "codex");
+        assert_eq!(chats[0]["model"], "gpt-5.4");
+        assert_eq!(chats[0]["shared"], false);
+
+        let models = list_res["models"].as_array().unwrap();
+        // t3:codex is excluded under default ToolsOnly; codex supportsFolder=true, ollama supportsFolder=false.
+        assert!(!models.iter().any(|m| m["providerId"] == "t3:codex"));
+        assert!(models.iter().any(|m| m["providerId"] == "codex" && m["model"] == "gpt-5.4" && m["supportsFolder"] == true));
+        assert!(models.iter().any(|m| m["providerId"] == "ollama" && m["model"] == "llama3.2" && m["supportsFolder"] == false));
+
+        // 4. Create enforces model permissions and folder support.
+        let denied_tier = http
+            .post(format!("{base}/api/control/chats"))
+            .header("Cookie", &owner_cookie)
+            .json(&json!({ "action": "create", "providerId": "t3:codex", "model": "gpt-5.4", "title": "Host" }))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(denied_tier.status(), 403);
+
+        let ollama_folder_err = http
+            .post(format!("{base}/api/control/chats"))
+            .header("Cookie", &owner_cookie)
+            .json(&json!({
+                "action": "create",
+                "providerId": "ollama",
+                "model": "llama3.2",
+                "title": "Ollama Dir",
+                "workspaceRoot": dir
+            }))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(ollama_folder_err.status(), 400);
+
+        let ollama_blank_ok = http
+            .post(format!("{base}/api/control/chats"))
+            .header("Cookie", &owner_cookie)
+            .json(&json!({
+                "action": "create",
+                "providerId": "ollama",
+                "model": "llama3.2",
+                "title": "Ollama Chat",
+                "workspaceRoot": ""
+            }))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(ollama_blank_ok.status(), 200);
+
+        let codex_folder_ok: Value = http
+            .post(format!("{base}/api/control/chats"))
+            .header("Cookie", &owner_cookie)
+            .json(&json!({
+                "action": "create",
+                "providerId": "codex",
+                "model": "gpt-5.4",
+                "title": "Folder Chat",
+                "workspaceRoot": dir
+            }))
+            .send()
+            .await
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        assert_eq!(codex_folder_ok["ok"], true);
+        assert_eq!(codex_folder_ok["chat"]["shared"], true);
+        assert!(codex_folder_ok["chat"]["workspaceRoot"].as_str().is_some());
+        let folder_chat_id = codex_folder_ok["chat"]["id"].as_str().unwrap().to_string();
+
+        // 5. Remote thread cannot be shared/revoked via /api/control/chats (404).
+        let remote_share = http
+            .post(format!("{base}/api/control/chats"))
+            .header("Cookie", &owner_cookie)
+            .json(&json!({ "action": "share", "id": "thr_remote_other" }))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(remote_share.status(), 404);
+
+        // 6. Narrowing companion grant model permissions immediately filters GET models and blocks create.
+        let edit_res = http
+            .post(format!("{base}/api/consumers/edit"))
+            .header("Cookie", &owner_cookie)
+            .json(&json!({
+                "connectionId": LOCAL_COMPANION_CONNECTION_ID,
+                "allowedProviders": ["codex"],
+                "allowedModels": ["codex/gpt-5.4"],
+                "allowConsumerTools": true,
+                "maxIsolationTier": "tools_only"
+            }))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(edit_res.status(), 200);
+        let narrowed: Value = http
+            .get(format!("{base}/api/control/chats"))
+            .header("Cookie", &owner_cookie)
+            .send()
+            .await
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        let narrowed_models = narrowed["models"].as_array().unwrap();
+        assert_eq!(narrowed_models.len(), 1);
+        assert_eq!(narrowed_models[0]["providerId"], "codex");
+        assert_eq!(narrowed_models[0]["model"], "gpt-5.4");
+        assert_eq!(
+            http.post(format!("{base}/api/control/chats"))
+                .header("Cookie", &owner_cookie)
+                .json(&json!({ "action": "create", "providerId": "codex", "model": "gpt-5.4-mini", "title": "Denied Mini" }))
+                .send()
+                .await
+                .unwrap()
+                .status(),
+            403
+        );
+
+        // 7. Connect Chrome WS, verify old private chat is hidden, share it, then revoke folder chat and verify stale WS drops.
+        let dial_chrome = |tok: String, p: u16| async move {
+            let mut req = format!("ws://127.0.0.1:{p}/aslan/ws").into_client_request().unwrap();
+            req.headers_mut()
+                .insert("Origin", "chrome-extension://idbdjopfhonbbmnhhekigcnhombiedoe".parse().unwrap());
+            let (mut ws, _) = tokio_tungstenite::connect_async(req).await.unwrap();
+            ws.send(Message::Text(
+                json!({ "jsonrpc": "2.0", "id": "a", "method": "auth.verify", "params": { "token": tok } })
+                    .to_string()
+                    .into(),
+            ))
+            .await
+            .unwrap();
+            let reply: Value = serde_json::from_str(&ws.next().await.unwrap().unwrap().into_text().unwrap()).unwrap();
+            assert_eq!(reply["result"]["ok"], true);
+            ws
+        };
+
+        let mut ws = dial_chrome(chrome_token.clone(), port).await;
+        ws.send(Message::Text(
+            json!({ "jsonrpc": "2.0", "id": "sub_old", "method": "thread.subscribe", "params": { "threadId": "thr_old_private", "afterSeq": 0 } })
+                .to_string()
+                .into(),
+        ))
+        .await
+        .unwrap();
+        let old_denied: Value = serde_json::from_str(&ws.next().await.unwrap().unwrap().into_text().unwrap()).unwrap();
+        assert_eq!(old_denied["error"]["code"], rpc_error::THREAD_NOT_ALLOWED);
+
+        // Share old private thread -> immediately usable.
+        let share_old = http
+            .post(format!("{base}/api/control/chats"))
+            .header("Cookie", &owner_cookie)
+            .json(&json!({ "action": "share", "id": "thr_old_private" }))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(share_old.status(), 200);
+        ws.send(Message::Text(
+            json!({ "jsonrpc": "2.0", "id": "sub_old2", "method": "thread.subscribe", "params": { "threadId": "thr_old_private", "afterSeq": 0 } })
+                .to_string()
+                .into(),
+        ))
+        .await
+        .unwrap();
+        let old_ok: Value = serde_json::from_str(&ws.next().await.unwrap().unwrap().into_text().unwrap()).unwrap();
+        assert_eq!(old_ok["result"]["subscribed"], true);
+
+        // Revoke folder chat -> closes stale WS, fresh WS cannot list/read/send/cancel it.
+        let revoke_res = http
+            .post(format!("{base}/api/control/chats"))
+            .header("Cookie", &owner_cookie)
+            .json(&json!({ "action": "revoke", "id": folder_chat_id }))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(revoke_res.status(), 200);
+        let closed_frame = tokio::time::timeout(std::time::Duration::from_secs(2), ws.next())
+            .await
+            .expect("stale WS should close immediately on chat revoke");
+        assert!(matches!(closed_frame, None | Some(Ok(Message::Close(_))) | Some(Err(_))));
+
+        let mut ws_fresh = dial_chrome(chrome_token.clone(), port).await;
+        ws_fresh
+            .send(Message::Text(
+                json!({ "jsonrpc": "2.0", "id": "l", "method": "thread.list", "params": {} })
+                    .to_string()
+                    .into(),
+            ))
+            .await
+            .unwrap();
+        let list_after: Value = serde_json::from_str(&ws_fresh.next().await.unwrap().unwrap().into_text().unwrap()).unwrap();
+        let ids: Vec<&str> = list_after["result"]["threads"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|t| t["id"].as_str())
+            .collect();
+        assert!(ids.contains(&"thr_old_private"));
+        assert!(!ids.contains(&folder_chat_id.as_str()));
+
+        for (id_s, method, params) in [
+            ("d1", "thread.subscribe", json!({ "threadId": folder_chat_id, "afterSeq": 0 })),
+            ("d2", "turn.start", json!({ "threadId": folder_chat_id, "content": "hi" })),
+            ("d3", "turn.cancel", json!({ "threadId": folder_chat_id, "turnId": "t1" })),
+        ] {
+            ws_fresh
+                .send(Message::Text(
+                    json!({ "jsonrpc": "2.0", "id": id_s, "method": method, "params": params })
+                        .to_string()
+                        .into(),
+                ))
+                .await
+                .unwrap();
+            let err_r: Value = serde_json::from_str(&ws_fresh.next().await.unwrap().unwrap().into_text().unwrap()).unwrap();
+            assert_eq!(err_r["error"]["code"], rpc_error::THREAD_NOT_ALLOWED, "expected -32004 on {method}");
+        }
+
+        // 8. Existing native browse/expose endpoints remain intact.
+        let ext_get = http
+            .get(format!("{base}/api/control/existing-threads"))
+            .header("Cookie", &owner_cookie)
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(ext_get.status(), 200);
+        let ext_post: Value = http
+            .post(format!("{base}/api/control/ext-threads"))
+            .header("Cookie", &owner_cookie)
+            .json(&json!({ "allowedThreads": ["pi:11111111-1111-4111-8111-111111111111"] }))
+            .send()
+            .await
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        assert_eq!(ext_post["ok"], true);
+        assert_eq!(ext_post["allowedThreads"], json!(["pi:11111111-1111-4111-8111-111111111111"]));
+
+        let _ = ws_fresh.close(None).await;
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn ext_scripts_recipes_and_notifications_enforce_shared_and_revoked_chats() {
+        let (dir, _rt, store, _url, owner_token, port) = spawn_test_control().await;
+        let (_, chrome_token) = store
+            .exchange_chrome_code(&store.chrome_link_code().unwrap())
+            .unwrap()
+            .unwrap();
+        let http = reqwest::Client::new();
+        let base = format!("http://127.0.0.1:{port}");
+        let owner_cookie = format!("{COOKIE_NAME}={owner_token}");
+        let ext_origin = "chrome-extension://idbdjopfhonbbmnhhekigcnhombiedoe";
+
+        // Seed an old private Chrome thread and a remote consumer thread.
+        let companion = store.ensure_local_companion_grant().unwrap();
+        store
+            .insert_thread(&StoredThread {
+                thread_id: "thr_private_script".into(),
+                owner_local_id: companion.local_id,
+                connection_id: LOCAL_COMPANION_CONNECTION_ID.into(),
+                provider_id: "codex".into(),
+                model: "gpt-5.4".into(),
+                title: "Private".into(),
+                created_at: now_ms(),
+                native_thread_id: None,
+                workspace_root: None,
+                shared: false,
+            })
+            .unwrap();
+        store
+            .insert_thread(&StoredThread {
+                thread_id: "thr_remote_script".into(),
+                owner_local_id: 777,
+                connection_id: "conn_other".into(),
+                provider_id: "codex".into(),
+                model: "gpt-5.4".into(),
+                title: "Remote".into(),
+                created_at: now_ms(),
+                native_thread_id: None,
+                workspace_root: None,
+                shared: false,
+            })
+            .unwrap();
+
+        let post_script = |tid: &str, id: &str| {
+            let http = http.clone();
+            let base = base.clone();
+            let tok = chrome_token.clone();
+            let tid = tid.to_string();
+            let id = id.to_string();
+            async move {
+                http.post(format!("{base}/api/ext/scripts"))
+                    .header("X-Aslan-Token", tok)
+                    .header("Origin", ext_origin)
+                    .json(&json!({
+                        "id": id,
+                        "name": "Recipe Watcher",
+                        "matches": ["https://example.com/*"],
+                        "code": "aslan.notify('ping', {});",
+                        "targetKind": "aslan",
+                        "threadId": tid,
+                        "providerId": "codex",
+                        "model": "gpt-5.4",
+                        "autoSend": false
+                    }))
+                    .send()
+                    .await
+                    .unwrap()
+            }
+        };
+
+        // 1. Empty threadId, private old chat, remote thread, and unexposed external thread are all rejected (403).
+        for bad_tid in ["", "thr_private_script", "thr_remote_script", "ext_unexposed_1"] {
+            let res = post_script(bad_tid, "scr_bad").await;
+            assert_eq!(res.status(), 403, "expected 403 binding script to `{bad_tid}`");
+        }
+
+        // 2. Owner creates a shared chat -> Chrome can bind a recipe script & send pending notification.
+        let created: Value = http
+            .post(format!("{base}/api/control/chats"))
+            .header("Cookie", &owner_cookie)
+            .json(&json!({ "action": "create", "providerId": "codex", "model": "gpt-5.4", "title": "Recipe Chat" }))
+            .send()
+            .await
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        let chat_id = created["chat"]["id"].as_str().unwrap().to_string();
+
+        assert_eq!(post_script(&chat_id, "scr_recipe").await.status(), 200);
+
+        let notify_ok: Value = http
+            .post(format!("{base}/api/ext/notify"))
+            .header("X-Aslan-Token", &chrome_token)
+            .header("Origin", ext_origin)
+            .json(&json!({
+                "scriptId": "scr_recipe",
+                "event": "new_item",
+                "url": "https://example.com/",
+                "title": "Example",
+                "payload": { "n": 1 }
+            }))
+            .send()
+            .await
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        assert_eq!(notify_ok["ok"], true);
+        let ev_id = notify_ok["eventRecord"]["id"].as_str().unwrap().to_string();
+
+        let events_before: Value = http
+            .get(format!("{base}/api/ext/events"))
+            .header("X-Aslan-Token", &chrome_token)
+            .header("Origin", ext_origin)
+            .send()
+            .await
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        assert_eq!(events_before["events"].as_array().unwrap().len(), 1);
+
+        // 3. Owner revokes the chat -> notify, approve, re-enable, re-bind are all denied (403) and events filtered.
+        let rev = http
+            .post(format!("{base}/api/control/chats"))
+            .header("Cookie", &owner_cookie)
+            .json(&json!({ "action": "revoke", "id": chat_id }))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(rev.status(), 200);
+
+        assert_eq!(post_script(&chat_id, "scr_recipe").await.status(), 403);
+        assert_eq!(
+            http.post(format!("{base}/api/ext/notify"))
+                .header("X-Aslan-Token", &chrome_token)
+                .header("Origin", ext_origin)
+                .json(&json!({ "scriptId": "scr_recipe", "event": "after_revoke", "payload": {} }))
+                .send()
+                .await
+                .unwrap()
+                .status(),
+            403
+        );
+        assert_eq!(
+            http.post(format!("{base}/api/ext/events/approve"))
+                .header("X-Aslan-Token", &chrome_token)
+                .header("Origin", ext_origin)
+                .json(&json!({ "id": ev_id }))
+                .send()
+                .await
+                .unwrap()
+                .status(),
+            403
+        );
+        let events_after_revoke: Value = http
+            .get(format!("{base}/api/ext/events"))
+            .header("X-Aslan-Token", &chrome_token)
+            .header("Origin", ext_origin)
+            .send()
+            .await
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        assert!(
+            events_after_revoke["events"].as_array().unwrap().is_empty(),
+            "revoked chat events must not be returned to Chrome"
+        );
+
+        // Stopping/disabling the script is allowed, but re-enabling on the revoked chat is denied (403).
+        assert_eq!(
+            http.post(format!("{base}/api/ext/scripts/toggle"))
+                .header("X-Aslan-Token", &chrome_token)
+                .header("Origin", ext_origin)
+                .json(&json!({ "id": "scr_recipe", "enabled": false }))
+                .send()
+                .await
+                .unwrap()
+                .status(),
+            200
+        );
+        assert_eq!(
+            http.post(format!("{base}/api/ext/scripts/toggle"))
+                .header("X-Aslan-Token", &chrome_token)
+                .header("Origin", ext_origin)
+                .json(&json!({ "id": "scr_recipe", "enabled": true }))
+                .send()
+                .await
+                .unwrap()
+                .status(),
+            403
+        );
+
+        // 4. Explicit external thread grant still permits script binding.
+        store.allow_ext_thread("ext_allowed_recipe").unwrap();
+        assert_eq!(post_script("ext_allowed_recipe", "scr_ext").await.status(), 200);
+
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

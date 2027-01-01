@@ -627,7 +627,7 @@
 
     $version = Get-EnvTrimmed 'ASLAN_INSTALL_VERSION'
     if ($null -eq $version) {
-        $version = 'v0.1.7'
+        $version = 'v0.1.8'
     }
     if ($version -notmatch '^v[0-9]+\.[0-9]+\.[0-9]+([-.][0-9A-Za-z.]+)?$') {
         throw "Invalid Aslan version: $version"

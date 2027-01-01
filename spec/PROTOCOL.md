@@ -195,7 +195,7 @@ Returns the policy-filtered list of ready providers & models visible to this Gra
 
 ### 5.2 `thread.list`
 Lists threads accessible to this Grant:
-1. Threads created by this `connectionId` (`source = "aslan"`), **plus**
+1. Threads created by this `connectionId` (`source = "aslan"`). For the browser companion, only chats explicitly shared by the owner are accessible, including after upgrading from earlier versions.
 2. Pre-existing local provider threads (`source = "existing"`) **strictly filtered** by `grant.allowExistingThreads && grant.allowedThreads.includes(threadId)` (default-deny: empty unless explicitly exposed by the owner).
 
 - **Params:** `{ "cursor"?: string, "includeExisting"?: boolean }`
@@ -217,7 +217,7 @@ Lists threads accessible to this Grant:
   ```
 
 ### 5.3 `thread.create`
-Creates a new conversation thread locked to a `(providerId, model)` pair.
+Creates a new conversation thread locked to a `(providerId, model)` pair. The browser companion cannot call this method. Its owner creates chats through the local control panel.
 - **Idempotency:** Deduplicated on `(connectionId, "thread.create", clientRequestId, payloadHash)`.
 - **Params:** `{ "clientRequestId": string, "providerId": string, "model": string, "title"?: string }`
 - **Result:** `{ "threadId": string, "providerId": string, "model": string, "title": string }`

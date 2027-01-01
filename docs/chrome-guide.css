@@ -177,6 +177,7 @@
 .cg-is-pasted .cg-input { border-color: #364dea; box-shadow: 0 0 0 2px #364dea29 }
 .cg-submit, .cg-threads > span { padding: 0 13px; border-radius: 6px; background: #364dea; color: white; font-weight: 600; line-height: 32px }
 .cg-is-connected .cg-connect, .cg-is-connected .cg-approve { display: none }
+.cg-stage:not(.cg-is-connected) .cg-popup-tabs, .cg-stage:not(.cg-is-connected) .cg-threads { display: none }
 .cg-popup-tabs { display: flex; background: white; border-bottom: 1px solid #d9deef; color: #4a5774; font-weight: 600 }
 .cg-popup-tabs > * { flex: 1; padding: 8px 0 7px; text-align: center; border-bottom: 2px solid transparent }
 .cg-popup-tabs b { color: #152044; border-color: #364dea; font-weight: 650 }

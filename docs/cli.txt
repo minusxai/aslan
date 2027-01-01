@@ -9,14 +9,14 @@ Use Aslan in Chrome
      Run ollama pull llama3.2 (about 2 GB), then aslan providers.
   4. Click Connect Chrome in the panel and Connect in the extension.
      For manual setup, use Troubleshooting > Copy Chrome link. Keep this private URL safe.
-     Choose Threads > + New Thread. Use Revoke browser in the panel to unpair.
+     In Chats for Chrome, choose New chat or Share existing chat. Use Revoke browser in the panel to unpair.
   Guide: https://minusxai.github.io/aslan/#quick-start
 
 Optional Chrome settings
-  In Connection, allow a site or tab listing. Review scripts in Scripts.
+  In Permissions, allow a site or tab listing. Review scripts in Activity.
   For automatic connection, run aslan ext install-host --ext-id <extension-id>
   and reload the extension. Existing threads are private by default.
-  In the control panel, browse existing threads by harness and expose just one.
+  In Chats for Chrome, choose Share existing chat and select a conversation.
   Codex, Claude Code, Pi, Antigravity and T3 Code can resume saved chats.
   This lets Chrome send messages in that chat with its existing context.
   aslan ext threads                     Find a thread ID (include the prefix).

@@ -36,6 +36,7 @@ jobs:
           RUNNER_ENVIRONMENT: ${{ runner.environment }}
       - run: node packages/scripts/test-demo.mjs packages/core/target/release/aslan
       - run: node packages/scripts/test-native-threads.mjs packages/core/target/release/aslan
+      - run: node packages/scripts/test-chrome-chats.mjs packages/core/target/release/aslan
       - name: Package CLI
         run: |
           mkdir -p bundle

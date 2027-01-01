@@ -15,15 +15,20 @@ async function render() {
   const active = all || (policy.mode === "sites" && policy.allow.length > 0);
   byId("auto-bar").hidden = !active;
   byId("auto-label").textContent = all ? "Auto · All permitted sites" : "Auto · Selected sites";
+  const permBadge = byId("count-permissions");
+  if (permBadge) {
+    permBadge.textContent = "Auto";
+    permBadge.hidden = !active;
+  }
   byId("mode-note").textContent = all
     ? "All agents can run code on permitted sites without asking, including localhost. Blocks still apply."
     : policy.mode === "sites" ? "Only allowed domains skip review. Other sites ask first."
     : "Each agent script needs approval. Allow rules are paused.";
-  const broad = await chrome.permissions.contains(https);
+  const broad = chrome?.permissions?.contains ? await chrome.permissions.contains(https) : false;
   byId("every-host").hidden = !all && !broad;
   byId("every-host").dataset.granted = String(broad);
   byId("every-host").textContent = broad
-    ? "Remove all HTTPS access" : "Grant access to all HTTPS sites";
+    ? "Remove access to all sites" : "Allow access to all secure sites";
   const list = byId("domain-list");
   list.replaceChildren();
   for (const kind of ["block", "allow"]) {

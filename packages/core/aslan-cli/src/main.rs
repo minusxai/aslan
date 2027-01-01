@@ -162,7 +162,7 @@ Example:
     --id title-watch \\
     --name \"Title watcher\" \\
     --match \"https://example.com/*\" \\
-    --provider codex --model gpt-6.3-astra \\
+    --thread <shared-chat-id> \\
     --auto-send \\
     --file ./watcher.js";
 
@@ -195,10 +195,10 @@ enum ExtAction {
         /// Target an explicitly exposed existing local thread ID (see `aslan ext allow-thread`)
         #[arg(long)]
         thread: Option<String>,
-        /// Target a local provider ID (e.g. codex, claude, t3:codex, t3:claudeAgent, t3:antigravity, t3:pi)
+        /// Legacy provider option. Choose a shared chat with --thread instead.
         #[arg(long)]
         provider: Option<String>,
-        /// Target model ID for `--provider` (run `aslan providers` to list models)
+        /// Legacy model option. Choose a shared chat with --thread instead.
         #[arg(long)]
         model: Option<String>,
         /// Dispatch `aslan.notify()` events immediately without waiting for manual popup approval
@@ -621,6 +621,11 @@ async fn cmd_ext(home: &std::path::Path, action: ExtAction) -> Result<()> {
                 format!("scr_{}", &uuid::Uuid::new_v4().simple().to_string()[..10])
             });
             let script_name = name.unwrap_or_else(|| script_id.clone());
+            if thread.as_deref().unwrap_or("").trim().is_empty()
+                && (auto_send || provider.is_some() || model.is_some())
+            {
+                anyhow::bail!("To send events to an AI, share a chat in Chats for Chrome and use --thread <chat-id> instead of --provider or --model.");
+            }
             let (target_kind, thread_id, provider_id, model_id) = if let Some(tid) = thread {
                 ("existing".to_string(), tid, String::new(), String::new())
             } else {

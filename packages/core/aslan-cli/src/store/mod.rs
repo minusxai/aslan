@@ -101,6 +101,8 @@ pub struct StoredThread {
     pub native_thread_id: Option<String>,
     #[serde(default)]
     pub workspace_root: Option<String>,
+    #[serde(default)]
+    pub shared: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -274,6 +276,10 @@ impl StateStore {
         )?;
         if !conn.prepare("SELECT * FROM threads")?.column_names().contains(&"workspace_root") {
             conn.execute("ALTER TABLE threads ADD COLUMN workspace_root TEXT", [])?;
+        }
+        if !conn.prepare("SELECT * FROM threads")?.column_names().contains(&"shared") {
+            // Existing Chrome-created threads default to private (`0`) until explicitly shared by the owner.
+            conn.execute("ALTER TABLE threads ADD COLUMN shared INTEGER NOT NULL DEFAULT 0", [])?;
         }
         // Safe migrations for existing SQLite databases.
         let _ = conn.execute("ALTER TABLE threads ADD COLUMN native_thread_id TEXT", []);
@@ -709,12 +715,11 @@ impl StateStore {
         Ok(Some(g))
     }
 
-    #[allow(dead_code)]
     pub fn insert_thread(&self, t: &StoredThread) -> Result<()> {
         let conn = self.conn.lock().unwrap();
         conn.execute(
-            "INSERT INTO threads (thread_id, owner_local_id, connection_id, provider_id, model, title, created_at, native_thread_id, workspace_root)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+            "INSERT INTO threads (thread_id, owner_local_id, connection_id, provider_id, model, title, created_at, native_thread_id, workspace_root, shared)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
             params![
                 t.thread_id,
                 t.owner_local_id as i64,
@@ -724,7 +729,8 @@ impl StateStore {
                 t.title,
                 t.created_at,
                 t.native_thread_id,
-                t.workspace_root
+                t.workspace_root,
+                if t.shared { 1 } else { 0 }
             ],
         )?;
         Ok(())
@@ -739,10 +745,59 @@ impl StateStore {
         Ok(())
     }
 
+    /// Shares or revokes a local companion chat owned by `local-browser-companion`.
+    /// Never modifies remote consumer threads. Revoking atomically bumps the local
+    /// companion `grant_generation` so active sockets and in-flight turns are fenced.
+    pub fn set_local_chat_shared(&self, thread_id: &str, shared: bool) -> Result<Option<StoredThread>> {
+        let trimmed = thread_id.trim();
+        if trimmed.is_empty() {
+            return Ok(None);
+        }
+        let mut conn = self.conn.lock().unwrap();
+        let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let changed = tx.execute(
+            "UPDATE threads SET shared = ?1 WHERE thread_id = ?2 AND connection_id = ?3",
+            params![if shared { 1 } else { 0 }, trimmed, LOCAL_COMPANION_CONNECTION_ID],
+        )?;
+        if changed == 0 {
+            return Ok(None);
+        }
+        if !shared {
+            tx.execute(
+                "UPDATE grants SET grant_generation = grant_generation + 1 WHERE connection_id = ?1",
+                params![LOCAL_COMPANION_CONNECTION_ID],
+            )?;
+        }
+        let updated = {
+            let mut stmt = tx.prepare(
+                "SELECT thread_id, owner_local_id, connection_id, provider_id, model, title, created_at, native_thread_id, workspace_root, shared FROM threads WHERE thread_id = ?1 AND connection_id = ?2",
+            )?;
+            let mut rows = stmt.query(params![trimmed, LOCAL_COMPANION_CONNECTION_ID])?;
+            if let Some(r) = rows.next()? {
+                Some(StoredThread {
+                    thread_id: r.get(0)?,
+                    owner_local_id: r.get::<_, i64>(1)? as u64,
+                    connection_id: r.get(2)?,
+                    provider_id: r.get(3)?,
+                    model: r.get(4)?,
+                    title: r.get(5)?,
+                    created_at: r.get(6)?,
+                    native_thread_id: r.get(7)?,
+                    workspace_root: r.get(8)?,
+                    shared: r.get::<_, i64>(9)? != 0,
+                })
+            } else {
+                None
+            }
+        };
+        tx.commit()?;
+        Ok(updated)
+    }
+
     pub fn get_thread(&self, thread_id: &str) -> Result<Option<StoredThread>> {
         let conn = self.conn.lock().unwrap();
         let mut stmt = conn.prepare(
-            "SELECT thread_id, owner_local_id, connection_id, provider_id, model, title, created_at, native_thread_id, workspace_root FROM threads WHERE thread_id = ?1",
+            "SELECT thread_id, owner_local_id, connection_id, provider_id, model, title, created_at, native_thread_id, workspace_root, shared FROM threads WHERE thread_id = ?1",
         )?;
         let mut rows = stmt.query(params![thread_id])?;
         if let Some(r) = rows.next()? {
@@ -756,6 +811,7 @@ impl StateStore {
                 created_at: r.get(6)?,
                 native_thread_id: r.get(7)?,
                 workspace_root: r.get(8)?,
+                shared: r.get::<_, i64>(9)? != 0,
             }))
         } else {
             Ok(None)
@@ -765,7 +821,7 @@ impl StateStore {
     pub fn list_threads_for_connection(&self, connection_id: &str) -> Result<Vec<StoredThread>> {
         let conn = self.conn.lock().unwrap();
         let mut stmt = conn.prepare(
-            "SELECT thread_id, owner_local_id, connection_id, provider_id, model, title, created_at, native_thread_id, workspace_root FROM threads WHERE connection_id = ?1 ORDER BY created_at DESC",
+            "SELECT thread_id, owner_local_id, connection_id, provider_id, model, title, created_at, native_thread_id, workspace_root, shared FROM threads WHERE connection_id = ?1 ORDER BY created_at DESC",
         )?;
         let rows = stmt.query_map(params![connection_id], |r| {
             Ok(StoredThread {
@@ -778,6 +834,7 @@ impl StateStore {
                 created_at: r.get(6)?,
                 native_thread_id: r.get(7)?,
                 workspace_root: r.get(8)?,
+                shared: r.get::<_, i64>(9)? != 0,
             })
         })?;
         let mut out = Vec::new();
@@ -1046,8 +1103,8 @@ impl StateStore {
         }
 
         tx.execute(
-            "INSERT INTO threads (thread_id, owner_local_id, connection_id, provider_id, model, title, created_at, native_thread_id, workspace_root)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+            "INSERT INTO threads (thread_id, owner_local_id, connection_id, provider_id, model, title, created_at, native_thread_id, workspace_root, shared)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
             params![
                 thread.thread_id,
                 thread.owner_local_id as i64,
@@ -1057,7 +1114,8 @@ impl StateStore {
                 thread.title,
                 thread.created_at,
                 thread.native_thread_id,
-                thread.workspace_root
+                thread.workspace_root,
+                if thread.shared { 1 } else { 0 }
             ],
         )?;
 
@@ -1831,5 +1889,91 @@ mod tests {
         );
         drop(reopened2);
         let _ = std::fs::remove_dir_all(&dir2);
+    }
+
+    #[test]
+    fn legacy_chrome_threads_migrate_to_private_until_reshared_and_remote_threads_stay_isolated() {
+        let dir = create_private_temp_dir("aslan-migrate-shared-test").unwrap();
+        let db_path = dir.join("state.db");
+        {
+            // Simulate a pre-migration database without the `shared` column on `threads`.
+            let conn = Connection::open(&db_path).unwrap();
+            conn.execute_batch(
+                "CREATE TABLE threads (
+                   thread_id TEXT PRIMARY KEY,
+                   owner_local_id INTEGER NOT NULL,
+                   connection_id TEXT NOT NULL,
+                   provider_id TEXT NOT NULL,
+                   model TEXT NOT NULL,
+                   title TEXT NOT NULL,
+                   created_at INTEGER NOT NULL,
+                   native_thread_id TEXT,
+                   workspace_root TEXT
+                 );",
+            )
+            .unwrap();
+            conn.execute(
+                "INSERT INTO threads (thread_id, owner_local_id, connection_id, provider_id, model, title, created_at)
+                 VALUES ('thr_old_chrome', 1, 'local-browser-companion', 'codex', 'gpt-5.4', 'Old Chrome Chat', 1000)",
+                [],
+            )
+            .unwrap();
+            conn.execute(
+                "INSERT INTO threads (thread_id, owner_local_id, connection_id, provider_id, model, title, created_at)
+                 VALUES ('thr_remote', 2, 'conn_remote', 'codex', 'gpt-5.4', 'Remote Chat', 1001)",
+                [],
+            )
+            .unwrap();
+        }
+
+        let store = StateStore::open(&dir).unwrap();
+        let g0 = store.ensure_local_companion_grant().unwrap();
+        let old = store.get_thread("thr_old_chrome").unwrap().unwrap();
+        assert!(!old.shared, "old Chrome-created thread must default to private (shared=false)");
+
+        // Remote consumer threads cannot be shared/revoked via local chat helpers.
+        assert!(store.set_local_chat_shared("thr_remote", true).unwrap().is_none());
+        assert!(store.set_local_chat_shared("thr_remote", false).unwrap().is_none());
+        assert_eq!(
+            store
+                .get_grant(LOCAL_COMPANION_CONNECTION_ID)
+                .unwrap()
+                .unwrap()
+                .grant_generation,
+            g0.grant_generation
+        );
+
+        // Sharing old local chat sets shared=true without bumping grant_generation.
+        let shared = store
+            .set_local_chat_shared("thr_old_chrome", true)
+            .unwrap()
+            .unwrap();
+        assert!(shared.shared);
+        assert_eq!(
+            store
+                .get_grant(LOCAL_COMPANION_CONNECTION_ID)
+                .unwrap()
+                .unwrap()
+                .grant_generation,
+            g0.grant_generation
+        );
+
+        // Revoking sets shared=false and atomically bumps grant_generation.
+        let revoked = store
+            .set_local_chat_shared("thr_old_chrome", false)
+            .unwrap()
+            .unwrap();
+        assert!(!revoked.shared);
+        assert_eq!(
+            store
+                .get_grant(LOCAL_COMPANION_CONNECTION_ID)
+                .unwrap()
+                .unwrap()
+                .grant_generation,
+            g0.grant_generation + 1
+        );
+
+        drop(store);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

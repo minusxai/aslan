@@ -53,9 +53,7 @@ const OUTDATED_NATIVE_HOST_NOTICE =
   "Local Aslan native host returned an unsupported credential. Update Aslan, or run aslan --web, open the control panel, and click Copy Chrome link (single-use, valid for 5 minutes).";
 
 const ALLOWED_POPUP_RPC_METHODS = new Set([
-  "bridge.providers",
   "thread.list",
-  "thread.create",
   "turn.start",
   "turn.cancel",
   "thread.subscribe",
@@ -525,7 +523,7 @@ async function handleBrowserToolCall(name, args = {}, {turnId} = {}) {
 
   if (name === "browser_list_tabs") {
     if (!await chrome.permissions.contains({ permissions: ["tabs"] })) {
-      return { ok: false, error: "Allow tab listing in Aslan’s Connection panel first." };
+      return { ok: false, error: "Allow tab listing in Aslan’s Permissions tab first." };
     }
     const rawTabs = await chrome.tabs.query({});
     const filter =
@@ -561,7 +559,7 @@ async function handleBrowserToolCall(name, args = {}, {turnId} = {}) {
     const site = new URL(tab.url);
     if (!["https:", "http:"].includes(site.protocol) ||
         !await chrome.permissions.contains({ origins: [site.protocol + "//" + site.hostname + "/*"] })) {
-      return { ok: false, error: "Allow this site in Aslan’s Connection panel first." };
+      return { ok: false, error: "Allow this site in Aslan’s Permissions tab first." };
     }
 
     const rawMax = Number(safeArgs.maxChars);
@@ -702,7 +700,12 @@ async function ensureRpcClient(cfgOverride = null) {
       },
     });
     client.onStateChange(({connected}) => {
-      if (!connected && client === rpcClient) reviews.cancelIf(() => true, "disconnected");
+      if (client === rpcClient) {
+        if (!connected) reviews.cancelIf(() => true, "disconnected");
+        chrome.runtime
+          .sendMessage({ type: "aslan:connectionChanged", connected: Boolean(connected) })
+          .catch(() => {});
+      }
     });
     client.onNotification(({ method, params }) => {
       if (method === "turn.event") {
@@ -764,7 +767,7 @@ async function exchangePairingToken(baseUrl, pairToken) {
     if (/redirect/i.test(msg)) {
       throw new Error("Pairing request was redirected and aborted.");
     }
-    throw new Error(`Cannot reach Aslan daemon at ${safeBaseUrl}. Make sure aslan --web is running.`);
+    throw new Error(`Cannot reach Aslan at ${safeBaseUrl}. Make sure Aslan is running on this computer.`);
   }
 
   if (isRedirectResponse(response)) {
@@ -785,7 +788,7 @@ async function exchangePairingToken(baseUrl, pairToken) {
     const rawDetail = redactTokenText(data?.error || data?.message || "");
     if (response.status === 404 || response.status === 405) {
       throw new Error(
-        "Your local Aslan daemon does not support one-time Chrome pairing (/api/ext/pair). Update Aslan and restart aslan --web.",
+        "Your local Aslan app does not support one-time Chrome pairing. Update Aslan and restart it.",
       );
     }
     if (
@@ -807,7 +810,7 @@ async function exchangePairingToken(baseUrl, pairToken) {
   const chromeToken = typeof data?.token === "string" ? data.token.trim() : "";
   if (data?.ok !== true || !isChromeToken(chromeToken)) {
     throw new Error(
-      "Aslan daemon did not return a valid Chrome credential (chrome_). Update Aslan and try again.",
+      "Aslan did not return a valid Chrome credential (chrome_). Update Aslan and try again.",
     );
   }
 
@@ -1065,13 +1068,13 @@ async function apiFetch(path, options = {}) {
   } catch (err) {
     const msg = String(err?.message || err || "");
     if (/redirect/i.test(msg)) {
-      throw new Error("Daemon request was redirected and aborted.");
+      throw new Error("Connection request was redirected and aborted.");
     }
-    throw new Error(`Cannot reach Aslan daemon at ${baseUrl}: ${redactTokenText(msg)}`);
+    throw new Error(`Cannot reach Aslan at ${baseUrl}: ${redactTokenText(msg)}`);
   }
 
   if (isRedirectResponse(response)) {
-    throw new Error("Daemon request was redirected and aborted.");
+    throw new Error("Connection request was redirected and aborted.");
   }
 
   let data = null;
@@ -1098,7 +1101,7 @@ async function apiFetch(path, options = {}) {
   }
 
   if (data && data.ok === false) {
-    throw new Error(redactTokenText(data.error || "Daemon request failed."));
+    throw new Error(redactTokenText(data.error || "Aslan request failed."));
   }
 
   return data ?? { ok: true };
@@ -1902,6 +1905,8 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
           await ensureWatchedTabsLoaded();
           const entry = {
             tabId,
+            tabTitle: String(tab.title || ""),
+            tabUrl: String(tab.url || ""),
             scriptId: current.id,
             recipeId,
             origin,
@@ -2014,6 +2019,9 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
               closeRpcClient();
               const client = await ensureRpcClient();
               const result = await client.call(method, params);
+              chrome.runtime
+                .sendMessage({ type: "aslan:connectionChanged", connected: true })
+                .catch(() => {});
               sendResponse({ ok: true, result });
               return;
             }

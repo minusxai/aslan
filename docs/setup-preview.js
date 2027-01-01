@@ -75,7 +75,7 @@
     // [text, pause before it appears in ms, is a typed command]
     const script = [
       [install, 450, true],
-      [`Downloading Aslan v0.1.7 for ${windows ? "Windows-x86_64" : build}...`, 450],
+      [`Downloading Aslan v0.1.8 for ${windows ? "Windows-x86_64" : build}...`, 450],
       ["Checking the download...", 850],
       ["Aslan is installed and set to start when you sign in.", 600],
       ["Opening the Aslan control panel...", 550],

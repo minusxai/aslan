@@ -56,7 +56,7 @@
       <div class="cg-ext-main">
         <div class="cg-empty">Find extensions and themes in the<br><u>Chrome Web Store</u></div>
         <div class="cg-installed"><b>All extensions</b>
-          <div class="cg-card"><div>${logo}<span><b>Aslan</b> <small>0.1.7</small><br>Generic browser companion for Aslan</span></div><div><span class="cg-pill">Details</span><span class="cg-pill">Remove</span><span class="cg-switch cg-switch-on"></span></div></div>
+          <div class="cg-card"><div>${logo}<span><b>Aslan</b> <small>0.1.8</small><br>Generic browser companion for Aslan</span></div><div><span class="cg-pill">Details</span><span class="cg-pill">Remove</span><span class="cg-switch cg-switch-on"></span></div></div>
         </div>
       </div>
     </div>`;
@@ -97,7 +97,7 @@
         <div class="cg-approve-actions"><span class="cg-btn-ghost">Cancel</span><span class="cg-submit" data-cg="confirm-connect">Connect</span></div>
       </div>
       <div class="cg-popup-tabs"><b>Chat</b><span>Activity</span><span>Permissions</span></div>
-      <div class="cg-threads"><div><b>Chrome connected</b>You’re ready to set up your agent.</div></div>
+      <div class="cg-threads"><div><b>Chrome connected</b>Choose a chat on the Aslan page.</div></div>
     </div>`;
 
   const manualPanel = `<div class="cg-panel">
@@ -111,7 +111,7 @@
       <div class="cg-popup-head">${logo}<span><b>Aslan</b><small>Chrome</small></span><em class="cg-status"><i></i><span data-cg="status">Disconnected</span></em></div>
       <div class="cg-connect"><p>Paste the link you copied from the Aslan page.</p><div><span class="cg-input" data-cg="input"><span class="cg-hint">Paste the Chrome link…</span><span class="cg-dots">••••••••••••••••</span></span><span class="cg-submit" data-cg="connect">Connect</span></div></div>
       <div class="cg-popup-tabs"><b>Chat</b><span>Activity</span><span>Permissions</span></div>
-      <div class="cg-threads"><div><b>Chrome connected</b>You’re ready to set up your agent.</div></div>
+      <div class="cg-threads"><div><b>Chrome connected</b>Choose a chat on the Aslan page.</div></div>
     </div>`;
 
   // Every step is [delay before it, what it does]. Reduced motion applies them all at once.

@@ -48,7 +48,7 @@ test("manifest.json has valid MV3 structure, permissions, and existing assets", 
 
   assert.equal(manifest.manifest_version, 3);
   assert.equal(manifest.name, "Aslan");
-  assert.equal(manifest.version, "0.1.7");
+  assert.equal(manifest.version, "0.1.8");
   assert.ok(manifest.description && manifest.description.length > 10);
 
   for (const perm of ["nativeMessaging", "userScripts", "tabCapture", "offscreen", "storage", "alarms", "activeTab", "scripting", "notifications"]) {
@@ -1466,16 +1466,35 @@ test("background.js honors manual Disconnect and suppresses Native Messaging aut
   }
 });
 
-test("popup persists selected thread + reply keys, distinguishes WS vs HTTP status, and expands reply height", () => {
+test("popup persists selected thread + reply keys, uses plain Connected status without jargon, and has Chat/Activity/Permissions without creation or model selection", () => {
+  const popupHtml = fs.readFileSync(path.join(EXT_DIR, "popup.html"), "utf8");
   const popupJs = fs.readFileSync(path.join(EXT_DIR, "popup.js"), "utf8");
   const popupCss = fs.readFileSync(path.join(EXT_DIR, "popup.css"), "utf8");
 
   assert.match(popupJs, /aslan_ui_selected_thread/);
   assert.match(popupJs, /aslan_ui_last_reply/);
-  assert.match(popupJs, /WS connected/);
-  assert.match(popupJs, /HTTP only/);
   assert.match(popupCss, /min-height:\s*150px/);
-  assert.match(popupCss, /max-height:\s*240px/);
+
+  // New 3-tab navigation: Chat / Activity / Permissions (replaces Threads / Scripts / Events / Pipe)
+  assert.match(popupHtml, /id="tab-btn-chat"/);
+  assert.match(popupHtml, /id="tab-btn-activity"/);
+  assert.match(popupHtml, /id="tab-btn-permissions"/);
+  assert.equal(/id="tab-btn-(threads|scripts|events|pipe)"/.test(popupHtml), false);
+
+  // Zero thread creation or model selection anywhere in extension popup
+  assert.equal(/thread\.create/.test(popupJs), false);
+  assert.equal(/bridge\.providers/.test(popupJs), false);
+  assert.equal(/id="btn-new-thread"|id="new-thread-form"|id="new-thread-model"|id="new-thread-provider"/.test(popupHtml), false);
+
+  // Plain language: Connected instead of WS connected; no PID, daemon, or HTTP jargon in UI text
+  assert.match(popupJs, /"Connected"/);
+  assert.equal(/WS connected/.test(popupJs), false);
+  assert.equal(/HTTP only/.test(popupJs), false);
+  assert.equal(/\bpid\b/i.test(popupHtml), false);
+  assert.equal(/\bdaemon\b/i.test(popupHtml), false);
+  assert.equal(/\bHTTP\b/.test(popupHtml), false);
+  assert.equal(/· pid /.test(popupJs), false);
+  assert.equal(/Aslan daemon|Daemon request|Daemon returned|daemon restarted/i.test(popupJs), false);
 });
 
 test("background.js disconnect race: disconnect while sendNativeMessage or /api/overview is pending keeps connected false", async () => {
@@ -1869,7 +1888,7 @@ test("popup reconciles saved 'running' reply via thread.subscribe, handles turn.
   assert.match(interruptedRun.dom.getEl("thread-reply-body").textContent, /Partial reply/);
   assert.match(
     interruptedRun.dom.getEl("thread-reply-body").textContent,
-    /Turn interrupted \(daemon restarted\)/,
+    /Reply interrupted \(Aslan restarted\)/,
   );
   assert.equal(interruptedRun.dom.getEl("btn-send-thread").disabled, false, "composer must be re-enabled after turn.interrupted");
   assert.equal(interruptedRun.store.get("aslan_ui_last_reply")?.status, "interrupted");
@@ -2009,11 +2028,11 @@ for (const reason of ["reject", "navigation", "disconnect", "close", "expiry", "
 }
 
 
-test("user script setup is scoped to the Scripts panel", () => {
+test("user script setup is scoped to the Activity panel", () => {
   const html = fs.readFileSync(path.join(EXT_DIR, "popup.html"), "utf8");
-  const panel = html.indexOf('id="panel-scripts"');
+  const panel = html.indexOf('id="panel-activity"');
   const prompt = html.indexOf('id="userscripts-banner"');
-  assert.ok(panel >= 0 && prompt > panel && prompt < html.indexOf("</section>", panel));
+  assert.ok(panel >= 0 && prompt > panel && prompt < html.indexOf('id="panel-permissions"', panel));
   assert.equal(html.match(/id="userscripts-banner"/g).length, 1);
 });
 
@@ -3746,18 +3765,15 @@ test("popup recipe bar handles unsupported tabs, missing selected thread, and Al
   });
   assert.equal(disconnected.getEl("recipe-bar").hidden, true);
 
-  // 3. Supported tab (Meet) with 2 threads and none selected disables Watch tab
-  const noSelection = await bootPopupFor({
+  // 3. Supported tab (Meet) with 0 shared chats disables Watch tab
+  const noSharedChats = await bootPopupFor({
     tab: { id: 3, url: "https://meet.google.com/abc-defg-hij" },
-    threads: [
-      { id: "thr_1", threadId: "thr_1", title: "T1", source: "aslan" },
-      { id: "thr_2", threadId: "thr_2", title: "T2", source: "aslan" },
-    ],
+    threads: [],
   });
-  assert.equal(noSelection.getEl("recipe-bar").hidden, false);
-  assert.equal(noSelection.getEl("recipe-title").textContent, "Meet Aslan captions");
-  assert.equal(noSelection.getEl("btn-recipe-action").disabled, true);
-  assert.match(noSelection.getEl("recipe-meta").textContent, /Select a thread/i);
+  assert.equal(noSharedChats.getEl("recipe-bar").hidden, false);
+  assert.equal(noSharedChats.getEl("recipe-title").textContent, "Meet Aslan captions");
+  assert.equal(noSharedChats.getEl("btn-recipe-action").disabled, true);
+  assert.match(noSharedChats.getEl("recipe-meta").textContent, /Share a chat/i);
 
   // 4. Supported tab (WhatsApp) when Allow User Scripts is off shows Setup / Open Settings
   const setupNeeded = await bootPopupFor({
@@ -4324,7 +4340,7 @@ test("popup renders Connect Chrome confirmation prompt with explicit Connect/Can
   await connectFlow.trigger("btn-pair-connect", "click");
   assert.ok(connectFlow.bgCalls.some((c) => c.type === "pair:confirm" && c.id === "req_1"));
   assert.equal(connectFlow.dom.getEl("pair-confirm-bar").hidden, true);
-  assert.equal(connectFlow.dom.getEl("status-label").textContent, "WS connected");
+  assert.equal(connectFlow.dom.getEl("status-label").textContent, "Connected");
   connectFlow.cleanup();
 
   // 2. Already connected to another origin in fallback window: shows overwrite warning; clicking Cancel cancels & closes window
@@ -4367,6 +4383,477 @@ test("popup renders Connect Chrome confirmation prompt with explicit Connect/Can
   manualFlow.dom.getEl("connect-input").value = "http://127.0.0.1:4311/?token=pair_manual_ok";
   await manualFlow.trigger("connect-form", "submit");
   assert.ok(manualFlow.bgCalls.some((c) => c.type === "connect" && c.input === "http://127.0.0.1:4311/?token=pair_manual_ok"));
-  assert.equal(manualFlow.dom.getEl("status-label").textContent, "WS connected");
+  assert.equal(manualFlow.dom.getEl("status-label").textContent, "Connected");
   manualFlow.cleanup();
+});
+
+test("background.js blocks thread.create and bridge.providers from popup rpcCall", async (t) => {
+  const harness = setupBackgroundHarness({
+    initialStore: [
+      ["aslan_connected", true],
+      ["aslan_baseUrl", "http://127.0.0.1:4311"],
+      ["aslan_token", "chrome_no_create_tok"],
+    ],
+    fetchHandler: async () => ({
+      ok: true,
+      status: 200,
+      statusText: "OK",
+      text: async () => JSON.stringify({ ok: true, bridgeName: "Aslan", revision: 1, scripts: [], events: [] }),
+    }),
+  });
+  t.after(harness.cleanup);
+
+  await import(`../background.js?no_create_rpc_test=${Date.now()}`);
+  await new Promise((r) => setTimeout(r, 25));
+
+  const createRes = await harness.callBg({
+    type: "rpcCall",
+    method: "thread.create",
+    params: { providerId: "codex", model: "gpt-5", title: "Blocked" },
+  });
+  assert.equal(createRes.ok, false);
+  assert.match(createRes.error, /Unsupported RPC method/i);
+
+  const providersRes = await harness.callBg({
+    type: "rpcCall",
+    method: "bridge.providers",
+    params: {},
+  });
+  assert.equal(providersRes.ok, false);
+  assert.match(providersRes.error, /Unsupported RPC method/i);
+});
+
+test("popup Chat view handles 0 / 1 / multiple shared chats, Set up your agent loopback /#chats without credentials, and refresh after sharing/revoke", async (t) => {
+  const store = new Map([
+    ["aslan_baseUrl", "http://127.0.0.1:4311"],
+    ["aslan_token", "chrome_chat_states_tok"],
+  ]);
+  const mockDom = createMockPopupDom();
+  const listenersById = new Map();
+  const origGetEl = mockDom.getEl;
+  mockDom.getEl = (id) => {
+    const node = origGetEl(id);
+    if (!node._wrappedAddListener) {
+      node._wrappedAddListener = true;
+      const origAdd = node.addEventListener.bind(node);
+      node.addEventListener = (type, fn) => {
+        if (!listenersById.has(id)) listenersById.set(id, new Map());
+        const byType = listenersById.get(id);
+        if (!byType.has(type)) byType.set(type, []);
+        byType.get(type).push(fn);
+        origAdd(type, fn);
+      };
+    }
+    return node;
+  };
+  mockDom.document.getElementById = (id) => mockDom.getEl(id);
+
+  let currentThreads = [];
+  const openedTabUrls = [];
+  let runtimeOnMessage = null;
+
+  const origDocument = globalThis.document;
+  const origChrome = globalThis.chrome;
+  const origFetch = globalThis.fetch;
+  const origSetInterval = globalThis.setInterval;
+  const createdTimers = [];
+
+  t.after(() => {
+    for (const timer of createdTimers) clearInterval(timer);
+    globalThis.document = origDocument;
+    globalThis.chrome = origChrome;
+    globalThis.fetch = origFetch;
+    globalThis.setInterval = origSetInterval;
+  });
+
+  globalThis.document = mockDom.document;
+  globalThis.setInterval = (fn, ms) => {
+    const timer = origSetInterval(fn, ms);
+    if (timer && typeof timer.unref === "function") timer.unref();
+    createdTimers.push(timer);
+    return timer;
+  };
+  globalThis.fetch = async (url) => {
+    const u = String(url);
+    if (u.endsWith("/api/ext/scripts")) {
+      return { ok: true, status: 200, statusText: "OK", text: async () => JSON.stringify({ ok: true, scripts: [] }) };
+    }
+    if (u.endsWith("/api/ext/events")) {
+      return { ok: true, status: 200, statusText: "OK", text: async () => JSON.stringify({ ok: true, events: [] }) };
+    }
+    return { ok: true, status: 200, statusText: "OK", text: async () => JSON.stringify({ ok: true }) };
+  };
+  globalThis.chrome = {
+    storage: {
+      local: {
+        async get(keys) {
+          const out = {};
+          for (const k of Array.isArray(keys) ? keys : [keys]) if (store.has(k)) out[k] = store.get(k);
+          return out;
+        },
+        async set(obj) { for (const [k, v] of Object.entries(obj)) store.set(k, v); },
+        async remove(keys) { for (const k of Array.isArray(keys) ? keys : [keys]) store.delete(k); },
+      },
+    },
+    tabs: {
+      async query() { return []; },
+      async create({ url }) { openedTabUrls.push(url); },
+    },
+    runtime: {
+      id: "test-ext-id",
+      onMessage: { addListener(fn) { runtimeOnMessage = fn; } },
+      async sendMessage(msg) {
+        if (msg.type === "pair:get") return { ok: true, pending: null };
+        if (msg.type === "getStatus") {
+          return {
+            ok: true,
+            connected: true,
+            reachable: true,
+            wsConnected: true,
+            baseUrl: "http://127.0.0.1:4311",
+            userScriptsAvailable: true,
+            overview: { bridgeName: "My Mac", pid: 9999 },
+          };
+        }
+        if (msg.type === "pipeGetState") return { ok: true, activePipe: null, allPipes: [], recentMessages: [] };
+        if (msg.type === "recipeGetTabState") return { ok: true, active: null, watchedTabs: [] };
+        if (msg.type === "rpcCall") {
+          if (msg.method === "thread.list") return { ok: true, result: { threads: currentThreads } };
+        }
+        return { ok: true };
+      },
+    },
+  };
+
+  await import(`../popup.js?popup_chat_states_test=${Date.now()}`);
+  await new Promise((r) => setTimeout(r, 35));
+
+  const trigger = async (id, eventType, ev = { preventDefault() {} }) => {
+    for (const fn of listenersById.get(id)?.get(eventType) || []) {
+      await fn(ev);
+    }
+    await new Promise((r) => setTimeout(r, 25));
+  };
+
+  // Status uses plain language without PID
+  assert.equal(mockDom.getEl("status-label").textContent, "Connected");
+  assert.equal(mockDom.getEl("brand-subtitle").textContent, "My Mac");
+  assert.equal(mockDom.getEl("brand-subtitle").textContent.includes("9999"), false);
+
+  // 1. Zero shared chats -> Set up your agent opens paired loopback /#chats without credentials
+  assert.equal(mockDom.getEl("chat-empty-setup").hidden, false);
+  assert.equal(mockDom.getEl("chat-active-shell").hidden, true);
+  await trigger("btn-setup-agent", "click");
+  assert.deepEqual(openedTabUrls, ["http://127.0.0.1:4311/#chats"]);
+  assert.equal(openedTabUrls[0].includes("token"), false);
+  assert.equal(openedTabUrls[0].includes("chrome_"), false);
+
+  // 2. Share 1 chat -> connectionChanged refresh shows single chat directly without switcher
+  currentThreads = [{ id: "thr_one", threadId: "thr_one", title: "Release Helper", projectTitle: "Aslan" }];
+  runtimeOnMessage({ type: "aslan:connectionChanged", connected: true });
+  await new Promise((r) => setTimeout(r, 35));
+  assert.equal(mockDom.getEl("chat-empty-setup").hidden, true);
+  assert.equal(mockDom.getEl("chat-active-shell").hidden, false);
+  assert.equal(mockDom.getEl("chat-single-header").hidden, false);
+  assert.equal(mockDom.getEl("chat-switcher").hidden, true);
+  assert.equal(mockDom.getEl("chat-active-title").textContent, "Release Helper");
+
+  // 3. Share 2nd chat -> switcher appears and allows switching
+  currentThreads = [
+    { id: "thr_one", threadId: "thr_one", title: "Release Helper", projectTitle: "Aslan" },
+    { id: "thr_two", threadId: "thr_two", title: "Docs Assistant" },
+  ];
+  runtimeOnMessage({ type: "aslan:connectionChanged", connected: true });
+  await new Promise((r) => setTimeout(r, 35));
+  assert.equal(mockDom.getEl("chat-single-header").hidden, true);
+  assert.equal(mockDom.getEl("chat-switcher").hidden, false);
+  assert.equal(mockDom.getEl("chat-switcher-select").children.length, 2);
+  mockDom.getEl("chat-switcher-select").value = "thr_two";
+  await trigger("chat-switcher-select", "change");
+  assert.equal(store.get("aslan_ui_selected_thread"), "thr_two");
+  assert.match(mockDom.getEl("composer-target").textContent, /Docs Assistant/);
+
+  // 4. Revoke selected chat -> refreshes cleanly back to single remaining chat
+  currentThreads = [{ id: "thr_one", threadId: "thr_one", title: "Release Helper", projectTitle: "Aslan" }];
+  runtimeOnMessage({ type: "aslan:connectionChanged", connected: true });
+  await new Promise((r) => setTimeout(r, 35));
+  assert.equal(mockDom.getEl("chat-single-header").hidden, false);
+  assert.equal(mockDom.getEl("chat-switcher").hidden, true);
+  assert.equal(mockDom.getEl("chat-active-title").textContent, "Release Helper");
+
+  // 5. Revoke last chat -> returns to Set up your agent empty state
+  currentThreads = [];
+  runtimeOnMessage({ type: "aslan:connectionChanged", connected: true });
+  await new Promise((r) => setTimeout(r, 35));
+  assert.equal(mockDom.getEl("chat-empty-setup").hidden, false);
+  assert.equal(mockDom.getEl("chat-active-shell").hidden, true);
+});
+
+test("popup Activity view supports search + All/Running/Scripts/Connections/Approvals filters, disclosures, and prominent Stop banner", async (t) => {
+  const store = new Map([
+    ["aslan_baseUrl", "http://127.0.0.1:4311"],
+    ["aslan_token", "chrome_activity_tok"],
+    ["aslan_ui_selected_thread", "thr_1"],
+  ]);
+  const mockDom = createMockPopupDom();
+  const listenersById = new Map();
+  const origGetEl = mockDom.getEl;
+  mockDom.getEl = (id) => {
+    const node = origGetEl(id);
+    if (!node._wrappedAddListener) {
+      node._wrappedAddListener = true;
+      const origAdd = node.addEventListener.bind(node);
+      node.addEventListener = (type, fn) => {
+        if (!listenersById.has(id)) listenersById.set(id, new Map());
+        const byType = listenersById.get(id);
+        if (!byType.has(type)) byType.set(type, []);
+        byType.get(type).push(fn);
+        origAdd(type, fn);
+      };
+    }
+    return node;
+  };
+  mockDom.document.getElementById = (id) => mockDom.getEl(id);
+
+  let watchedTabs = [
+    {
+      tabId: 10,
+      tabTitle: "Team Chat",
+      tabUrl: "https://app.slack.com/client/T1/C1",
+      scriptId: "builtin_slack_mentions_abc",
+      recipeId: "slack_mentions",
+      origin: "https://app.slack.com/*",
+      startedAt: Date.now() - 5000,
+    },
+  ];
+  let activePipes = [
+    {
+      active: true,
+      tabId: 22,
+      tabTitle: "Audio Call",
+      tabUrl: "https://example.org/call",
+      wsUrl: "ws://127.0.0.1:8765/",
+      wsState: "connected",
+      captureAudio: true,
+      includeMic: false,
+      framesSent: 42,
+      bytesSent: 8192,
+      messagesReceived: 3,
+    },
+  ];
+  const bgCalls = [];
+
+  const origDocument = globalThis.document;
+  const origChrome = globalThis.chrome;
+  const origFetch = globalThis.fetch;
+  const origSetInterval = globalThis.setInterval;
+  const createdTimers = [];
+
+  t.after(() => {
+    for (const timer of createdTimers) clearInterval(timer);
+    globalThis.document = origDocument;
+    globalThis.chrome = origChrome;
+    globalThis.fetch = origFetch;
+    globalThis.setInterval = origSetInterval;
+  });
+
+  globalThis.document = mockDom.document;
+  globalThis.setInterval = (fn, ms) => {
+    const timer = origSetInterval(fn, ms);
+    if (timer && typeof timer.unref === "function") timer.unref();
+    createdTimers.push(timer);
+    return timer;
+  };
+  globalThis.fetch = async (url) => {
+    const u = String(url);
+    if (u.endsWith("/api/ext/scripts")) {
+      return {
+        ok: true,
+        status: 200,
+        statusText: "OK",
+        text: async () =>
+          JSON.stringify({
+            ok: true,
+            scripts: [
+              {
+                id: "scr_approved",
+                name: "Docs Watcher",
+                matches: ["https://docs.example.org/*"],
+                world: "USER_SCRIPT",
+                enabled: true,
+                autoSend: false,
+                threadId: "thr_1",
+                code: "aslan.notify('ping', {});",
+              },
+              {
+                id: "scr_pending_review",
+                name: "Unreviewed Helper",
+                matches: ["https://news.example.org/*"],
+                world: "USER_SCRIPT",
+                enabled: true,
+                autoSend: false,
+                threadId: "thr_1",
+                code: "document.title;",
+              },
+            ],
+          }),
+      };
+    }
+    if (u.endsWith("/api/ext/events")) {
+      return {
+        ok: true,
+        status: 200,
+        statusText: "OK",
+        text: async () =>
+          JSON.stringify({
+            ok: true,
+            events: [
+              {
+                id: "evt_pending",
+                scriptId: "scr_approved",
+                scriptName: "Docs Watcher",
+                event: "mention",
+                status: "pending",
+                title: "API Reference",
+                url: "https://docs.example.org/api",
+                payload: { text: "Need summary" },
+                createdAt: Date.now() - 1000,
+              },
+              {
+                id: "evt_sent",
+                scriptId: "scr_approved",
+                scriptName: "Docs Watcher",
+                event: "summary",
+                status: "sent",
+                title: "Changelog",
+                url: "https://docs.example.org/changes",
+                payload: { version: "2.0" },
+                reply: "Draft ready",
+                createdAt: Date.now() - 60000,
+              },
+            ],
+          }),
+      };
+    }
+    return { ok: true, status: 200, statusText: "OK", text: async () => JSON.stringify({ ok: true }) };
+  };
+  globalThis.chrome = {
+    storage: {
+      local: {
+        async get(keys) {
+          const out = {};
+          for (const k of Array.isArray(keys) ? keys : [keys]) if (store.has(k)) out[k] = store.get(k);
+          return out;
+        },
+        async set(obj) { for (const [k, v] of Object.entries(obj)) store.set(k, v); },
+        async remove(keys) { for (const k of Array.isArray(keys) ? keys : [keys]) store.delete(k); },
+      },
+    },
+    tabs: { async query() { return [{ id: 10, url: "https://app.slack.com/client/T1/C1", title: "Team Chat" }]; }, async create() {} },
+    runtime: {
+      id: "test-ext-id",
+      onMessage: { addListener() {} },
+      async sendMessage(msg) {
+        bgCalls.push(msg);
+        if (msg.type === "pair:get") return { ok: true, pending: null };
+        if (msg.type === "getStatus") {
+          return {
+            ok: true,
+            connected: true,
+            reachable: true,
+            wsConnected: true,
+            baseUrl: "http://127.0.0.1:4311",
+            userScriptsAvailable: true,
+            registeredCount: 1,
+            overview: { bridgeName: "Aslan", pid: 1 },
+          };
+        }
+        if (msg.type === "scriptApprovals") return { ok: true, approvedIds: ["scr_approved"] };
+        if (msg.type === "recipeGetTabState") return { ok: true, active: watchedTabs[0] || null, watchedTabs };
+        if (msg.type === "recipeStopTab") {
+          watchedTabs = watchedTabs.filter((w) => w.tabId !== msg.tabId);
+          return { ok: true, active: null };
+        }
+        if (msg.type === "pipeGetState") {
+          return { ok: true, activePipe: activePipes[0] || null, allPipes: activePipes, recentMessages: [] };
+        }
+        if (msg.type === "pipeStop") {
+          activePipes = activePipes.filter((p) => p.tabId !== msg.tabId);
+          return { ok: true };
+        }
+        if (msg.type === "rpcCall" && msg.method === "thread.list") {
+          return { ok: true, result: { threads: [{ id: "thr_1", threadId: "thr_1", title: "Main Chat" }] } };
+        }
+        return { ok: true };
+      },
+    },
+  };
+
+  await import(`../popup.js?popup_activity_test=${Date.now()}`);
+  await new Promise((r) => setTimeout(r, 40));
+
+  const trigger = async (id, eventType, ev = { preventDefault() {} }) => {
+    for (const fn of listenersById.get(id)?.get(eventType) || []) {
+      await fn(ev);
+    }
+    await new Promise((r) => setTimeout(r, 25));
+  };
+
+  const collectText = (node) => {
+    if (!node) return "";
+    let out = node.textContent || "";
+    for (const c of node.children || []) out += " " + collectText(c);
+    return out;
+  };
+  const hasTag = (node, tag) => {
+    if (!node) return false;
+    if (node.tagName === tag) return true;
+    return (node.children || []).some((c) => hasTag(c, tag));
+  };
+
+  // Prominent Stop bar is visible for running watcher + pipe
+  assert.equal(mockDom.getEl("running-bar").hidden, false);
+  assert.match(mockDom.getEl("running-label").textContent, /2 active tasks running/);
+  assert.equal(mockDom.getEl("btn-stop-running").textContent, "Stop all");
+
+  // Switch to Activity tab
+  await trigger("tab-btn-activity", "click");
+  assert.equal(mockDom.getEl("panel-activity").hidden, false);
+  assert.equal(mockDom.getEl("panel-chat").hidden, true);
+
+  // Activity cards include technical details disclosures (<details>)
+  assert.equal(hasTag(mockDom.getEl("activity-list"), "DETAILS"), true);
+
+  // Approvals filter shows pending & historical events plus unreviewed script
+  await trigger("filter-activity-approvals", "click");
+  const approvalsText = collectText(mockDom.getEl("activity-list"));
+  assert.match(approvalsText, /Approve & Send/);
+  assert.match(approvalsText, /Unreviewed Helper/);
+  assert.match(approvalsText, /Changelog/);
+
+  // Connections filter shows active local pipe and Aslan connection
+  await trigger("filter-activity-connections", "click");
+  const connectionsText = collectText(mockDom.getEl("activity-list"));
+  assert.match(connectionsText, /Audio Call/);
+  assert.match(connectionsText, /Manage in Permissions/);
+
+  // Scripts filter shows scripts and active tab watcher
+  await trigger("filter-activity-scripts", "click");
+  const scriptsText = collectText(mockDom.getEl("activity-list"));
+  assert.match(scriptsText, /Docs Watcher/);
+  assert.match(scriptsText, /Unreviewed Helper/);
+
+  // Search filters activity list live
+  await trigger("filter-activity-all", "click");
+  mockDom.getEl("activity-search").value = "Audio Call";
+  await trigger("activity-search", "input");
+  const searchText = collectText(mockDom.getEl("activity-list"));
+  assert.match(searchText, /Audio Call/);
+  assert.equal(/Unreviewed Helper/.test(searchText), false);
+
+  // Prominent Stop stops both watched tab and active pipe
+  await trigger("btn-stop-running", "click");
+  assert.ok(bgCalls.some((c) => c.type === "recipeStopTab" && c.tabId === 10));
+  assert.ok(bgCalls.some((c) => c.type === "pipeStop" && c.tabId === 22));
+  assert.equal(mockDom.getEl("running-bar").hidden, true);
 });

@@ -10,6 +10,18 @@ const { chromium } = require("playwright"),
     ext = join(root, "extension"),
     home = fs.mkdtempSync(join(require("node:os").tmpdir(), "profile test ")),
     dir = join(home, "state");
+  // Exercise a real chat without contacting a user's configured AI service.
+  const model = require("node:http").createServer(async (req, res) => {
+    if (!req.url.endsWith("/chat/completions")) return res.writeHead(404).end();
+    let body = "";
+    for await (const chunk of req) body += chunk;
+    const ok = JSON.parse(body).messages.some(m => m.content === "Hello from Chrome");
+    res.setHeader("Content-Type", "application/json");
+    res.end(JSON.stringify({ choices: [{ index: 0, finish_reason: "stop",
+      message: { role: "assistant", content: ok ? "Received your greeting" : "Unexpected request" } }] }));
+  });
+  model.listen(0, "127.0.0.1");
+  await once(model, "listening");
   const child = spawn(
     join(root, process.platform === "win32" ? "aslan.exe" : "aslan"),
     ["--web", "--web-port", "0"],
@@ -17,6 +29,9 @@ const { chromium } = require("playwright"),
       cwd: home,
       env: {
         ...process.env,
+        ASLAN_OPENAI_URL: `http://127.0.0.1:${model.address().port}/v1`,
+        ASLAN_OPENAI_MODEL: "browser-test",
+        ASLAN_OPENAI_KEY: "unused",
         ASLAN_NO_OPEN: "1",
         HOME: home,
         USERPROFILE: home,
@@ -73,6 +88,8 @@ const { chromium } = require("playwright"),
       ctx.serviceWorkers()[0] ||
       (await ctx.waitForEvent("serviceworker", { timeout: 15000 }));
     const p = await ctx.newPage();
+    const browserErrors = [];
+    p.on("pageerror", err => browserErrors.push(err.name));
     p.setDefaultTimeout(12000);
     await p.goto(new URL("popup.html", sw.url()).href);
     // A fresh profile opens the form after the initial status request.
@@ -85,7 +102,7 @@ const { chromium } = require("playwright"),
     phase = "waiting for WebSocket";
     await p.waitForFunction(
       () =>
-        document.querySelector("#status-label").textContent === "WS connected",
+        document.querySelector("#status-label").textContent === "Connected",
     );
     console.log("CLI, panel, extension, one-time pairing and WebSocket passed");
     phase = "replay";
@@ -101,10 +118,58 @@ const { chromium } = require("playwright"),
     await p.reload();
     await p.waitForFunction(
       () =>
-        document.querySelector("#status-label").textContent === "WS connected",
+        document.querySelector("#status-label").textContent === "Connected",
     );
+    phase = "chat access and navigation";
+    const tab = name => p.getByRole("tab", { name: new RegExp("^" + name) });
+    assert.equal(await p.getByRole("tab").count(), 3);
+    await p.getByText("Set up your agent", {exact:true}).first().waitFor();
+    assert.equal(await p.locator("#btn-new-thread, #new-thread-form").count(), 0);
+    const owner = await ctx.newPage();
+    owner.on("pageerror", err => browserErrors.push(err.name));
+    owner.setDefaultTimeout(12000);
+    await owner.goto(url.href);
+    const sharedChat = title => owner.locator(".chat-row.shared").filter({ hasText: title });
+    const create = async title => {
+      const option = owner.locator("#chatModelSelect option").filter({ hasText: "browser-test" });
+      await option.waitFor({ state: "attached" });
+      await owner.selectOption("#chatModelSelect", { label: await option.innerText() });
+      await owner.fill("#chatTitleInput", title);
+      await owner.click("#createChatBtn");
+      await sharedChat(title).waitFor();
+    };
+    await create("Inbox");
+    await p.locator("#composer-input").fill("Hello from Chrome");
+    await p.click("#btn-send-thread");
+    await p.getByText("Received your greeting", {exact:false}).first().waitFor();
+    phase = "switch and revoke";
+    await create("Planning");
+    const switcher = p.locator("#chat-switcher-select");
+    await switcher.waitFor();
+    for (const title of ["Planning", "Inbox"]) {
+      const choice = switcher.locator("option").filter({hasText: title});
+      await switcher.selectOption({value: await choice.getAttribute("value")});
+      assert.equal(await switcher.inputValue(), await choice.getAttribute("value"));
+    }
+    assert.equal(await owner.locator(".chat-row.shared").count(), 2);
+    for (const title of ["Planning", "Inbox"]) {
+      await sharedChat(title).getByRole("button", {name: "Unshare"}).click();
+      await sharedChat(title).waitFor({state: "detached"});
+    }
+    await owner.close();
+    await p.getByText("Set up your agent", {exact:true}).first().waitFor();
+    assert(!/Received your greeting|Inbox|Planning/.test(await p.innerText("body")));
+    await tab("Activity").click();
+    await p.fill("#activity-search", "example");
+    for (const filter of ["running", "scripts", "connections", "approvals", "all"]) {
+      const chip = p.locator("#filter-activity-" + filter);
+      await chip.click();
+      assert.equal(await chip.getAttribute("aria-pressed"), "true");
+    }
+    await tab("Permissions").click();
+    assert.deepEqual(browserErrors, []);
+    console.log("Shared chat, reply, multiple chats, revocation and navigation passed");
     phase = "disconnect";
-    await p.getByRole("button", { name: "Connection", exact: true }).click();
     p.on("dialog", (d) => d.accept());
     await p.click("#btn-disconnect");
     await p.waitForFunction(
@@ -172,6 +237,7 @@ const { chromium } = require("playwright"),
     console.error("failed", phase, e.name);
     process.exitCode = 1;
   } finally {
+    model.close();
     if (ctx) await ctx.close();
     if (child.exitCode === null) {
       const done = once(child, "exit");

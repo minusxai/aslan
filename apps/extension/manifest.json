@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Aslan",
-  "version": "0.1.7",
+  "version": "0.1.8",
   "description": "Generic browser companion for Aslan — attach pages & user scripts to your local AI agents and threads.",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEApbA8gHBS/xFy2ihtnvQQgqSO03cSyPwNuciGGlZ4z5/tWT/vCsLV71MQRVguYKZ4+luBn3MXG9lX8p2H23sRnU3QK/hRatE640uS/fXWdQ52+mB/4xQBz1QScPjd/ZXAfO17+MYXzVHdLpRTd8fvLzD3ef7hz2IB1FBla5KvrW/r8l6WdG11rjD32U0WXVxMkIyjjTFl2pGxyhgBFzjeO91xmPttrgN3WYEETlKuWo0xVIfVLH0tuhF+kLbPgjdOBmMPkTYxTn7QXlcj5yRmHB/wSWFbrUprxz0TIFkEpk6HWcRJ07PeIsvo+lb09bQTvw9r9QNZWSOoY2ThdiXZbwIDAQAB",
   "externally_connectable": {
