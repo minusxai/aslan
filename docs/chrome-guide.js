@@ -24,7 +24,7 @@
   }
 
   function downloadView(os) {
-    const extractLabel = os === "windows" ? "Extract All…" : os === "linux" ? "Extract here" : "Double-click to unzip";
+    const extractLabel = os === "windows" ? "Extract All…" : "Extract to aslan-chrome/";
     return `<div class="cg-site cg-site-dl">
       <b>Quick start</b>
       <span class="cg-dl-chip">${icon("down")}aslan-chrome.zip · Downloaded</span>
@@ -39,7 +39,8 @@
         <div class="cg-list">
           <span class="cg-path">Downloads</span>
           <div class="cg-dl-downloads">
-            <span class="cg-file cg-zip-row" data-cg="zip">${zipIcon}<span class="cg-file-name">aslan-chrome.zip</span><em class="cg-tag">${extractLabel}</em></span>
+            <span class="cg-file cg-zip-row" data-cg="zip">${zipIcon}<span class="cg-file-name">aslan-chrome.zip</span></span>
+            ${os === "mac" ? "" : `<span class="cg-extract-option" data-cg="extract">${extractLabel}</span>`}
             <div class="cg-extracted" data-cg="extracted">
               <span class="cg-file cg-folder-ready">${folder}<span class="cg-file-name"><b>aslan-chrome</b></span></span>
             </div>
@@ -119,8 +120,12 @@
       label: "The downloaded ZIP expands into the aslan-chrome folder.",
       caption: () => "Look for the aslan-chrome folder.",
       view: (os) => chrome(os, "Aslan", "minusxai.github.io/aslan", downloadView(os), `<span class="cg-dl-badge">${icon("down")}</span>`),
-      steps: (s) => [
-        [550, s.move("zip")], [700, s.click("zip")], [180, s.click("zip")], [320, () => s.add("unzipped")],
+      steps: (s, os) => [
+        [550, s.move("zip")], [700, s.click("zip")],
+        ...(os === "mac" ? [[180, s.click("zip")]] : [
+          [150, () => s.add("extracting")], [300, s.move("extract")], [700, s.click("extract")],
+        ]),
+        [320, () => { s.remove("extracting"); s.add("unzipped"); }],
       ],
     },
     developer: {
@@ -233,7 +238,7 @@
       picture.innerHTML = scene.view(system);
       scene.start?.forEach(s.add);
       let at = 0;
-      for (const [delay, action] of scene.steps(s)) {
+      for (const [delay, action] of scene.steps(s, system)) {
         if (still) action();
         else later(at += delay, action);
       }

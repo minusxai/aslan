@@ -32,6 +32,7 @@ function updateSetup() {
   const supported = windows || mac || os.value === "linux";
   document.querySelectorAll("[data-shell]").forEach(label => label.textContent = windows ? "PowerShell" : "Terminal");
   byId("install").textContent = windows ? "irm https://minusxai.github.io/aslan/install.ps1 | iex" : unixInstall;
+  document.querySelectorAll("[data-enter]").forEach(label => label.textContent = mac ? "Return" : "Enter");
   const executable = windows ? String.raw`& "$HOME\Aslan\aslan.exe"` : "~/.local/bin/aslan";
   byId("reopen").textContent = executable + " service open";
   byId("stop-service").textContent = executable + " service uninstall";
@@ -60,8 +61,8 @@ function updateSetup() {
   byId("extract-help").textContent = windows ?
     "Right-click the downloaded ZIP file and choose Extract All." : mac ?
     "Double-click the downloaded ZIP file to unzip it." :
-    "Extract the downloaded ZIP file into its own folder.";
-  byId("folder-help").textContent = "Choose the unzipped aslan-chrome folder and click " + (windows ? "Select Folder." : mac ? "Select." : "Open.");
+    "Extract the ZIP into a new folder named aslan-chrome.";
+  byId("folder-help").textContent = windows ? "Select Folder" : mac ? "Select" : "Open";
   const ready = supported && selected.length > 0 && byId("chrome-ready").checked && byId("signed").checked;
   byId("next").disabled = current === 0 && !ready;
   buttons.forEach((button, index) => {

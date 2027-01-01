@@ -22,15 +22,15 @@
   <link rel="icon" type="image/png" sizes="576x576" href="./aslan.png">
   <link rel="icon" href="./aslan.svg">
   <link rel="stylesheet" href="./theme.css">
-  <link rel="stylesheet" href="./protocol.css?v=17">
-  <link rel="stylesheet" href="./setup-preview.css?v=17">
-  <script src="./setup-preview.js?v=17" defer></script>
-  <link rel="stylesheet" href="./chrome-guide.css?v=17">
-  <script src="./chrome-guide.js?v=17" defer></script>
+  <link rel="stylesheet" href="./protocol.css?v=18">
+  <link rel="stylesheet" href="./setup-preview.css?v=18">
+  <script src="./setup-preview.js?v=18" defer></script>
+  <link rel="stylesheet" href="./chrome-guide.css?v=18">
+  <script src="./chrome-guide.js?v=18" defer></script>
   <link rel="stylesheet" href="./try-tasks.css">
   <script src="./try-tasks.js?v=16" defer></script>
   <script src="./speech.js" defer></script>
-  <script src="./protocol.js?v=17" defer></script>
+  <script src="./protocol.js?v=18" defer></script>
   <script src="./copy.js" defer></script>
 </head>
 <body>
@@ -215,20 +215,20 @@
               </div>
               <div data-stage="developer" hidden>
                 <h3>Turn on Developer mode</h3>
-                <p>Open a new Chrome tab, paste this into the address bar, and press <strong>Enter</strong>.</p>
+                <p>Open a new Chrome tab, paste this into the address bar, and press <strong data-enter>Enter</strong>.</p>
                 <div class="command"><span>Open</span><pre id="chrome-url">chrome://extensions</pre><button data-copy-target="chrome-url">Copy</button></div>
                 <p>Switch on <strong>Developer mode</strong> in the top-right corner.</p>
               </div>
               <div data-stage="load" hidden>
                 <h3>Choose the extension folder</h3>
                 <p>Click <strong>Load unpacked</strong> at the top left of the Extensions page.</p>
-                <p id="folder-help"></p>
+                <p>Choose the unzipped <strong>aslan-chrome</strong> folder and click <strong id="folder-help">Open</strong>.</p>
                 <p class="note">Once Aslan appears in Chrome, leave the folder where it is.</p>
               </div>
             </div>
             <div id="step-2" class="step" hidden>
               <h3>Install Aslan</h3>
-              <p>Open <strong data-shell>Terminal</strong>, paste this command, and press <strong>Enter</strong>.</p>
+              <p>Open <strong data-shell>Terminal</strong>, paste this command, and press <strong data-enter>Enter</strong>.</p>
               <div class="command command-install"><span>Run</span><pre id="install">curl -fsSL https://minusxai.github.io/aslan/install.sh | sh</pre><button data-copy-target="install">Copy</button></div>
               <p>Aslan opens in your browser and starts automatically each time you sign in. Once the page opens, you can close <span data-shell>Terminal</span>.</p>
               <p id="systemd-help" class="note" hidden>Automatic startup needs systemd. Without it, run <code>~/.local/bin/aslan --web</code> and leave Terminal open.</p>

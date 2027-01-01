@@ -42,11 +42,11 @@
 }
 .cg-dl-win .cg-place-down { background: #d2d4da }
 .cg-file-name { overflow: hidden; text-overflow: ellipsis }
-.cg-tag { margin-left: auto; padding: 2px 7px; border-radius: 999px; background: #eef2fa; color: #4a5774; font-size: 10.5px; font-weight: 600; white-space: nowrap }
+.cg-extract-option { display: none; width: fit-content; max-width: 100%; margin: 3px auto; padding: 7px 12px; background: #fff; border: 1px solid #d9deef; border-radius: 6px; box-shadow: 0 3px 10px #15204426; font-size: 12px }
+.cg-is-extracting .cg-extract-option { display: block }
 .cg-extracted { display: none; margin-top: 8px; padding: 8px; border: 1px solid #c9d5f4; border-radius: 8px; background: #f5f8ff }
 .cg-is-unzipped .cg-extracted { display: grid; gap: 8px }
 .cg-is-unzipped .cg-zip-row { opacity: .55 }
-.cg-is-unzipped .cg-zip-row .cg-tag { display: none }
 .cg-folder-ready { height: 30px }
 /* New tab, then chrome://extensions */
 .cg-new { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; gap: 18px; padding: 48px 28px; background: white }
@@ -204,7 +204,7 @@
   @keyframes cg-arrive { from { opacity: 0; transform: scale(.94) } }
 }
 @container cg (max-width: 430px) {
-  .cg-search { display: none }
+  .cg-search, .cg-panel-card + .cg-panel-card { display: none }
   .cg-tab { width: 124px }
   .cg-site-dl b { display: none }
 }
@@ -224,5 +224,4 @@
   .cg-panel-card { margin-inline: 10px; padding: 12px }
   .cg-panel-head { padding-inline: 10px }
   .cg-popup-head { padding-inline: 10px }
-  .cg-tag { display: none }
 }

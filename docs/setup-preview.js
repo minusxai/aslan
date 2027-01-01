@@ -99,7 +99,7 @@
 
     const launched = el("div", "sp-launched",
       el("span", "sp-badge", "A"),
-      el("span", "sp-launched-copy", el("b", "", "Aslan control panel opened"), el("small", "", "127.0.0.1:4311 · Starts at sign-in")),
+      el("span", "sp-launched-copy", el("b", "", "Aslan control panel opened"), el("small", "", "Starts at sign-in")),
       el("span", "sp-live", el("i", ""), "Ready"));
 
     const replay = el("button", "sp-replay", "↺ Replay");
