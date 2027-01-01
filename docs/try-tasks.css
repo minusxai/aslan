@@ -15,7 +15,7 @@
   display: flex;
   flex-direction: column;
   gap: 11px;
-  margin-top: 10px;
+  margin-top: 6px;
 }
 
 .tt-right {
@@ -45,7 +45,9 @@
 }
 
 .tt-left ul,
-.tt-right ul {
+.tt-left ol,
+.tt-right ul,
+.tt-right ol {
   margin: 0;
   padding: 0;
   list-style: none;
@@ -87,7 +89,7 @@
   align-items: center;
   gap: 7px;
   min-height: 36px;
-  padding: 6px 12px;
+  padding: 6px 9px;
   border: 1px solid var(--line, #d9deef);
   border-radius: 9px;
   background: #ffffff;
@@ -124,71 +126,66 @@
   stroke-linejoin: round;
 }
 
-/* Short task description */
+/* Concise numbered Watch-tab steps */
+.tt-left .tt-steps {
+  counter-reset: tt-step;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.tt-left .tt-steps li {
+  position: relative;
+  padding-left: 27px;
+  font-size: 13.5px;
+  line-height: 1.45;
+  color: var(--body, #4a5774);
+}
+
+.tt-left .tt-steps li::before {
+  counter-increment: tt-step;
+  content: counter(tt-step);
+  position: absolute;
+  left: 0;
+  top: 1px;
+  width: 19px;
+  height: 19px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--sky, #f3f6ff);
+  border: 1px solid #c5d0f1;
+  color: var(--blue, #364dea);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.tt-left .tt-steps strong {
+  color: var(--ink, #152044);
+  font-weight: 650;
+}
+
+.tt-left .tt-steps code,
+.tt-left .tt-summary code {
+  padding: 0 4px;
+  border-radius: 4px;
+  background: #e7ecff;
+  color: var(--ink, #152044);
+  font-family: var(--mono, ui-monospace, Menlo, Consolas, monospace);
+  font-size: 0.9em;
+  font-weight: 600;
+}
+
+/* Short task description (Email / Calendar) */
 .tt-left .tt-summary {
   font-size: 14px;
   color: var(--body, #4a5774);
   line-height: 1.45;
 }
 
-.tt-left .tt-summary code {
-  padding: 1px 5px;
-  border-radius: 5px;
-  background: #e7ecff;
+.tt-left .tt-summary strong {
   color: var(--ink, #152044);
-  font-family: var(--mono, ui-monospace, Menlo, Consolas, monospace);
-  font-size: 0.9em;
   font-weight: 650;
-}
-
-/* Fruit selector (Slack task) */
-.tt-left .tt-fruits-wrap {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-}
-
-.tt-left .tt-fruits-label {
-  font-size: 12.5px;
-  font-weight: 650;
-  color: var(--body, #4a5774);
-  margin-right: 2px;
-}
-
-.tt-left .tt-fruits {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.tt-left .tt-fruit {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  min-height: 30px;
-  padding: 4px 10px;
-  border: 1px solid var(--line, #d9deef);
-  border-radius: 999px;
-  background: #ffffff;
-  color: var(--ink, #152044);
-  font: inherit;
-  font-size: 13px;
-  font-weight: 600;
-  line-height: 1.2;
-  cursor: pointer;
-  transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease;
-}
-
-.tt-left .tt-fruit:hover {
-  border-color: #9baaf0;
-  background: var(--sky, #f3f6ff);
-}
-
-.tt-left .tt-fruit[aria-pressed="true"] {
-  background: #e6ebff;
-  border-color: var(--blue, #364dea);
-  color: var(--blue, #364dea);
 }
 
 /* Copy-ready prompt card */
@@ -249,79 +246,39 @@
   user-select: all;
 }
 
-/* Test it in Slack callout */
-.tt-left .tt-test-box {
+/* Reassuring note card (Email / Calendar) */
+.tt-left .tt-note-card {
   display: flex;
-  flex-direction: column;
-  gap: 7px;
-  padding: 10px 12px;
-  border: 1px solid #cdd6f0;
-  border-radius: 10px;
-  background: var(--sky, #f3f6ff);
-}
-
-.tt-left .tt-test-desc {
-  font-size: 13px;
-  line-height: 1.42;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 9px 11px;
+  border: 1px solid var(--line, #d9deef);
+  border-radius: 9px;
+  background: #f8faff;
+  font-size: 12.5px;
+  line-height: 1.45;
   color: var(--body, #4a5774);
 }
 
-.tt-left .tt-test-desc strong {
+.tt-left .tt-note-card svg {
+  width: 15px;
+  height: 15px;
+  margin-top: 2px;
+  flex: none;
+  color: var(--mint, #097b67);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.tt-left .tt-note-card strong {
   color: var(--ink, #152044);
   font-weight: 650;
 }
 
-.tt-left .tt-test-desc code {
-  padding: 0 4px;
-  border-radius: 4px;
-  background: #ffffff;
-  border: 1px solid var(--line, #d9deef);
-  color: var(--ink, #152044);
-  font-family: var(--mono, ui-monospace, Menlo, Consolas, monospace);
-  font-size: 0.9em;
-}
-
-.tt-left .tt-test-cmd {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 6px 9px;
-  border: 1px solid #c9d3ee;
-  border-radius: 8px;
-  background: #ffffff;
-}
-
-.tt-left .tt-test-msg {
-  min-width: 0;
-  flex: 1;
-  font: 12.5px/1.4 var(--mono, ui-monospace, Menlo, Consolas, monospace);
-  color: var(--ink, #152044);
-  overflow-wrap: anywhere;
-  user-select: all;
-}
-
-.tt-left .tt-copy-light {
-  border-color: #b9c4df;
-  background: #ffffff;
-  color: var(--ink, #152044);
-  min-width: 62px;
-  padding: 4px 9px;
-  font-size: 12.5px;
-}
-
-.tt-left .tt-copy-light:hover {
-  background: #e9edff;
-  border-color: #9baaf0;
-}
-
-.tt-left .tt-copy-light.tt-copied {
-  border-color: var(--mint, #097b67);
-  background: #e6f7f3;
-  color: var(--mint, #097b67);
-}
-
-/* Tucked permissions details for non-email tasks */
+/* Tucked permissions & privacy details (Watch-tab tasks) */
 .tt-left .tt-perms-details {
   margin: 0;
   padding: 0;
@@ -406,7 +363,7 @@
 }
 
 /* =========================================================
-   Right side: realistic simulated preview card
+   Right side: interactive simulated preview card
    ========================================================= */
 
 .tt-right .tt-card {
@@ -431,29 +388,13 @@
 .tt-right .tt-winbar {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: 8px;
   padding: 8px 12px;
   background: #eef2fc;
   border-bottom: 1px solid #d9e0f2;
-  font-size: 12px;
+  font-size: 12.5px;
   font-weight: 650;
   color: var(--ink, #152044);
-}
-
-.tt-right .tt-dots {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  flex: none;
-}
-
-.tt-right .tt-dots i {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: #c5cde2;
-  display: block;
 }
 
 .tt-right .tt-winbar-title {
@@ -462,6 +403,19 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.tt-right .tt-aslan-mark {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  background: #171d38;
+  color: #aeb8ff;
+  font-size: 11px;
+  font-weight: 800;
+  flex: none;
 }
 
 .tt-right .tt-pill {
@@ -479,7 +433,454 @@
   color: #096b59;
 }
 
-/* Email preview */
+.tt-right .tt-pill-pending {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+/* =========================================================
+   Watch-tab source pane (Slack / WhatsApp / Google Meet)
+   ========================================================= */
+
+.tt-right .tt-source-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.tt-right .tt-source-slack {
+  background: #3f0e40;
+  color: #f7edf8;
+}
+
+.tt-right .tt-source-whatsapp {
+  background: #075e54;
+  color: #ecf9f6;
+}
+
+.tt-right .tt-source-meet {
+  background: #202124;
+  color: #f1f3f4;
+}
+
+.tt-right .tt-source-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.tt-right .tt-source-title strong {
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tt-right .tt-source-sep,
+.tt-right .tt-source-ctx {
+  opacity: 0.82;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tt-right .tt-watch-pill {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.16);
+  color: #ffffff;
+  font-size: 10.5px;
+  font-weight: 650;
+}
+
+.tt-right .tt-watch-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #4ade80;
+  flex: none;
+}
+
+.tt-right .tt-source-body {
+  padding: 10px 12px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: #1d1c1d;
+}
+
+/* Slack message row */
+.tt-right .tt-slack-msg {
+  display: flex;
+  gap: 9px;
+  align-items: flex-start;
+}
+
+.tt-right .tt-slack-av {
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  background: #dce3ff;
+  color: #2437b8;
+  display: grid;
+  place-items: center;
+  font-size: 10.5px;
+  font-weight: 800;
+  flex: none;
+}
+
+.tt-right .tt-slack-msg-body {
+  min-width: 0;
+  flex: 1;
+}
+
+.tt-right .tt-slack-author {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin-bottom: 2px;
+}
+
+.tt-right .tt-slack-author strong {
+  font-weight: 750;
+  font-size: 12px;
+}
+
+.tt-right .tt-slack-author time {
+  font-size: 10.5px;
+  color: #616061;
+}
+
+.tt-right .tt-msg-line {
+  overflow-wrap: anywhere;
+}
+
+/* WhatsApp message bubble */
+.tt-right .tt-wa-wall {
+  background: #efeae2;
+}
+
+.tt-right .tt-wa-bubble {
+  padding: 7px 10px;
+  border-radius: 9px;
+  background: #ffffff;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+}
+
+.tt-right .tt-wa-author {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 2px;
+}
+
+.tt-right .tt-wa-author strong {
+  color: #075e54;
+  font-size: 11.5px;
+  font-weight: 750;
+}
+
+.tt-right .tt-wa-author time {
+  font-size: 10.5px;
+  color: #667781;
+}
+
+/* Google Meet live caption strip */
+.tt-right .tt-meet-stage {
+  background: #2b2e33;
+  color: #f1f3f4;
+}
+
+.tt-right .tt-meet-caption {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.tt-right .tt-meet-cap-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 11px;
+}
+
+.tt-right .tt-meet-cap-head strong {
+  color: #ffffff;
+  font-weight: 700;
+}
+
+.tt-right .tt-cc-badge {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: #8ab4f8;
+  color: #172038;
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1.3;
+}
+
+.tt-right .tt-meet-nomic {
+  margin-left: auto;
+  font-size: 10.5px;
+  color: #bdc1c6;
+}
+
+.tt-right .tt-meet-cap-text {
+  font-size: 12px;
+  line-height: 1.45;
+  color: #e8eaed;
+}
+
+/* Mention chips */
+.tt-right .tt-mention {
+  display: inline-block;
+  padding: 0 5px;
+  border-radius: 4px;
+  font-weight: 700;
+}
+
+.tt-right .tt-mention-slack {
+  background: #e6f2fb;
+  color: #1264a3;
+  box-shadow: inset 0 0 0 1px #b8dbf4;
+}
+
+.tt-right .tt-mention-wa {
+  background: #dcfce7;
+  color: #065f46;
+  box-shadow: inset 0 0 0 1px #a7f3d0;
+}
+
+.tt-right .tt-mention-meet {
+  background: rgba(138, 180, 248, 0.24);
+  color: #c2dcff;
+  box-shadow: inset 0 0 0 1px rgba(138, 180, 248, 0.45);
+}
+
+/* =========================================================
+   Interactive Aslan popup section (Activity -> Chat draft)
+   ========================================================= */
+
+.tt-right .tt-aslan-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 12px;
+  background: #eef2fc;
+  border-top: 1px solid #d5ddf3;
+  border-bottom: 1px solid #d9e0f2;
+}
+
+.tt-right .tt-aslan-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  color: var(--ink, #152044);
+}
+
+.tt-right .tt-mini-tabs {
+  display: inline-flex;
+  gap: 3px;
+  padding: 2px;
+  border-radius: 8px;
+  background: #dfe6fb;
+}
+
+.tt-right .tt-mini-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 6px;
+  border: 0;
+  background: transparent;
+  color: var(--body, #4a5774);
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 650;
+  cursor: pointer;
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.tt-right .tt-mini-tab:hover {
+  color: var(--blue, #364dea);
+}
+
+.tt-right .tt-mini-tab[aria-pressed="true"] {
+  background: #ffffff;
+  color: var(--blue, #364dea);
+  box-shadow: 0 1px 3px rgba(21, 32, 68, 0.12);
+}
+
+.tt-right .tt-badge-count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--blue, #364dea);
+  color: #ffffff;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.tt-right .tt-aslan-pane {
+  padding: 11px 12px 12px;
+  background: #ffffff;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.tt-right .tt-event-card {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 10px 11px;
+  border-radius: 10px;
+  background: #f8faff;
+  border: 1px solid #d5ddf3;
+}
+
+.tt-right .tt-event-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12.5px;
+  color: var(--ink, #152044);
+}
+
+.tt-right .tt-event-meta {
+  font-size: 11px;
+  font-weight: 600;
+  color: #5c6a8d;
+}
+
+.tt-right .tt-event-snippet {
+  padding: 6px 8px;
+  border-radius: 7px;
+  background: #ffffff;
+  border: 1px solid #e2e8f7;
+  font-size: 11.5px;
+  line-height: 1.42;
+  color: #27324f;
+  overflow-wrap: anywhere;
+}
+
+.tt-right .tt-event-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 2px;
+}
+
+.tt-right .tt-event-hint {
+  font-size: 11px;
+  color: var(--body, #4a5774);
+}
+
+.tt-right .tt-approve-btn {
+  flex: none;
+  padding: 6px 12px;
+  border: 0;
+  border-radius: 7px;
+  background: var(--mint, #097b67);
+  color: #ffffff;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 650;
+  line-height: 1.2;
+  cursor: pointer;
+  box-shadow: inset 0 -2px #065749;
+  transition: background-color 0.14s ease, transform 0.08s ease;
+}
+
+.tt-right .tt-approve-btn:hover {
+  background: #076656;
+}
+
+.tt-right .tt-approve-btn:active {
+  transform: translateY(1px);
+}
+
+.tt-right .tt-pane-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.tt-right .tt-reset-btn {
+  padding: 3px 8px;
+  border: 1px solid #c5d0f1;
+  border-radius: 7px;
+  background: #ffffff;
+  color: var(--blue, #364dea);
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.tt-right .tt-reset-btn:hover {
+  background: var(--sky, #f3f6ff);
+}
+
+.tt-right .tt-draft-bubble {
+  padding: 10px 11px;
+  border-radius: 10px;
+  background: var(--sky, #f3f6ff);
+  border: 1px solid #d5ddf3;
+  font-size: 12.5px;
+  line-height: 1.48;
+  color: var(--ink, #152044);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.tt-right .tt-pane-foot,
+.tt-right .tt-email-foot {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  color: var(--body, #4a5774);
+}
+
+.tt-right .tt-pane-foot svg,
+.tt-right .tt-email-foot svg {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  color: var(--mint, #097b67);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* =========================================================
+   Email & Calendar previews
+   ========================================================= */
+
 .tt-right .tt-email-meta {
   padding: 8px 14px;
   border-bottom: 1px solid #edf0f7;
@@ -520,29 +921,11 @@
 }
 
 .tt-right .tt-email-foot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
   padding: 9px 14px;
   background: #f8faff;
   border-top: 1px solid #e7ecf7;
-  font-size: 11.5px;
-  color: var(--body, #4a5774);
 }
 
-.tt-right .tt-fake-btn {
-  display: inline-flex;
-  align-items: center;
-  padding: 4px 11px;
-  border-radius: 7px;
-  background: #dfe5f7;
-  color: #465479;
-  font-size: 11.5px;
-  font-weight: 650;
-}
-
-/* Calendar preview */
 .tt-right .tt-cal-body {
   padding: 13px 14px 14px;
   display: flex;
@@ -652,258 +1035,41 @@
   font-weight: 700;
 }
 
-/* Slack keyword preview */
-.tt-right .tt-slack-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 8px 12px;
-  background: #3f0e40;
-  color: #f4ebf5;
-  font-size: 12px;
-  font-weight: 650;
-}
-
-.tt-right .tt-slack-ws {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  min-width: 0;
-}
-
-.tt-right .tt-slack-badge {
-  display: inline-grid;
-  place-items: center;
-  width: 22px;
-  height: 22px;
-  border-radius: 6px;
-  background: #f6d8b8;
-  color: #7a3115;
-  font-size: 10.5px;
-  font-weight: 800;
-  flex: none;
-}
-
-.tt-right .tt-slack-scope {
-  flex: none;
-  padding: 2px 8px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.16);
-  color: #f9f1fa;
-  font-size: 10.5px;
-  font-weight: 600;
-}
-
-.tt-right .tt-slack-chan {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 8px 13px;
-  border-bottom: 1px solid #e7e5e8;
-  font-size: 12.5px;
-  color: #1d1c1d;
-}
-
-.tt-right .tt-slack-chan strong {
-  font-weight: 800;
-}
-
-.tt-right .tt-slack-chan span {
-  font-size: 11px;
-  color: #616061;
-}
-
-.tt-right .tt-slack-feed {
-  padding: 11px 13px 10px;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  font-size: 12.5px;
-  line-height: 1.42;
-  color: #1d1c1d;
-}
-
-.tt-right .tt-slack-msg {
-  display: flex;
-  gap: 9px;
-  align-items: flex-start;
-}
-
-.tt-right .tt-slack-av {
-  width: 28px;
-  height: 28px;
-  border-radius: 6px;
-  background: #dce3ff;
-  color: #2437b8;
-  display: grid;
-  place-items: center;
-  font-size: 11px;
-  font-weight: 800;
-  flex: none;
-}
-
-.tt-right .tt-slack-msg-body {
-  min-width: 0;
-  flex: 1;
-}
-
-.tt-right .tt-slack-author {
-  display: flex;
-  align-items: baseline;
-  gap: 6px;
-  margin-bottom: 2px;
-}
-
-.tt-right .tt-slack-author strong {
-  font-weight: 800;
-  font-size: 12.5px;
-}
-
-.tt-right .tt-slack-author time {
-  font-size: 10.5px;
-  color: #616061;
-}
-
-.tt-right .tt-mention {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  padding: 0 6px;
-  margin-right: 4px;
-  border-radius: 5px;
-  background: #e6f2fb;
-  color: #1264a3;
-  font-weight: 700;
-  box-shadow: inset 0 0 0 1px #b8dbf4;
-}
-
-.tt-right .tt-aslan-banner {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 7px 10px;
-  border-radius: 8px;
-  background: var(--sky, #f3f6ff);
-  border: 1px solid #cdd7f5;
-  font-size: 11.5px;
-  color: var(--ink, #152044);
-}
-
-.tt-right .tt-aslan-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--mint, #097b67);
-  flex: none;
-}
-
-.tt-right .tt-slack-composer {
-  margin: 0 12px 12px;
-  border: 1.5px solid #b5b4b6;
-  border-radius: 9px;
-  overflow: hidden;
-  background: #ffffff;
-}
-
-.tt-right .tt-slack-composer-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 4px 10px;
-  background: #f8f8f8;
-  border-bottom: 1px solid #ececec;
-  font-size: 11px;
-  color: #616061;
-}
-
-.tt-right .tt-slack-composer-top strong {
-  color: var(--mint, #097b67);
-  font-weight: 700;
-}
-
-.tt-right .tt-slack-draft {
-  padding: 8px 10px;
-  font-size: 12px;
-  line-height: 1.45;
-  color: #1d1c1d;
-}
-
-.tt-right .tt-slack-composer-foot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 5px 8px 6px 10px;
-  border-top: 1px solid #f0f0f0;
-  font-size: 11px;
-  color: #616061;
-}
-
-.tt-right .tt-slack-send-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 3px 8px;
-  border-radius: 6px;
-  background: #e6f4ef;
-  color: #00664b;
-  font-size: 11px;
-  font-weight: 700;
-}
-
+/* Subtle motion */
 @media (prefers-reduced-motion: no-preference) {
-  .tt-right .tt-card {
-    animation: tt-fade 0.2s ease-out;
-  }
-
-  .tt-right .tt-pulse {
-    animation: tt-pop 0.26s ease-out;
+  .tt-right .tt-card,
+  .tt-right .tt-pane-anim {
+    animation: tt-fade 0.18s ease-out;
   }
 
   @keyframes tt-fade {
     from {
-      opacity: 0.45;
-      transform: translateY(3px);
+      opacity: 0.55;
+      transform: translateY(2px);
     }
     to {
       opacity: 1;
       transform: translateY(0);
     }
   }
-
-  @keyframes tt-pop {
-    0% {
-      transform: scale(0.95);
-    }
-    60% {
-      transform: scale(1.04);
-    }
-    100% {
-      transform: scale(1);
-    }
-  }
 }
 
 /* Container-responsive adjustments */
-@container tt-controls (max-width: 420px) {
+@container tt-controls (max-width: 440px) {
   .tt-left .tt-tabs {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 5px;
+    gap: 6px;
   }
 
   .tt-left .tt-tab {
-    justify-content: center;
-    padding: 7px 6px;
-    font-size: 12.5px;
+    min-height: 34px;
+    padding: 6px 10px;
+    font-size: 13px;
     gap: 5px;
-    text-align: center;
   }
 
   .tt-left .tt-tab svg {
-    display: none;
+    width: 13px;
+    height: 13px;
   }
 
   .tt-left .tt-prompt-card {
@@ -913,34 +1079,36 @@
   .tt-left .tt-prompt-text {
     font-size: 12.5px;
   }
-
-  .tt-left .tt-test-cmd {
-    flex-direction: column;
-    align-items: stretch;
-  }
-
-  .tt-left .tt-copy-light {
-    align-self: flex-end;
-  }
 }
 
-@container tt-preview (max-width: 340px) {
+@container tt-preview (max-width: 350px) {
   .tt-right .tt-winbar,
-  .tt-right .tt-slack-bar,
-  .tt-right .tt-slack-chan,
+  .tt-right .tt-source-bar,
+  .tt-right .tt-source-body,
+  .tt-right .tt-aslan-bar,
+  .tt-right .tt-aslan-pane,
   .tt-right .tt-email-meta,
   .tt-right .tt-email-body,
   .tt-right .tt-email-foot,
-  .tt-right .tt-cal-body,
-  .tt-right .tt-slack-feed {
+  .tt-right .tt-cal-body {
     padding-inline: 10px;
   }
 
-  .tt-right .tt-slack-composer {
-    margin: 0 10px 10px;
+  .tt-right .tt-source-sep,
+  .tt-right .tt-source-ctx {
+    display: none;
   }
 
-  .tt-right .tt-slack-scope {
-    display: none;
+  .tt-right .tt-event-actions {
+    flex-wrap: wrap;
+  }
+
+  .tt-right .tt-approve-btn {
+    width: 100%;
+    text-align: center;
+  }
+
+  .tt-right .tt-meet-nomic {
+    margin-left: 0;
   }
 }

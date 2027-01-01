@@ -37,8 +37,9 @@ function updateSetup() {
   byId("reopen").textContent = executable + " service open";
   byId("stop-service").textContent = executable + " service uninstall";
   byId("systemd-help").hidden = os.value !== "linux";
-  ai.hidden = byId("checks").hidden = byId("next").hidden = !supported;
-  byId("try-demo").hidden = supported;
+  ai.hidden = byId("checks").hidden = !supported;
+  byId("next").hidden = !supported && current !== 4;
+  byId("try-demo").hidden = supported || current === 4;
   const selected = [...ai.querySelectorAll("input:checked")].map(input => input.value);
   if (current === 0 || current === 2) {
     renderSetupPreview(byId("diagram"), stages[current][0], os.value, supported ? selected : []);
@@ -64,9 +65,11 @@ function updateSetup() {
     "Extract the ZIP into a new folder named aslan-chrome.";
   byId("folder-help").textContent = windows ? "Select Folder" : mac ? "Select" : "Open";
   const ready = supported && selected.length > 0 && byId("chrome-ready").checked && byId("signed").checked;
+  byId("back").hidden = current === 4 && !ready;
+  if (current === 4) byId("next").textContent = ready ? "Start over" : "Set up Aslan →";
   byId("next").disabled = current === 0 && !ready;
   buttons.forEach((button, index) => {
-    button.disabled = index > 0 && !ready;
+    button.disabled = index > 0 && index < 4 && !ready;
     button.dataset.done = String(ready && index < current);
   });
 }
@@ -134,10 +137,18 @@ function showAudience() {
   const developer = ["#websites", "#example", "#permissions", "#how-it-works"].includes(location.hash);
   document.querySelectorAll("[data-chrome]").forEach(el => el.hidden = developer);
   document.querySelectorAll("[data-dev]").forEach(el => el.hidden = !developer);
+  if (location.hash === "#recipes" || location.hash === "#quick-start") {
+    selectStep(location.hash === "#recipes" ? 4 : 0);
+    byId("quick-start").scrollIntoView();
+    return;
+  }
   if (["#websites", "#extension"].includes(location.hash)) window.scrollTo(0, 0);
   else if (location.hash) byId(location.hash.slice(1))?.scrollIntoView();
 }
 window.addEventListener("hashchange", showAudience);
+document.querySelectorAll('a[href="#recipes"], a[href="#quick-start"]').forEach(link => {
+  link.addEventListener("click", () => { if (location.hash === link.hash) showAudience(); });
+});
 showAudience();
 
 byId("sdk").closest("details").addEventListener("toggle", async function () {

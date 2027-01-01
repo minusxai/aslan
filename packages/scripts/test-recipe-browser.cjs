@@ -11,6 +11,35 @@ const { chromium } = require("playwright"),
   );
   const browser = await chromium.launch({ channel: "chromium" });
   try {
+    // The public walkthrough must also work before setup or site access.
+    const site = await browser.newPage({ viewport: { width: 375, height: 800 } });
+    const siteErrors = [];
+    site.on("pageerror", e => siteErrors.push(e.message));
+    await site.addInitScript(() => Object.defineProperty(navigator, "clipboard", {
+      value: { writeText: async text => { window.copied = text; } },
+    }));
+    await site.goto(require("node:url").pathToFileURL(process.cwd() + "/docs/index.html").href + "#recipes");
+    await site.locator("#step-4").waitFor();
+    for (const id of ["slack", "whatsapp", "meet", "email", "calendar"]) {
+      await site.click('[data-task="' + id + '"]');
+      await site.click("#task-choices .tt-copy");
+      assert.equal(await site.evaluate(() => window.copied), await site.textContent(".tt-prompt-text"));
+      if (["slack", "whatsapp", "meet"].includes(id)) {
+        assert.match(await site.innerText("#task-choices"), /Watch tab/);
+        await site.click(".tt-approve-btn");
+        assert(await site.isVisible(".tt-draft-bubble"));
+        await site.click(".tt-reset-btn");
+        assert(await site.isVisible(".tt-approve-btn"));
+      }
+      assert(await site.evaluate(() => document.body.scrollWidth <= innerWidth));
+    }
+    await site.click("#next");
+    assert(await site.isVisible("#step-0"));
+    await site.click('a[href="#recipes"]');
+    assert(await site.isVisible("#step-4"));
+    assert.deepEqual(siteErrors, []);
+    await site.close();
+
     await Promise.all(
       BUILTIN_RECIPES.map(async (recipe, i) => {
         const p = await browser.newPage();
