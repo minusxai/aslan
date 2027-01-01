@@ -116,7 +116,10 @@ try {
   if (windows) {
     process.kill(second.pid);
     await stopped(second);
-    run(env.ComSpec || "cmd.exe", ["/d", "/c", "call", registration], login);
+    // Explorer launches the Startup file without a console or output pipes.
+    execFileSync(env.ComSpec || "cmd.exe", ["/d", "/c", "call", registration], {
+      env: login, stdio: "ignore", timeout: 30000,
+    });
   } else if (mac) {
     run("plutil", ["-lint", registration]);
     run("launchctl", [

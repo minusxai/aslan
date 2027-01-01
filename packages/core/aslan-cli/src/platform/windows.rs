@@ -610,6 +610,24 @@ fn spawn_windows_service_daemon(bin_path: &Path, home: &Path, web_port: u16) -> 
     let clean_home = strip_windows_verbatim_prefix(&home.display().to_string());
     let port_str = web_port.to_string();
 
+    // Redirecting the child's stdio alone still lets Windows pass other inheritable
+    // handles through CreateProcess. In particular, a caller capturing CLI output
+    // would wait for EOF until the daemon quits. This short-lived service command
+    // has no further users of the original handles in child processes.
+    for handle in [
+        std::io::stdin().as_raw_handle(),
+        std::io::stdout().as_raw_handle(),
+        std::io::stderr().as_raw_handle(),
+    ] {
+        if !handle.is_null() && handle != INVALID_HANDLE_VALUE {
+            // SAFETY: the process owns these standard handles. Only the inherit
+            // flag changes, leaving the installer's own streams open.
+            unsafe {
+                use windows_sys::Win32::Foundation::{SetHandleInformation, HANDLE_FLAG_INHERIT};
+                SetHandleInformation(handle, HANDLE_FLAG_INHERIT, 0);
+            }
+        }
+    }
     let child = Command::new(&clean_bin)
         .args([
             "up",
