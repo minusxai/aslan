@@ -560,17 +560,32 @@ try {
     [System.IO.File]::WriteAllText($preExistingUserFile, 'pre-existing user content', $utf8NoBom)
     $userPathBefore = [Environment]::GetEnvironmentVariable('Path', 'User')
 
+    # Exercise the current public default separately from the fixed upgrade fixtures.
+    Run-Test 'default-release' {
+        $root = Join-Path $workRoot 'default-release'
+        $res = Invoke-InstallerFile @{
+            ASLAN_INSTALL_VERSION             = $null
+            ASLAN_INSTALL_ROOT                = $root
+            ASLAN_INSTALL_BASE_URL            = "$($server.BaseUrl)/v0.1.8"
+            ASLAN_INSTALL_ALLOW_LOOPBACK_HTTP = '1'
+            ASLAN_TEST_SERVICE_LOG            = Join-Path $workRoot 'svc-default.log'
+        }
+        Assert-Equal $res.ExitCode 0 "Default install should succeed`n$($res.Combined)"
+        Assert-Match $res.Stdout 'Downloading Aslan v0\.1\.8 for Windows-x86_64' 'Default version is v0.1.8'
+        Assert-Equal (Invoke-AslanVersion (Join-Path $root 'aslan.exe')) 'v0.1.8' 'Default binary runs'
+    }
+
     Run-Test 'fresh-install-with-redirect-and-retry' {
         $svcLog = Join-Path $workRoot 'svc-fresh.log'
         $res = Invoke-InstallerFile @{
-            ASLAN_INSTALL_VERSION             = $null
+            ASLAN_INSTALL_VERSION             = 'v0.1.7'
             ASLAN_INSTALL_ROOT                = $mainInstallRoot
             ASLAN_INSTALL_BASE_URL            = "$($server.BaseUrl)/v0.1.7-retry"
             ASLAN_INSTALL_ALLOW_LOOPBACK_HTTP = '1'
             ASLAN_TEST_SERVICE_LOG            = $svcLog
         }
         Assert-Equal $res.ExitCode 0 "Fresh install should succeed`n$($res.Combined)"
-        Assert-Match $res.Stdout 'Downloading Aslan v0\.1\.7 for Windows-x86_64\.\.\.' 'Default version is v0.1.7 and prints download banner'
+        Assert-Match $res.Stdout 'Downloading Aslan v0\.1\.7 for Windows-x86_64\.\.\.' 'Prints requested version in download banner'
         Assert-Match $res.Stdout 'Checking the download\.\.\.' 'Prints checksum banner'
         Assert-Match $res.Stdout 'aslan-Windows-x86_64\.zip: OK' 'Prints checksum OK'
         Assert-Match $res.Stdout 'Starting Aslan and enabling automatic startup at sign-in\.\.\.' 'Starts service install automatically'

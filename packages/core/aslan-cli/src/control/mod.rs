@@ -213,21 +213,11 @@ async fn handle_http(
             stream.flush().await?;
             return Ok(());
         }
-        if cookie_tok != token {
-            write_response(
-                stream,
-                401,
-                "text/plain",
-                b"Missing local control panel session. Open the exact URL printed by `aslan --web`.",
-                None,
-                None,
-            )
-            .await?;
-            return Ok(());
-        }
+        // The static shell explains how to reopen a signed-in session. The
+        // credential and all control data remain behind the owner checks.
         write_response(
             stream,
-            200,
+            if cookie_tok == token { 200 } else { 401 },
             "text/html; charset=utf-8",
             CONTROL_PANEL_HTML.as_bytes(),
             None,

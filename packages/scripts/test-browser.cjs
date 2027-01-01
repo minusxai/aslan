@@ -125,10 +125,29 @@ const { chromium } = require("playwright"),
     assert.equal(await p.getByRole("tab").count(), 3);
     await p.getByText("Set up your agent", {exact:true}).first().waitFor();
     assert.equal(await p.locator("#btn-new-thread, #new-thread-form").count(), 0);
-    const owner = await ctx.newPage();
+    phase = "Set up opens signed out";
+    const openSetup = async () => {
+      const [page] = await Promise.all([ctx.waitForEvent("page"), p.click("#btn-setup-agent")]);
+      page.setDefaultTimeout(8000);
+      await page.waitForURL(url.origin + "/#chats");
+      return page;
+    };
+    const unsigned = await openSetup();
+    await unsigned.locator("#chatsAuthGate").waitFor();
+    assert(await unsigned.isHidden("#chatsContent"));
+    await unsigned.close();
+    const bootstrap = await ctx.newPage();
+    await bootstrap.goto(url.href);
+    await bootstrap.close();
+    phase = "Set up opens signed in";
+    const owner = await openSetup();
     owner.on("pageerror", err => browserErrors.push(err.name));
     owner.setDefaultTimeout(12000);
-    await owner.goto(url.href);
+    await owner.locator("#chatsContent").waitFor();
+    await owner.click("#tabShareExisting");
+    await owner.locator("#shareExistingPanel").waitFor();
+    await owner.click("#tabNewChat");
+    console.log("Setup opens the correct local session, signed in and signed out, without a URL credential");
     const sharedChat = title => owner.locator(".chat-row.shared").filter({ hasText: title });
     const create = async title => {
       const option = owner.locator("#chatModelSelect option").filter({ hasText: "browser-test" });
@@ -166,7 +185,15 @@ const { chromium } = require("playwright"),
       await chip.click();
       assert.equal(await chip.getAttribute("aria-pressed"), "true");
     }
+    await p.fill("#activity-search","");
+    await p.click("#btn-new-script");
+    await p.locator("#script-form").waitFor();
+    await p.click("#btn-toggle-pipe-form");
+    await p.locator("#pipe-card").waitFor();
+    await p.click("#btn-close-pipe-card");
     await tab("Permissions").click();
+    await p.locator("#agent-mode").waitFor();
+    console.log("Script and stream forms, permission settings rendered");
     assert.deepEqual(browserErrors, []);
     console.log("Shared chat, reply, multiple chats, revocation and navigation passed");
     phase = "disconnect";
