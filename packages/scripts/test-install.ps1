@@ -904,11 +904,13 @@ Write-Host 'IEX_SHELL_SURVIVED'
             ASLAN_TEST_SERVICE_LOG            = $svcLog
         }
         Assert-True ($res.ExitCode -ne 0) 'Failed service install must exit non-zero'
-        Assert-Match $res.Combined 'was installed at .*aslan\.exe, but automatic startup could not be enabled' 'Explains install succeeded but startup failed'
-        Assert-Match $res.Combined 'Startup folder unavailable' 'Includes service install error details'
-        Assert-Match $res.Combined 'Windows Startup|Startup folder' 'Explains Windows Startup requirement'
-        Assert-Match $res.Combined '--web' 'Provides foreground --web fallback guidance'
-        Assert-Match $res.Combined 'service install' 'Provides retry service install guidance'
+        # PowerShell 7 wraps long exception messages with colored line gutters.
+        $message = $res.Stderr -replace '\x1b\[[0-9;]*m', '' -replace '[\s|]+', ' '
+        Assert-Match $message 'was installed at .*aslan\.exe, but automatic startup could not be enabled' 'Explains install succeeded but startup failed'
+        Assert-Match $message 'Startup folder unavailable' 'Includes service install error details'
+        Assert-Match $message 'Windows Startup|Startup folder' 'Explains Windows Startup requirement'
+        Assert-Match $message '--web' 'Provides foreground --web fallback guidance'
+        Assert-Match $message 'service install' 'Provides retry service install guidance'
         Assert-True ([System.IO.File]::Exists((Join-Path $failRoot 'aslan.exe'))) 'Installed aslan.exe kept on disk'
         Assert-True ([System.IO.File]::Exists((Join-Path $failRoot '.aslan-install-manifest.json'))) 'Managed manifest kept on disk'
         $leftovers = @([System.IO.Directory]::GetDirectories($failRoot, '.install.*'))

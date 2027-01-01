@@ -105,7 +105,7 @@
     const replay = el("button", "sp-replay", "↺ Replay");
     replay.type = "button";
     const foot = el("div", "sp-foot",
-      el("span", "sp-caption", "One command installs, starts at login, and opens Chrome."),
+      el("span", "sp-caption", "Aslan opens in your default browser."),
       replay);
 
     const root = el("div", "setup-preview sp-install", terminal, launched, foot);
