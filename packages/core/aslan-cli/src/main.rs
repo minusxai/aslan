@@ -17,12 +17,17 @@ use serde_json::json;
 use std::path::PathBuf;
 
 use crate::adapters::{discover_all_providers, list_all_existing_threads};
-use crate::daemon::{run_daemon, send_daemon_ipc};
+use crate::daemon::{
+    open_in_browser, run_daemon, send_daemon_ipc, stop_running_daemon,
+    wait_for_control_panel_ready, DaemonOptions,
+};
 use crate::mcp_stdio::run_mcp_stdio;
 use crate::native_host::{install_native_host, run_native_host, uninstall_native_host};
 use crate::pairing::run_cli_pairing;
 use crate::platform::{
-    aslan_home, default_bridge_name, install_user_service, uninstall_user_service,
+    aslan_home, default_bridge_name, install_and_start_user_service,
+    prepare_user_service_install, service_log_paths, service_registration_status,
+    uninstall_user_service, DEFAULT_WEB_PORT,
 };
 use crate::store::{now_ms, StateStore, StoredExtScript};
 
@@ -39,8 +44,11 @@ struct Cli {
     #[arg(long)]
     web: bool,
     /// Port for the local loopback Control Panel UI (used with --web)
-    #[arg(long, default_value_t = 4311)]
+    #[arg(long, default_value_t = DEFAULT_WEB_PORT)]
     web_port: u16,
+    /// Do not open a browser window automatically when starting the Control Panel
+    #[arg(long)]
+    no_open: bool,
     #[command(subcommand)]
     command: Option<Commands>,
 }
@@ -81,8 +89,14 @@ enum Commands {
         #[arg(long)]
         web: bool,
         /// Port for the local loopback Control Panel UI
-        #[arg(long, default_value_t = 4311)]
+        #[arg(long, default_value_t = DEFAULT_WEB_PORT)]
         web_port: u16,
+        /// Do not open a browser window automatically when starting the Control Panel
+        #[arg(long)]
+        no_open: bool,
+        /// Internal flag set by the installed OS user service (disables browser launch and suppresses secrets in logs)
+        #[arg(long, hide = true)]
+        service: bool,
     },
     /// Show live daemon and consumer connection status
     Status,
@@ -249,12 +263,31 @@ enum ExtAction {
 
 #[derive(Subcommand)]
 enum ServiceAction {
-    /// Install and enable the native OS user service (launchd / systemd --user / Windows startup)
-    Install,
-    /// Stop and remove the native OS user service
+    /// Install, enable, and start the native OS user service (launchd / systemd --user / Windows startup)
+    Install {
+        /// Port for the local loopback Control Panel UI & Chrome companion endpoint
+        #[arg(long, default_value_t = DEFAULT_WEB_PORT)]
+        web_port: u16,
+        /// Do not open the Control Panel in a browser after starting the service
+        #[arg(long)]
+        no_open: bool,
+    },
+    /// Stop, disable, and remove the native OS user service
     Uninstall,
     /// Show whether the native OS user service is installed and running
     Status,
+    /// Open the authenticated local Control Panel for the running service in your browser
+    Open {
+        /// Maximum seconds to wait for the running service and Control Panel to become ready
+        #[arg(long, default_value_t = 10)]
+        timeout_secs: u64,
+        /// Print the authenticated private Control Panel URL to stdout
+        #[arg(long)]
+        print_url: bool,
+        /// Verify readiness without launching a browser window
+        #[arg(long)]
+        no_open: bool,
+    },
 }
 
 #[tokio::main]
@@ -269,7 +302,15 @@ async fn main() -> Result<()> {
 
     if cli.web && cli.command.is_none() {
         let store = StateStore::open(&home)?;
-        return run_daemon(store, Some(cli.web_port)).await;
+        return run_daemon(
+            store,
+            DaemonOptions {
+                web_port: Some(cli.web_port),
+                open_browser: !cli.no_open,
+                service_mode: false,
+            },
+        )
+        .await;
     }
 
     let Some(cmd) = cli.command else {
@@ -292,10 +333,23 @@ async fn main() -> Result<()> {
             yes,
             allow_private_network,
         } => run_cli_pairing(&home, &url, name, providers, models, yes, allow_private_network).await,
-        Commands::Up { web, web_port } => {
+        Commands::Up {
+            web,
+            web_port,
+            no_open,
+            service,
+        } => {
             let store = StateStore::open(&home)?;
             let port = if web || cli.web { Some(web_port) } else { None };
-            run_daemon(store, port).await
+            run_daemon(
+                store,
+                DaemonOptions {
+                    web_port: port,
+                    open_browser: !(no_open || cli.no_open || service),
+                    service_mode: service,
+                },
+            )
+            .await
         }
         Commands::Status => cmd_status(&home).await,
         Commands::Consumers => cmd_consumers(&home),
@@ -303,7 +357,7 @@ async fn main() -> Result<()> {
         Commands::Resume => cmd_pause(&home, false).await,
         Commands::Revoke { target } => cmd_revoke(&home, &target).await,
         Commands::Ext { action } => cmd_ext(&home, action).await,
-        Commands::Service { action } => cmd_service(&home, action).await,
+        Commands::Service { action } => cmd_service(&home, action, cli.no_open).await,
     }
 }
 
@@ -366,6 +420,9 @@ async fn cmd_status(home: &std::path::Path) -> Result<()> {
             live.get("pid").and_then(|v| v.as_u64()).unwrap_or(0),
             home.display()
         );
+        if let Some(web_url) = live.get("webUrl").and_then(|v| v.as_str()) {
+            println!("Control Panel: {web_url} (open with `aslan service open`)");
+        }
         if let Some(conns) = live.get("connections").and_then(|v| v.as_array()) {
             if conns.is_empty() {
                 println!("No paired remote consumers.");
@@ -667,25 +724,136 @@ async fn cmd_ext(home: &std::path::Path, action: ExtAction) -> Result<()> {
     Ok(())
 }
 
-async fn cmd_service(home: &std::path::Path, action: ServiceAction) -> Result<()> {
+fn read_stderr_tail(home: &std::path::Path) -> Option<String> {
+    let (_, err_path) = service_log_paths(home);
+    let raw = std::fs::read_to_string(err_path).ok()?;
+    let lines: Vec<&str> = raw.lines().rev().take(5).collect();
+    if lines.is_empty() {
+        return None;
+    }
+    let tail: String = lines.into_iter().rev().collect::<Vec<_>>().join(" | ");
+    let trimmed = tail.trim();
+    if trimmed.is_empty() {
+        None
+    } else {
+        Some(trimmed.to_string())
+    }
+}
+
+async fn cmd_service(
+    home: &std::path::Path,
+    action: ServiceAction,
+    cli_no_open: bool,
+) -> Result<()> {
     match action {
-        ServiceAction::Install => {
+        ServiceAction::Install { web_port, no_open } => {
             let exe = std::env::current_exe().context("cannot determine aslan binary path")?;
-            let path = install_user_service(&exe, home)?;
-            println!("Installed user service definition at {}", path.display());
-            if cfg!(target_os = "macos") {
-                println!("Load with: launchctl load -w {}", path.display());
-            } else if cfg!(target_os = "windows") {
-                println!("Aslan will start automatically at sign-in (or run `aslan up` now).");
+            prepare_user_service_install();
+            let _ = stop_running_daemon(home, std::time::Duration::from_secs(5)).await?;
+            let outcome = install_and_start_user_service(&exe, home, web_port)?;
+            let ready = wait_for_control_panel_ready(home, std::time::Duration::from_secs(15))
+                .await
+                .map_err(|err| {
+                    if let Some(tail) = read_stderr_tail(home) {
+                        anyhow::anyhow!(
+                            "Installed user service ({}) at {}, but startup verification failed: {err} (stderr: {tail})",
+                            outcome.mechanism,
+                            outcome.definition_path.display()
+                        )
+                    } else {
+                        anyhow::anyhow!(
+                            "Installed user service ({}) at {}, but startup verification failed: {err}",
+                            outcome.mechanism,
+                            outcome.definition_path.display()
+                        )
+                    }
+                })?;
+            println!(
+                "Installed and started Aslan user service ({}) at {}",
+                outcome.mechanism,
+                outcome.definition_path.display()
+            );
+            match ready.pid {
+                Some(pid) => println!(
+                    "Aslan daemon is running (pid {pid}) with Control Panel at {}.",
+                    ready.base_url
+                ),
+                None => println!(
+                    "Aslan daemon is running with Control Panel at {}.",
+                    ready.base_url
+                ),
+            }
+            let skip_open = no_open || cli_no_open || std::env::var_os("ASLAN_NO_OPEN").is_some();
+            if !skip_open {
+                match open_in_browser(&ready.authenticated_url) {
+                    Ok(()) => println!("Opened Aslan Control Panel at {}.", ready.base_url),
+                    Err(err) => println!(
+                        "Could not open browser automatically ({err}). Run `aslan service open` to open the Control Panel."
+                    ),
+                }
+            }
+            println!("Run `aslan service open` anytime to reopen the Control Panel.");
+        }
+        ServiceAction::Uninstall => {
+            let outcome = uninstall_user_service()?;
+            let stopped_daemon =
+                stop_running_daemon(home, std::time::Duration::from_secs(5)).await?;
+            if let Some(path) = outcome.removed_file {
+                println!(
+                    "Uninstalled Aslan user service ({}) and removed {}",
+                    outcome.mechanism,
+                    path.display()
+                );
+                if stopped_daemon {
+                    println!("Stopped running Aslan daemon.");
+                }
+            } else if outcome.was_registered {
+                println!(
+                    "Disabled and stopped Aslan user service ({}).",
+                    outcome.mechanism
+                );
+            } else if stopped_daemon {
+                println!("No installed service file found; stopped running Aslan daemon.");
             } else {
-                println!("Enable with: systemctl --user enable --now aslan.service");
+                println!("No installed service file found.");
             }
         }
-        ServiceAction::Uninstall => match uninstall_user_service()? {
-            Some(p) => println!("Removed service file {}", p.display()),
-            None => println!("No installed service file found."),
-        },
-        ServiceAction::Status => cmd_status(home).await?,
+        ServiceAction::Status => {
+            match service_registration_status() {
+                Ok(reg) => println!(
+                    "Aslan user service: {} ({})",
+                    reg.detail,
+                    reg.definition_path.display()
+                ),
+                Err(err) => println!("Aslan user service: unknown ({err})"),
+            }
+            cmd_status(home).await?;
+        }
+        ServiceAction::Open {
+            timeout_secs,
+            print_url,
+            no_open,
+        } => {
+            let ready = wait_for_control_panel_ready(
+                home,
+                std::time::Duration::from_secs(timeout_secs.max(1)),
+            )
+            .await?;
+            if print_url {
+                println!("{}", ready.authenticated_url);
+            }
+            let skip_open = no_open || cli_no_open || std::env::var_os("ASLAN_NO_OPEN").is_some();
+            if !skip_open {
+                open_in_browser(&ready.authenticated_url).with_context(|| {
+                    "could not open browser automatically (run `aslan service open --print-url` to print the private URL)"
+                })?;
+                if !print_url {
+                    println!("Opened Aslan Control Panel at {}", ready.base_url);
+                }
+            } else if !print_url {
+                println!("Aslan Control Panel is ready at {}", ready.base_url);
+            }
+        }
     }
     Ok(())
 }

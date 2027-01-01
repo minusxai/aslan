@@ -16,11 +16,12 @@ import {
   redactTokenText,
   validateLoopbackWsUrl,
 } from "./lib/shim.js";
+import { buildRecipeScriptPayload, matchRecipeForUrl } from "./lib/recipes.js";
 
 const PAIRING_HINT_TEXT =
-  "Run aslan --web, open the control panel, and click Copy Chrome link (single-use, valid for 5 minutes).";
+  "In the Aslan control panel, click Copy Chrome link (single-use, valid for 5 minutes).";
 const REVOKED_RECONNECT_TEXT =
-  "Your Chrome connection expired or was revoked. Run aslan --web, open the control panel, and click Copy Chrome link to reconnect (single-use, valid for 5 minutes).";
+  "Your Chrome connection expired or was revoked. In the Aslan control panel, click Copy Chrome link to reconnect (single-use, valid for 5 minutes).";
 
 const POLL_INTERVAL_MS = 3000;
 const UI_STORAGE_KEYS = {
@@ -48,6 +49,8 @@ const state = {
   busyScripts: new Set(),
   connectOpen: false,
   currentTab: null,
+  recipeWatch: null,
+  recipeBusy: false,
   pipeState: null,
   allPipes: [],
   pipeRecent: [],
@@ -69,6 +72,14 @@ const dom = {
   connectHint: document.getElementById("connect-hint"),
   btnDisconnect: document.getElementById("btn-disconnect"),
   connectFeedback: document.getElementById("connect-feedback"),
+
+  recipeBar: document.getElementById("recipe-bar"),
+  recipeTitle: document.getElementById("recipe-title"),
+  recipeMeta: document.getElementById("recipe-meta"),
+  recipeNote: document.getElementById("recipe-note"),
+  recipeStatusPill: document.getElementById("recipe-status-pill"),
+  btnRecipeAction: document.getElementById("btn-recipe-action"),
+  recipeFeedback: document.getElementById("recipe-feedback"),
 
   userScriptsBanner: document.getElementById("userscripts-banner"),
   btnOpenExtSettings: document.getElementById("btn-open-ext-settings"),
@@ -405,6 +416,7 @@ async function showPermissions() {
           : await chrome.permissions.request(permission);
         setConnectFeedback(changed ? "" : "Permission unchanged.");
         await showPermissions();
+        await refreshRecipeState();
       } catch (error) { setConnectFeedback(error.message, "error"); }
     };
   }
@@ -773,7 +785,7 @@ function renderThreads() {
       q ? "No matching threads" : "No threads yet",
       q
         ? "Try a different title, project, provider, or model filter."
-        : "Click + New Thread above to start a conversation, or expose existing threads in aslan --web.",
+        : "Click + New Thread above to start a conversation, or expose existing threads in the Aslan control panel.",
     );
     updateComposerState();
     return;
@@ -842,6 +854,115 @@ function renderThreads() {
   }
 
   updateComposerState();
+  renderRecipeBar();
+}
+
+// --- ACTIVE-TAB BUILT-IN RECIPES ---
+
+function setRecipeFeedback(text, kind = "") {
+  if (!dom.recipeFeedback) return;
+  if (!text) {
+    dom.recipeFeedback.hidden = true;
+    dom.recipeFeedback.textContent = "";
+    dom.recipeFeedback.className = "inline-feedback";
+    return;
+  }
+  dom.recipeFeedback.hidden = false;
+  dom.recipeFeedback.textContent = text;
+  dom.recipeFeedback.className = `inline-feedback${kind ? ` is-${kind}` : ""}`;
+}
+
+function getActiveTabRecipeContext() {
+  const tab = state.currentTab;
+  if (!state.status?.connected || !tab?.id || !tab?.url) {
+    return null;
+  }
+  const recipe = matchRecipeForUrl(tab.url);
+  if (!recipe) return null;
+  const boundScript = state.scripts.find((s) => s && s.id === recipe.scriptId) || null;
+  const isWatching = Boolean(
+    state.recipeWatch &&
+      state.recipeWatch.tabId === tab.id &&
+      state.recipeWatch.scriptId === recipe.scriptId,
+  );
+  return { tab, recipe, boundScript, isWatching };
+}
+
+function renderRecipeBar() {
+  if (!dom.recipeBar) return;
+  const ctx = getActiveTabRecipeContext();
+  if (!ctx) {
+    dom.recipeBar.hidden = true;
+    return;
+  }
+
+  const { recipe, boundScript, isWatching } = ctx;
+  const selectedThread = findThreadById(state.selectedThreadId);
+  const boundThread = boundScript?.threadId ? findThreadById(boundScript.threadId) : null;
+  const userScriptsAvailable = Boolean(state.status?.userScriptsAvailable);
+
+  dom.recipeBar.hidden = false;
+  dom.recipeTitle.textContent = recipe.title;
+  dom.recipeNote.textContent = recipe.note;
+
+  if (isWatching) {
+    const targetName =
+      boundThread?.title || boundScript?.threadId || selectedThread?.title || "selected thread";
+    const modeLabel = boundScript?.autoSend ? "Auto-drafting in Aslan" : "Approve drafts in Events";
+    const switchHint =
+      selectedThread && boundScript?.threadId && selectedThread.id !== boundScript.threadId
+        ? ` · Stop to switch to ${selectedThread.title || selectedThread.id}`
+        : "";
+    dom.recipeStatusPill.textContent = "Watching";
+    dom.recipeStatusPill.className = "pill pill-sent";
+    dom.recipeMeta.textContent = `Target: ${targetName} · ${modeLabel}${switchHint}`;
+    dom.btnRecipeAction.textContent = state.recipeBusy ? "Stopping…" : "Stop";
+    dom.btnRecipeAction.className = "btn btn-danger-soft btn-xs";
+    dom.btnRecipeAction.disabled = state.recipeBusy;
+    return;
+  }
+
+  if (!userScriptsAvailable) {
+    dom.recipeStatusPill.textContent = "Setup";
+    dom.recipeStatusPill.className = "pill pill-pending";
+    dom.recipeMeta.textContent = "Enable “Allow User Scripts” in Chrome extension details.";
+    dom.btnRecipeAction.textContent = "Open Settings";
+    dom.btnRecipeAction.className = "btn btn-warn btn-xs";
+    dom.btnRecipeAction.disabled = state.recipeBusy;
+    return;
+  }
+
+  dom.recipeStatusPill.textContent = "Off";
+  dom.recipeStatusPill.className = "pill pill-dismissed";
+  if (!selectedThread) {
+    dom.recipeMeta.textContent = "Select a thread below first.";
+    dom.btnRecipeAction.textContent = "Watch tab";
+    dom.btnRecipeAction.className = "btn btn-primary btn-xs";
+    dom.btnRecipeAction.disabled = true;
+    return;
+  }
+
+  dom.recipeMeta.textContent = `Drafts to: ${selectedThread.title || selectedThread.id}`;
+  dom.btnRecipeAction.textContent = state.recipeBusy ? "Starting…" : "Watch tab";
+  dom.btnRecipeAction.className = "btn btn-primary btn-xs";
+  dom.btnRecipeAction.disabled = state.recipeBusy;
+}
+
+async function refreshRecipeState() {
+  const tab = await getActiveTab();
+  state.currentTab = tab;
+  if (!state.status?.connected || typeof tab?.id !== "number") {
+    state.recipeWatch = null;
+    renderRecipeBar();
+    return;
+  }
+  try {
+    const res = await sendBgMessage({ type: "recipeGetTabState", tabId: tab.id });
+    state.recipeWatch = res?.ok ? res.active || null : null;
+  } catch {
+    state.recipeWatch = null;
+  }
+  renderRecipeBar();
 }
 
 // --- SCRIPTS TAB ---
@@ -1222,6 +1343,8 @@ async function refreshAllData({ silent = false } = {}) {
     state.providers = [];
     state.scripts = [];
     state.events = [];
+    state.recipeWatch = null;
+    setRecipeFeedback("");
     if (!silent || status?.reconnectRequired) {
       setConnectBarOpen(true);
     }
@@ -1231,6 +1354,7 @@ async function refreshAllData({ silent = false } = {}) {
     renderThreads();
     renderScripts();
     renderEvents();
+    renderRecipeBar();
     return;
   }
 
@@ -1294,6 +1418,7 @@ async function refreshAllData({ silent = false } = {}) {
   renderThreads();
   renderScripts();
   renderEvents();
+  await refreshRecipeState();
 }
 
 async function toggleScriptFlag(script, patch) {
@@ -1404,6 +1529,8 @@ function applyDisconnectedNotice(message) {
   state.providers = [];
   state.scripts = [];
   state.events = [];
+  state.recipeWatch = null;
+  setRecipeFeedback("");
   closeNewThreadForm();
   renderStatus();
   setConnectBarOpen(true);
@@ -1411,6 +1538,7 @@ function applyDisconnectedNotice(message) {
   renderThreads();
   renderScripts();
   renderEvents();
+  renderRecipeBar();
 }
 
 dom.connectForm.addEventListener("submit", async (ev) => {
@@ -1458,6 +1586,8 @@ dom.btnDisconnect.addEventListener("click", async () => {
     state.providers = [];
     state.scripts = [];
     state.events = [];
+    state.recipeWatch = null;
+    setRecipeFeedback("");
     state.selectedThreadId = "";
     state.activeTurn = null;
     persistSelectedThread("");
@@ -1469,6 +1599,7 @@ dom.btnDisconnect.addEventListener("click", async () => {
     renderThreads();
     renderScripts();
     renderEvents();
+    renderRecipeBar();
   } finally {
     dom.btnDisconnect.disabled = false;
   }
@@ -1476,6 +1607,89 @@ dom.btnDisconnect.addEventListener("click", async () => {
 
 dom.btnOpenExtSettings.addEventListener("click", () => {
   chrome.tabs.create({ url: `chrome://extensions/?id=${chrome.runtime.id}` });
+});
+
+dom.btnRecipeAction.addEventListener("click", async () => {
+  const ctx = getActiveTabRecipeContext();
+  if (!ctx || state.recipeBusy) return;
+  const { tab, recipe, isWatching } = ctx;
+
+  if (!isWatching && !state.status?.userScriptsAvailable) {
+    chrome.tabs.create({ url: `chrome://extensions/?id=${chrome.runtime.id}` });
+    return;
+  }
+
+  setRecipeFeedback("");
+  if (isWatching) {
+    state.recipeBusy = true;
+    renderRecipeBar();
+    try {
+      const res = await sendBgMessage({ type: "recipeStopTab", tabId: tab.id });
+      if (!res?.ok) {
+        setRecipeFeedback(redactTokenText(res?.error || "Failed to stop watcher."), "error");
+        return;
+      }
+      state.recipeWatch = null;
+      setRecipeFeedback("Stopped watching this tab.");
+      await refreshAllData({ silent: true });
+    } catch (err) {
+      setRecipeFeedback(redactTokenText(err?.message || err), "error");
+    } finally {
+      state.recipeBusy = false;
+      renderRecipeBar();
+    }
+    return;
+  }
+
+  const selectedThread = findThreadById(state.selectedThreadId);
+  if (!selectedThread) {
+    setRecipeFeedback("Select a thread first.", "error");
+    return;
+  }
+
+  state.recipeBusy = true;
+  renderRecipeBar();
+  try {
+    // Request single-origin Chrome host permission directly inside the click gesture.
+    if (!chrome?.permissions || typeof chrome.permissions.request !== "function") {
+      throw new Error("Site permission API is unavailable.");
+    }
+    const granted = await chrome.permissions.request({ origins: [recipe.origin] });
+    if (!granted) {
+      setRecipeFeedback(`Site access for ${recipe.hostname} was declined.`, "error");
+      return;
+    }
+
+    const payload = buildRecipeScriptPayload(recipe, selectedThread);
+    const savedRes = await daemonFetch("/api/ext/scripts", { method: "POST", body: payload });
+    const savedScript = savedRes?.script || payload;
+    const approval = await sendBgMessage({
+      type: "approveScript",
+      script: { ...payload, id: savedScript.id || payload.id },
+    });
+    if (!approval?.ok) {
+      throw new Error(approval?.error || "Script approval failed.");
+    }
+
+    const activated = await sendBgMessage({
+      type: "recipeActivateTab",
+      tabId: tab.id,
+      scriptId: savedScript.id || payload.id,
+      recipeId: recipe.id,
+    });
+    if (!activated?.ok) {
+      throw new Error(activated?.error || "Failed to start watcher on this tab.");
+    }
+
+    state.recipeWatch = activated.active || null;
+    setRecipeFeedback(recipe.startedFeedback, "ok");
+    await refreshAllData({ silent: true });
+  } catch (err) {
+    setRecipeFeedback(redactTokenText(err?.message || err), "error");
+  } finally {
+    state.recipeBusy = false;
+    renderRecipeBar();
+  }
 });
 
 dom.threadSearch.addEventListener("input", () => {

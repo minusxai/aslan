@@ -14,15 +14,194 @@ mod windows;
 
 #[cfg(unix)]
 pub use unix::{
-    aslan_home, default_bridge_name, ensure_private_dir, install_user_service, kill_process_group,
-    restrict_private_file, uninstall_user_service, write_private_file, DaemonLock,
+    aslan_home, default_bridge_name, ensure_private_dir, install_and_start_user_service,
+    kill_process_group, prepare_user_service_install, restrict_private_file,
+    service_registration_status, terminate_single_process, uninstall_user_service,
+    write_private_file, DaemonLock,
 };
 
 #[cfg(windows)]
 pub use windows::{
-    aslan_home, default_bridge_name, ensure_private_dir, install_user_service, kill_process_group,
-    restrict_private_file, uninstall_user_service, write_private_file, DaemonLock,
+    aslan_home, default_bridge_name, ensure_private_dir, install_and_start_user_service,
+    kill_process_group, prepare_user_service_install, restrict_private_file,
+    service_registration_status, terminate_single_process, uninstall_user_service,
+    write_private_file, DaemonLock,
 };
+
+pub const DEFAULT_WEB_PORT: u16 = 4311;
+#[cfg_attr(not(any(unix, test)), allow(dead_code))]
+pub const MACOS_SERVICE_LABEL: &str = "dev.aslan.daemon";
+#[cfg_attr(not(any(unix, test)), allow(dead_code))]
+pub const LINUX_SERVICE_NAME: &str = "aslan.service";
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ServiceInstallOutcome {
+    pub definition_path: PathBuf,
+    pub mechanism: &'static str,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ServiceUninstallOutcome {
+    pub removed_file: Option<PathBuf>,
+    pub was_registered: bool,
+    pub mechanism: &'static str,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ServiceRegistrationStatus {
+    pub installed: bool,
+    pub definition_path: PathBuf,
+    pub mechanism: &'static str,
+    pub detail: String,
+}
+
+pub fn service_log_paths(home: &Path) -> (PathBuf, PathBuf) {
+    (home.join("daemon.stdout.log"), home.join("daemon.stderr.log"))
+}
+
+/// Strips Windows `\\?\` / `\\?\UNC\` verbatim path prefixes so scripts and manifests stay valid.
+#[cfg_attr(not(any(windows, test)), allow(dead_code))]
+pub fn strip_windows_verbatim_prefix(raw: &str) -> String {
+    if let Some(rest) = raw.strip_prefix(r"\\?\UNC\") {
+        format!(r"\\{rest}")
+    } else if let Some(rest) = raw.strip_prefix(r"\\?\") {
+        rest.to_string()
+    } else {
+        raw.to_string()
+    }
+}
+
+/// Builds a deduplicated `PATH` value for macOS LaunchAgents / Linux `systemd --user` units so
+/// background login daemons can still discover CLI providers (Homebrew, `~/.local/bin`, etc.)
+/// without inheriting arbitrary shell secrets.
+#[cfg_attr(not(any(unix, test)), allow(dead_code))]
+pub fn build_service_path_env(
+    current_path: Option<&str>,
+    user_home: Option<&str>,
+    is_macos: bool,
+) -> String {
+    let mut entries: Vec<String> = Vec::new();
+    let mut push_unique = |raw: &str| {
+        let trimmed = raw.trim();
+        if trimmed.is_empty() || trimmed.contains('\n') || trimmed.contains('\r') {
+            return;
+        }
+        if !entries.iter().any(|existing| existing == trimmed) {
+            entries.push(trimmed.to_string());
+        }
+    };
+
+    if let Some(path) = current_path {
+        for part in path.split(':') {
+            push_unique(part);
+        }
+    }
+    if let Some(home) = user_home.map(str::trim).filter(|s| !s.is_empty()) {
+        let trimmed_home = home.trim_end_matches('/');
+        push_unique(&format!("{trimmed_home}/.local/bin"));
+    }
+    if is_macos {
+        for dir in [
+            "/opt/homebrew/bin",
+            "/opt/homebrew/sbin",
+            "/usr/local/bin",
+            "/usr/bin",
+            "/bin",
+            "/usr/sbin",
+            "/sbin",
+        ] {
+            push_unique(dir);
+        }
+    } else {
+        for dir in ["/usr/local/bin", "/usr/bin", "/bin"] {
+            push_unique(dir);
+        }
+    }
+    entries.join(":")
+}
+
+/// Renders the macOS LaunchAgent plist for automatic login startup with `--web` enabled,
+/// no browser auto-open, and no secrets written to logs.
+#[cfg_attr(not(any(unix, test)), allow(dead_code))]
+pub fn macos_launch_agent_plist(
+    bin_path: &Path,
+    home: &Path,
+    web_port: u16,
+    path_env: &str,
+) -> String {
+    let (log_out, log_err) = service_log_paths(home);
+    let bin_xml = xml_escape(&bin_path.display().to_string());
+    let home_xml = xml_escape(&home.display().to_string());
+    let log_out_xml = xml_escape(&log_out.display().to_string());
+    let log_err_xml = xml_escape(&log_err.display().to_string());
+    let path_xml = xml_escape(path_env);
+    format!(
+        r#"<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>{MACOS_SERVICE_LABEL}</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>{bin_xml}</string>
+    <string>up</string>
+    <string>--web</string>
+    <string>--web-port</string>
+    <string>{web_port}</string>
+    <string>--no-open</string>
+    <string>--service</string>
+  </array>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>ASLAN_HOME</key><string>{home_xml}</string>
+    <key>ASLAN_NO_OPEN</key><string>1</string>
+    <key>PATH</key><string>{path_xml}</string>
+  </dict>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key>
+  <dict>
+    <key>SuccessfulExit</key><false/>
+  </dict>
+  <key>ProcessType</key><string>Background</string>
+  <key>StandardOutPath</key><string>{log_out_xml}</string>
+  <key>StandardErrorPath</key><string>{log_err_xml}</string>
+</dict>
+</plist>
+"#
+    )
+}
+
+/// Renders the Linux `systemd --user` unit for automatic login startup with `--web` enabled,
+/// no browser auto-open, and no secrets written to logs.
+#[cfg_attr(not(any(unix, test)), allow(dead_code))]
+pub fn linux_systemd_user_unit(
+    bin_path: &Path,
+    home: &Path,
+    web_port: u16,
+    path_env: &str,
+) -> String {
+    let env_home = systemd_quote(&format!("ASLAN_HOME={}", home.display()));
+    let env_no_open = systemd_quote("ASLAN_NO_OPEN=1");
+    let env_path = systemd_quote(&format!("PATH={path_env}"));
+    let bin_quoted = systemd_quote(&bin_path.display().to_string());
+    format!(
+        "[Unit]\n\
+Description=Aslan Local Agent Bridge\n\
+After=network-online.target\n\
+\n\
+[Service]\n\
+Type=simple\n\
+Environment={env_home}\n\
+Environment={env_no_open}\n\
+Environment={env_path}\n\
+ExecStart={bin_quoted} up --web --web-port {web_port} --no-open --service\n\
+Restart=on-failure\n\
+RestartSec=3\n\
+\n\
+[Install]\n\
+WantedBy=default.target\n"
+    )
+}
 
 /// Creates a fresh private ephemeral directory under `std::env::temp_dir()`.
 pub fn create_private_temp_dir(prefix: &str) -> Result<PathBuf> {
@@ -126,7 +305,7 @@ pub fn powershell_single_quote(input: &str) -> String {
 
 #[cfg_attr(not(any(windows, test)), allow(dead_code))]
 fn validate_windows_service_path(path: &Path, label: &str) -> Result<String> {
-    let s = path.display().to_string();
+    let s = strip_windows_verbatim_prefix(&path.display().to_string());
     if s.chars()
         .any(|c| matches!(c, '\r' | '\n' | '\0' | '"'))
     {
@@ -135,14 +314,16 @@ fn validate_windows_service_path(path: &Path, label: &str) -> Result<String> {
     Ok(s)
 }
 
-/// Builds the per-user Windows Startup `.cmd` launcher script that starts `aslan up` hidden
-/// with `ASLAN_HOME` configured and stdout/stderr redirected to log files inside `home`.
+/// Builds the per-user Windows Startup `.cmd` launcher script that starts `aslan up --web`
+/// hidden with `ASLAN_HOME` & `ASLAN_NO_OPEN=1` configured, `--no-open --service` flags,
+/// and stdout/stderr redirected to log files inside `home`.
 #[cfg_attr(not(any(windows, test)), allow(dead_code))]
-pub fn windows_service_script(bin_path: &Path, home: &Path) -> Result<String> {
+pub fn windows_service_script(bin_path: &Path, home: &Path, web_port: u16) -> Result<String> {
     let bin_raw = validate_windows_service_path(bin_path, "binary")?;
     let home_raw = validate_windows_service_path(home, "home")?;
-    let log_out_raw = validate_windows_service_path(&home.join("daemon.stdout.log"), "stdout log")?;
-    let log_err_raw = validate_windows_service_path(&home.join("daemon.stderr.log"), "stderr log")?;
+    let (log_out, log_err) = service_log_paths(home);
+    let log_out_raw = validate_windows_service_path(&log_out, "stdout log")?;
+    let log_err_raw = validate_windows_service_path(&log_err, "stderr log")?;
 
     let home_cmd = cmd_batch_escape(&home_raw);
     let bin_ps = powershell_single_quote(&bin_raw);
@@ -150,7 +331,7 @@ pub fn windows_service_script(bin_path: &Path, home: &Path) -> Result<String> {
     let log_err_ps = powershell_single_quote(&log_err_raw);
 
     Ok(format!(
-        "@echo off\r\nsetlocal\r\nset \"ASLAN_HOME={home_cmd}\"\r\npowershell.exe -NoProfile -NonInteractive -WindowStyle Hidden -Command \"Start-Process -FilePath '{bin_ps}' -ArgumentList 'up' -WindowStyle Hidden -RedirectStandardOutput '{log_out_ps}' -RedirectStandardError '{log_err_ps}'\"\r\n"
+        "@echo off\r\nsetlocal\r\nset \"ASLAN_HOME={home_cmd}\"\r\nset \"ASLAN_NO_OPEN=1\"\r\npowershell.exe -NoProfile -NonInteractive -WindowStyle Hidden -Command \"Start-Process -FilePath '{bin_ps}' -ArgumentList @('up','--web','--web-port','{web_port}','--no-open','--service') -WindowStyle Hidden -RedirectStandardOutput '{log_out_ps}' -RedirectStandardError '{log_err_ps}'\"\r\n"
     ))
 }
 
@@ -264,15 +445,20 @@ mod tests {
     #[test]
     fn windows_service_script_escapes_special_characters_and_rejects_control_chars() {
         let script = windows_service_script(
-            Path::new(r"C:\Users\O'Connor & Co\100%App\aslan.exe"),
-            Path::new(r"C:\Users\O'Connor & Co\100%Home\.aslan"),
+            Path::new(r"\\?\C:\Users\O'Connor & Co\100%App\aslan.exe"),
+            Path::new(r"\\?\C:\Users\O'Connor & Co\100%Home\.aslan"),
+            4311,
         )
         .unwrap();
 
         assert!(script.contains("\r\n"));
+        assert!(!script.contains(r"\\?\"));
         assert!(script.contains(r#"set "ASLAN_HOME=C:\Users\O'Connor & Co\100%%Home\.aslan""#));
+        assert!(script.contains("set \"ASLAN_NO_OPEN=1\""));
         assert!(script.contains(r#"-FilePath 'C:\Users\O''Connor & Co\100%%App\aslan.exe'"#));
-        assert!(script.contains("-ArgumentList 'up'"));
+        assert!(script.contains(
+            "-ArgumentList @('up','--web','--web-port','4311','--no-open','--service')"
+        ));
         assert!(script.contains("-WindowStyle Hidden"));
         assert!(script.contains("daemon.stdout.log"));
         assert!(script.contains("daemon.stderr.log"));
@@ -280,13 +466,63 @@ mod tests {
         assert!(windows_service_script(
             Path::new("C:\\bad\npath\\aslan.exe"),
             Path::new("C:\\home\\.aslan"),
+            4311,
         )
         .is_err());
         assert!(windows_service_script(
             Path::new("C:\\good\\aslan.exe"),
             Path::new("C:\\bad\"quote\\.aslan"),
+            4311,
         )
         .is_err());
+    }
+
+    #[test]
+    fn macos_and_linux_service_definitions_enable_web_without_browser_or_secrets() {
+        let path_env = build_service_path_env(
+            Some("/custom/bin:/usr/bin:/custom/bin"),
+            Some("/Users/alice"),
+            true,
+        );
+        assert!(path_env.starts_with("/custom/bin:/usr/bin:"));
+        assert!(path_env.contains("/Users/alice/.local/bin"));
+        assert!(path_env.contains("/opt/homebrew/bin"));
+        assert_eq!(path_env.matches("/custom/bin").count(), 1);
+
+        let plist = macos_launch_agent_plist(
+            Path::new("/Users/a&b/bin/aslan"),
+            Path::new("/Users/a&b/.aslan"),
+            4399,
+            &path_env,
+        );
+        assert!(plist.contains("<string>dev.aslan.daemon</string>"));
+        assert!(plist.contains("<string>/Users/a&amp;b/bin/aslan</string>"));
+        assert!(plist.contains("<string>up</string>"));
+        assert!(plist.contains("<string>--web</string>"));
+        assert!(plist.contains("<string>--web-port</string>"));
+        assert!(plist.contains("<string>4399</string>"));
+        assert!(plist.contains("<string>--no-open</string>"));
+        assert!(plist.contains("<string>--service</string>"));
+        assert!(plist.contains("<key>ASLAN_NO_OPEN</key><string>1</string>"));
+        assert!(plist.contains("<key>RunAtLoad</key><true/>"));
+        assert!(plist.contains("<key>SuccessfulExit</key><false/>"));
+        assert!(!plist.contains("token"));
+
+        let unit = linux_systemd_user_unit(
+            Path::new("/home/alice/my \"bin\"/%i/aslan"),
+            Path::new("/home/alice/.aslan"),
+            4311,
+            "/home/alice/.local/bin:/usr/bin:/bin",
+        );
+        assert!(unit.contains("Environment=\"ASLAN_HOME=/home/alice/.aslan\""));
+        assert!(unit.contains("Environment=\"ASLAN_NO_OPEN=1\""));
+        assert!(unit.contains("Environment=\"PATH=/home/alice/.local/bin:/usr/bin:/bin\""));
+        assert!(unit.contains(
+            "ExecStart=\"/home/alice/my \\\"bin\\\"/%%i/aslan\" up --web --web-port 4311 --no-open --service"
+        ));
+        assert!(unit.contains("Restart=on-failure"));
+        assert!(unit.contains("WantedBy=default.target"));
+        assert!(!unit.contains("token"));
     }
 
     #[test]

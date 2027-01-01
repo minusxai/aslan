@@ -291,6 +291,8 @@ function Invoke-ChildProcess([string]$FilePath, [string]$Arguments, [hashtable]$
             $psi.EnvironmentVariables.Remove($key)
         }
     }
+    # Pin the fixture independently of the published installer version.
+    $psi.EnvironmentVariables['ASLAN_INSTALL_VERSION'] = 'v0.1.5'
     if ($null -ne $EnvOverrides) {
         foreach ($key in $EnvOverrides.Keys) {
             $val = $EnvOverrides[$key]

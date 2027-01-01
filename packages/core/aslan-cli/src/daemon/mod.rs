@@ -15,7 +15,8 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 #[cfg(any(not(unix), test))]
-use tokio::net::{TcpListener, TcpStream};
+use tokio::net::TcpListener;
+use tokio::net::TcpStream;
 #[cfg(unix)]
 use tokio::net::{UnixListener, UnixStream};
 use tokio::sync::{mpsc, watch, Mutex};
@@ -23,7 +24,9 @@ use tokio_tungstenite::tungstenite::protocol::frame::coding::CloseCode;
 use tokio_tungstenite::tungstenite::Message;
 
 use crate::adapters::DiscoveredProvider;
-use crate::platform::{platform_name, write_private_file, DaemonLock};
+use crate::platform::{
+    platform_name, terminate_single_process, write_private_file, DaemonLock,
+};
 use crate::rpc::{send_rpc_response, RpcEngine, RpcSessionCtx};
 use crate::store::{now_ms, StateStore, StoredGrant};
 
@@ -52,16 +55,29 @@ pub struct DaemonRuntime {
     workers: Mutex<HashMap<String, BridgeWorkerHandle>>,
     local_companion_sessions: Mutex<Vec<LocalCompanionEntry>>,
     local_ws_high_water: Mutex<HashMap<String, u64>>,
+    web_enabled: bool,
+    web_url: Mutex<Option<String>>,
 }
 
 impl DaemonRuntime {
+    #[cfg(test)]
     pub fn new(store: StateStore) -> Arc<Self> {
+        Self::new_with_web(store, false)
+    }
+
+    pub fn new_with_web(store: StateStore, web_enabled: bool) -> Arc<Self> {
         Arc::new(Self {
             rpc: RpcEngine::new(store),
             workers: Mutex::new(HashMap::new()),
             local_companion_sessions: Mutex::new(Vec::new()),
             local_ws_high_water: Mutex::new(HashMap::new()),
+            web_enabled,
+            web_url: Mutex::new(None),
         })
+    }
+
+    pub async fn set_web_url(&self, url: String) {
+        *self.web_url.lock().await = Some(url);
     }
 
     /// Registers a `/aslan/ws` local companion session with optional monotonic generation
@@ -626,42 +642,117 @@ impl DaemonRuntime {
                 })
             })
             .collect();
+        let web_url = self.web_url.lock().await.clone();
         Ok(json!({
             "pid": std::process::id(),
             "home": self.store().home().display().to_string(),
+            "webEnabled": self.web_enabled,
+            "webUrl": web_url,
             "connections": items
         }))
     }
 }
 
-pub fn running_control_panel_url(home: &std::path::Path) -> Option<(Option<u64>, String)> {
+#[derive(Debug, Clone, Copy)]
+pub struct DaemonOptions {
+    pub web_port: Option<u16>,
+    pub open_browser: bool,
+    pub service_mode: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReadyControlPanel {
+    pub pid: Option<u64>,
+    pub base_url: String,
+    pub authenticated_url: String,
+}
+
+fn is_loopback_http_url(url: &str) -> bool {
+    url.starts_with("http://127.0.0.1:") || url.starts_with("http://localhost:")
+}
+
+fn read_panel_token(home: &std::path::Path) -> Option<String> {
+    std::fs::read_to_string(home.join("panel-token"))
+        .ok()
+        .map(|s| s.trim().to_string())
+        .filter(|s| s.len() >= 16)
+}
+
+fn read_runtime_meta(home: &std::path::Path) -> Option<(Option<u64>, Option<String>)> {
     let runtime_raw = std::fs::read_to_string(home.join("runtime.json")).ok()?;
     let runtime: Value = serde_json::from_str(&runtime_raw).ok()?;
     let pid = runtime.get("pid").and_then(|v| v.as_u64());
     let web_url = runtime
         .get("webUrl")
         .and_then(|v| v.as_str())
-        .map(|s| s.trim_end_matches('/'))
-        .filter(|u| u.starts_with("http://127.0.0.1:") || u.starts_with("http://localhost:"))?;
-    let token = std::fs::read_to_string(home.join("panel-token"))
-        .ok()
-        .map(|s| s.trim().to_string())
-        .filter(|s| s.len() >= 16)?;
+        .map(|s| s.trim_end_matches('/').to_string())
+        .filter(|u| is_loopback_http_url(u));
+    Some((pid, web_url))
+}
+
+pub fn running_control_panel_url(home: &std::path::Path) -> Option<(Option<u64>, String)> {
+    let (pid, web_url) = read_runtime_meta(home)?;
+    let web_url = web_url?;
+    let token = read_panel_token(home)?;
     Some((pid, format!("{web_url}/?token={token}")))
 }
 
-pub async fn run_daemon(store: StateStore, web_port: Option<u16>) -> Result<()> {
+fn parse_loopback_socket_addr(base_url: &str) -> Option<(String, u16)> {
+    let parsed = url::Url::parse(base_url).ok()?;
+    if parsed.scheme() != "http" {
+        return None;
+    }
+    let host = parsed.host_str()?;
+    if host != "127.0.0.1" && host != "localhost" {
+        return None;
+    }
+    let port = parsed.port()?;
+    Some((host.to_string(), port))
+}
+
+async fn wait_for_ipc_shutdown(shutdown_rx: &mut watch::Receiver<bool>) {
+    loop {
+        if *shutdown_rx.borrow() {
+            return;
+        }
+        if shutdown_rx.changed().await.is_err() {
+            std::future::pending::<()>().await;
+        }
+    }
+}
+
+struct DaemonCleanupGuard {
+    home: std::path::PathBuf,
+    ipc_path: std::path::PathBuf,
+}
+
+impl Drop for DaemonCleanupGuard {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.ipc_path);
+        let _ = std::fs::remove_file(self.home.join("runtime.json"));
+        let _ = std::fs::remove_file(self.home.join("panel-token"));
+    }
+}
+
+pub async fn run_daemon(store: StateStore, opts: DaemonOptions) -> Result<()> {
     let home = store.home().to_path_buf();
     let Some(_lock) = DaemonLock::try_acquire(&home)? else {
-        if web_port.is_some() {
+        if opts.service_mode {
+            println!("Aslan daemon is already running for {}.", home.display());
+            return Ok(());
+        }
+        if opts.web_port.is_some() {
             if let Some((pid, panel_url)) = running_control_panel_url(&home) {
                 match pid {
-                    Some(p) => println!("Aslan daemon is already running (pid {p}, home: {}).", home.display()),
+                    Some(p) => println!(
+                        "Aslan daemon is already running (pid {p}, home: {}).",
+                        home.display()
+                    ),
                     None => println!("Aslan daemon is already running for {}.", home.display()),
                 }
                 println!("Local Control Panel: {panel_url}");
-                if std::env::var_os("ASLAN_NO_OPEN").is_none() {
-                    open_in_browser(&panel_url);
+                if opts.open_browser && std::env::var_os("ASLAN_NO_OPEN").is_none() {
+                    let _ = open_in_browser(&panel_url);
                 }
                 return Ok(());
             }
@@ -695,17 +786,54 @@ pub async fn run_daemon(store: StateStore, web_port: Option<u16>) -> Result<()> 
     #[cfg(not(unix))]
     let (tcp_listener, ipc_secret, ipc_cleanup_path) = bind_daemon_tcp_ipc(&home).await?;
 
+    let _cleanup_guard = DaemonCleanupGuard {
+        home: home.clone(),
+        ipc_path: ipc_cleanup_path,
+    };
+
+    let _ = std::fs::remove_file(home.join("panel-token"));
     let runtime_meta = json!({
         "pid": std::process::id(),
         "version": env!("CARGO_PKG_VERSION"),
-        "startedAt": now_ms()
+        "startedAt": now_ms(),
+        "webEnabled": opts.web_port.is_some()
     });
     write_private_file(
         &home.join("runtime.json"),
         &serde_json::to_vec_pretty(&runtime_meta)?,
     )?;
 
-    let rt = DaemonRuntime::new(store.clone());
+    let rt = DaemonRuntime::new_with_web(store.clone(), opts.web_port.is_some());
+    let (shutdown_tx, mut shutdown_rx) = watch::channel(false);
+
+    // Start local daemon IPC early so status/open/uninstall can observe startup and request clean shutdown.
+    let rt_ipc = rt.clone();
+    let shutdown_tx_ipc = shutdown_tx.clone();
+    #[cfg(unix)]
+    let ipc_task = tokio::spawn(async move {
+        while let Ok((stream, _)) = listener.accept().await {
+            let rt = rt_ipc.clone();
+            let shutdown_tx = shutdown_tx_ipc.clone();
+            tokio::spawn(async move {
+                let (r, mut w) = stream.into_split();
+                let mut lines = BufReader::new(r).lines();
+                if let Ok(Some(line)) = lines.next_line().await {
+                    let cmd: Value = serde_json::from_str(&line).unwrap_or(json!({}));
+                    let (resp, trigger_shutdown) = handle_ipc_op(&rt, &cmd).await;
+                    let mut out = resp.to_string();
+                    out.push('\n');
+                    let _ = w.write_all(out.as_bytes()).await;
+                    let _ = w.flush().await;
+                    if trigger_shutdown {
+                        let _ = shutdown_tx.send(true);
+                    }
+                }
+            });
+        }
+    });
+    #[cfg(not(unix))]
+    let ipc_task = spawn_daemon_tcp_ipc_loop(tcp_listener, ipc_secret, rt_ipc, shutdown_tx_ipc);
+
     let found = rt.refresh_providers().await;
     let ready_names: Vec<&str> = found
         .iter()
@@ -719,7 +847,7 @@ pub async fn run_daemon(store: StateStore, web_port: Option<u16>) -> Result<()> 
         ready_names.join(", ")
     );
 
-    if let Some(port) = web_port {
+    if let Some(port) = opts.web_port {
         let panel_url = crate::control::start_control_panel(rt.clone(), store.clone(), port).await?;
         let base_web_url = panel_url
             .split('?')
@@ -731,67 +859,255 @@ pub async fn run_daemon(store: StateStore, web_port: Option<u16>) -> Result<()> 
             "pid": std::process::id(),
             "version": env!("CARGO_PKG_VERSION"),
             "startedAt": now_ms(),
+            "webEnabled": true,
             "webUrl": base_web_url
         });
         let _ = write_private_file(
             &home.join("runtime.json"),
             &serde_json::to_vec_pretty(&updated_meta)?,
         );
-        println!("Local Control Panel: {panel_url}");
-        if port != 0 && std::env::var_os("ASLAN_NO_OPEN").is_none() {
-            open_in_browser(&panel_url);
+        rt.set_web_url(base_web_url.clone()).await;
+        if opts.service_mode {
+            println!(
+                "Local Control Panel listening on {base_web_url} (run `aslan service open` to open it)."
+            );
+        } else {
+            println!("Local Control Panel: {panel_url}");
+            if port != 0 && opts.open_browser && std::env::var_os("ASLAN_NO_OPEN").is_none() {
+                let _ = open_in_browser(&panel_url);
+            }
         }
     }
 
     rt.reconcile_workers().await?;
 
-    let rt_ipc = rt.clone();
     #[cfg(unix)]
-    tokio::spawn(async move {
-        while let Ok((stream, _)) = listener.accept().await {
-            let rt = rt_ipc.clone();
-            tokio::spawn(async move {
-                let (r, mut w) = stream.into_split();
-                let mut lines = BufReader::new(r).lines();
-                if let Ok(Some(line)) = lines.next_line().await {
-                    let cmd: Value = serde_json::from_str(&line).unwrap_or(json!({}));
-                    let resp = handle_ipc_op(&rt, &cmd).await;
-                    let mut out = resp.to_string();
-                    out.push('\n');
-                    let _ = w.write_all(out.as_bytes()).await;
+    {
+        use tokio::signal::unix::{signal, SignalKind};
+        let mut sigterm = signal(SignalKind::terminate()).ok();
+        tokio::select! {
+            _ = tokio::signal::ctrl_c() => {}
+            _ = async {
+                if let Some(ref mut s) = sigterm {
+                    let _ = s.recv().await;
+                } else {
+                    std::future::pending::<()>().await;
                 }
-            });
+            } => {}
+            _ = wait_for_ipc_shutdown(&mut shutdown_rx) => {}
         }
-    });
+    }
     #[cfg(not(unix))]
-    spawn_daemon_tcp_ipc_loop(tcp_listener, ipc_secret, rt_ipc);
+    {
+        tokio::select! {
+            _ = tokio::signal::ctrl_c() => {}
+            _ = wait_for_ipc_shutdown(&mut shutdown_rx) => {}
+        }
+    }
 
-    tokio::signal::ctrl_c().await?;
+    ipc_task.abort();
     println!("\nShutting down Aslan daemon...");
-    let _ = std::fs::remove_file(&ipc_cleanup_path);
     Ok(())
 }
 
-async fn handle_ipc_op(rt: &Arc<DaemonRuntime>, cmd: &Value) -> Value {
+async fn handle_ipc_op(rt: &Arc<DaemonRuntime>, cmd: &Value) -> (Value, bool) {
     let op = cmd.get("op").and_then(|v| v.as_str()).unwrap_or("");
     match op {
-        "status" => rt
-            .live_status()
-            .await
-            .unwrap_or_else(|e| json!({ "error": e.to_string() })),
-        "threads_changed" => match rt.close_stale_companions().await {
-            Ok(()) => json!({ "ok": true }),
-            Err(e) => json!({ "ok": false, "error": e.to_string() }),
-        },
+        "status" => (
+            rt.live_status()
+                .await
+                .unwrap_or_else(|e| json!({ "error": e.to_string() })),
+            false,
+        ),
+        "shutdown" => (
+            json!({ "ok": true, "pid": std::process::id() }),
+            true,
+        ),
+        "threads_changed" => (
+            match rt.close_stale_companions().await {
+                Ok(()) => json!({ "ok": true }),
+                Err(e) => json!({ "ok": false, "error": e.to_string() }),
+            },
+            false,
+        ),
         "reconcile" => {
             let _ = rt.refresh_providers().await;
-            match rt.reconcile_workers().await {
-                Ok(_) => json!({ "ok": true }),
-                Err(e) => json!({ "ok": false, "error": e.to_string() }),
+            (
+                match rt.reconcile_workers().await {
+                    Ok(_) => json!({ "ok": true }),
+                    Err(e) => json!({ "ok": false, "error": e.to_string() }),
+                },
+                false,
+            )
+        }
+        _ => (json!({ "ok": false, "error": "unknown_ipc_op" }), false),
+    }
+}
+
+fn homes_match(expected: &std::path::Path, reported: &str) -> bool {
+    let reported_path = std::path::Path::new(reported);
+    if expected == reported_path {
+        return true;
+    }
+    match (std::fs::canonicalize(expected), std::fs::canonicalize(reported_path)) {
+        (Ok(a), Ok(b)) => a == b,
+        _ => false,
+    }
+}
+
+/// Cleanly stops any running Aslan daemon holding `home/daemon.lock` via authenticated IPC
+/// `shutdown` (falling back to signaling a verified PID if an older daemon binary does not
+/// implement `shutdown`). Returns `Ok(true)` if a running daemon was stopped, `Ok(false)` if none
+/// was running.
+pub async fn stop_running_daemon(
+    home: &std::path::Path,
+    timeout: std::time::Duration,
+) -> Result<bool> {
+    if !home.exists() {
+        return Ok(false);
+    }
+    if let Some(lock) = DaemonLock::try_acquire(home)? {
+        drop(lock);
+        return Ok(false);
+    }
+
+    let deadline = tokio::time::Instant::now() + timeout;
+    let mut signaled_legacy_pid = false;
+
+    while tokio::time::Instant::now() < deadline {
+        if let Some(lock) = DaemonLock::try_acquire(home)? {
+            drop(lock);
+            return Ok(true);
+        }
+
+        if let Some(resp) = send_daemon_ipc(home, &json!({ "op": "shutdown" })).await {
+            if resp.get("ok").and_then(|v| v.as_bool()) == Some(true) {
+                while tokio::time::Instant::now() < deadline {
+                    if let Some(lock) = DaemonLock::try_acquire(home)? {
+                        drop(lock);
+                        return Ok(true);
+                    }
+                    tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+                }
+                break;
+            }
+            if !signaled_legacy_pid
+                && resp.get("error").and_then(|v| v.as_str()) == Some("unknown_ipc_op")
+            {
+                if let Some(status) = send_daemon_ipc(home, &json!({ "op": "status" })).await {
+                    let reported_home = status.get("home").and_then(|v| v.as_str()).unwrap_or("");
+                    let pid = status
+                        .get("pid")
+                        .and_then(|v| v.as_u64())
+                        .and_then(|p| u32::try_from(p).ok());
+                    if let Some(pid) = pid {
+                        if homes_match(home, reported_home) && terminate_single_process(pid) {
+                            signaled_legacy_pid = true;
+                        }
+                    }
+                }
             }
         }
-        _ => json!({ "ok": false, "error": "unknown_ipc_op" }),
+
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
     }
+
+    if let Some(lock) = DaemonLock::try_acquire(home)? {
+        drop(lock);
+        return Ok(true);
+    }
+
+    anyhow::bail!(
+        "An existing Aslan daemon for {} is still running and did not exit within {}s.",
+        home.display(),
+        timeout.as_secs().max(1)
+    )
+}
+
+/// Waits briefly for a running Aslan daemon and its local loopback Control Panel to be ready,
+/// returning its verified loopback base URL and authenticated entry URL.
+pub async fn wait_for_control_panel_ready(
+    home: &std::path::Path,
+    timeout: std::time::Duration,
+) -> Result<ReadyControlPanel> {
+    let deadline = tokio::time::Instant::now() + timeout;
+
+    loop {
+        if let Some(status) = send_daemon_ipc(home, &json!({ "op": "status" })).await {
+            let pid = status.get("pid").and_then(|v| v.as_u64());
+            if status.get("webEnabled").and_then(|v| v.as_bool()) == Some(false) {
+                anyhow::bail!(
+                    "Aslan daemon is running (pid {}) without the local Control Panel (--web). \
+                     Run `aslan service install` or restart with `aslan --web`.",
+                    pid.unwrap_or(0)
+                );
+            }
+
+            let ipc_web_url = status
+                .get("webUrl")
+                .and_then(|v| v.as_str())
+                .map(|s| s.trim_end_matches('/').to_string())
+                .filter(|u| is_loopback_http_url(u));
+
+            let candidate_base = ipc_web_url.or_else(|| {
+                let (meta_pid, meta_url) = read_runtime_meta(home)?;
+                if pid.is_some() && meta_pid.is_some() && meta_pid != pid {
+                    return None;
+                }
+                meta_url
+            });
+
+            if let (Some(base_url), Some(token)) = (candidate_base, read_panel_token(home)) {
+                if let Some((host, port)) = parse_loopback_socket_addr(&base_url) {
+                    let probe = tokio::time::timeout(
+                        std::time::Duration::from_millis(500),
+                        TcpStream::connect((host.as_str(), port)),
+                    )
+                    .await;
+                    if matches!(probe, Ok(Ok(_))) {
+                        return Ok(ReadyControlPanel {
+                            pid,
+                            authenticated_url: format!("{base_url}/?token={token}"),
+                            base_url,
+                        });
+                    }
+                }
+            }
+        }
+
+        if tokio::time::Instant::now() >= deadline {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+
+    let daemon_running = if home.exists() {
+        match DaemonLock::try_acquire(home) {
+            Ok(Some(lock)) => {
+                drop(lock);
+                false
+            }
+            Ok(None) => true,
+            Err(_) => false,
+        }
+    } else {
+        false
+    };
+
+    if !daemon_running {
+        anyhow::bail!(
+            "Aslan service is not running for {}. Run `aslan service install` (or `aslan --web`) first.",
+            home.display()
+        );
+    }
+
+    anyhow::bail!(
+        "Aslan daemon is running for {}, but the local Control Panel did not become ready within {}s. \
+         Check `{}` for errors.",
+        home.display(),
+        timeout.as_secs().max(1),
+        home.join("daemon.stderr.log").display()
+    )
 }
 
 #[cfg(any(not(unix), test))]
@@ -823,11 +1139,13 @@ fn spawn_daemon_tcp_ipc_loop(
     listener: TcpListener,
     ipc_secret: String,
     rt_ipc: Arc<DaemonRuntime>,
+    shutdown_tx_ipc: watch::Sender<bool>,
 ) -> tokio::task::JoinHandle<()> {
     tokio::spawn(async move {
         while let Ok((stream, _)) = listener.accept().await {
             let rt = rt_ipc.clone();
             let expected_secret = ipc_secret.clone();
+            let shutdown_tx = shutdown_tx_ipc.clone();
             tokio::spawn(async move {
                 let (r, mut w) = stream.into_split();
                 let mut lines = BufReader::new(r).lines();
@@ -842,14 +1160,18 @@ fn spawn_daemon_tcp_ipc_loop(
                     .get("secret")
                     .and_then(|v| v.as_str())
                     .is_some_and(|s| s == expected_secret);
-                let resp = if authorized {
+                let (resp, trigger_shutdown) = if authorized {
                     handle_ipc_op(&rt, &cmd).await
                 } else {
-                    json!({ "ok": false, "error": "unauthorized" })
+                    (json!({ "ok": false, "error": "unauthorized" }), false)
                 };
                 let mut out = resp.to_string();
                 out.push('\n');
                 let _ = w.write_all(out.as_bytes()).await;
+                let _ = w.flush().await;
+                if trigger_shutdown {
+                    let _ = shutdown_tx.send(true);
+                }
             });
         }
     })
@@ -912,21 +1234,29 @@ fn is_safe_cmd_start_url(url: &str) -> bool {
         })
 }
 
-fn open_in_browser(url: &str) {
+pub fn open_in_browser(url: &str) -> Result<()> {
     #[cfg(target_os = "macos")]
-    let _ = std::process::Command::new("open")
-        .arg(url)
-        .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .spawn();
+    {
+        std::process::Command::new("open")
+            .arg(url)
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .spawn()
+            .context("failed to launch browser via `open`")?;
+        Ok(())
+    }
     #[cfg(target_os = "linux")]
-    let _ = std::process::Command::new("xdg-open")
-        .arg(url)
-        .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .spawn();
+    {
+        std::process::Command::new("xdg-open")
+            .arg(url)
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .spawn()
+            .context("failed to launch browser via `xdg-open`")?;
+        Ok(())
+    }
     #[cfg(target_os = "windows")]
     {
         use std::os::windows::process::CommandExt;
@@ -944,16 +1274,21 @@ fn open_in_browser(url: &str) {
             false
         };
         if !spawned {
-            let _ = std::process::Command::new("rundll32.exe")
+            std::process::Command::new("rundll32.exe")
                 .args(["url.dll,FileProtocolHandler", url])
                 .stdin(std::process::Stdio::null())
                 .stdout(std::process::Stdio::null())
                 .stderr(std::process::Stdio::null())
-                .spawn();
+                .spawn()
+                .context("failed to launch browser via Windows shell handler")?;
         }
+        Ok(())
     }
     #[cfg(not(any(target_os = "macos", target_os = "linux", target_os = "windows")))]
-    let _ = url;
+    {
+        let _ = url;
+        anyhow::bail!("automatic browser launch is not supported on this platform")
+    }
 }
 
 #[cfg(test)]
@@ -1189,7 +1524,8 @@ mod tests {
 
         let (listener, secret, meta_path) = bind_daemon_tcp_ipc(&dir).await.unwrap();
         let port = listener.local_addr().unwrap().port();
-        let handle = spawn_daemon_tcp_ipc_loop(listener, secret, rt.clone());
+        let (shutdown_tx, shutdown_rx) = watch::channel(false);
+        let handle = spawn_daemon_tcp_ipc_loop(listener, secret, rt.clone(), shutdown_tx);
 
         // Authorized request succeeds.
         let status = send_daemon_ipc_tcp(&dir, &json!({ "op": "status" }))
@@ -1212,6 +1548,14 @@ mod tests {
         let bad_resp: Value = serde_json::from_str(&bad_line).unwrap();
         assert_eq!(bad_resp["ok"], false);
         assert_eq!(bad_resp["error"], "unauthorized");
+        assert!(!*shutdown_rx.borrow());
+
+        // Authorized shutdown triggers shutdown channel cleanly.
+        let shut = send_daemon_ipc_tcp(&dir, &json!({ "op": "shutdown" }))
+            .await
+            .expect("shutdown response over TCP IPC");
+        assert_eq!(shut["ok"], true);
+        assert!(*shutdown_rx.borrow());
 
         handle.abort();
         let _ = handle.await;
@@ -1229,5 +1573,117 @@ mod tests {
         assert!(!is_safe_cmd_start_url("http://127.0.0.1:4311/?a=1&b=2"));
         assert!(!is_safe_cmd_start_url("file:///C:/Windows/win.ini"));
         assert!(!is_safe_cmd_start_url("http://127.0.0.1:4311/?x=%PATH%"));
+    }
+
+    #[tokio::test]
+    async fn service_daemon_readiness_dedup_and_clean_shutdown_in_isolated_home() {
+        let dir = create_private_temp_dir("aslan-daemon-svc-lifecycle").unwrap();
+
+        // 1. Not running -> wait_for_control_panel_ready fails with actionable message.
+        let not_running =
+            wait_for_control_panel_ready(&dir, std::time::Duration::from_millis(250))
+                .await
+                .unwrap_err();
+        assert!(not_running.to_string().contains("not running"));
+        assert!(!stop_running_daemon(&dir, std::time::Duration::from_secs(1))
+            .await
+            .unwrap());
+
+        // 2. Start daemon without --web -> wait_for_control_panel_ready fails fast,
+        //    then stop_running_daemon stops it cleanly for upgrade handoff.
+        let store1 = StateStore::open(&dir).unwrap();
+        let d1 = tokio::spawn(run_daemon(
+            store1,
+            DaemonOptions {
+                web_port: None,
+                open_browser: false,
+                service_mode: true,
+            },
+        ));
+        let no_web_err =
+            wait_for_control_panel_ready(&dir, std::time::Duration::from_secs(10))
+                .await
+                .unwrap_err();
+        assert!(
+            no_web_err.to_string().contains("without the local Control Panel"),
+            "unexpected error: {no_web_err}"
+        );
+        assert!(stop_running_daemon(&dir, std::time::Duration::from_secs(5))
+            .await
+            .unwrap());
+        d1.await.unwrap().unwrap();
+        assert!(!dir.join("runtime.json").exists());
+
+        // 3. Start daemon in --service mode with --web on ephemeral port.
+        let store2 = StateStore::open(&dir).unwrap();
+        let d2 = tokio::spawn(run_daemon(
+            store2,
+            DaemonOptions {
+                web_port: Some(0),
+                open_browser: false,
+                service_mode: true,
+            },
+        ));
+
+        let ready = wait_for_control_panel_ready(&dir, std::time::Duration::from_secs(15))
+            .await
+            .expect("service daemon control panel should become ready");
+        assert_eq!(ready.pid, Some(std::process::id() as u64));
+        assert!(ready.base_url.starts_with("http://127.0.0.1:"));
+        assert!(ready.authenticated_url.starts_with(&format!("{}/?token=", ready.base_url)));
+
+        // runtime.json must never store the panel token.
+        let runtime_raw = std::fs::read_to_string(dir.join("runtime.json")).unwrap();
+        let token = std::fs::read_to_string(dir.join("panel-token"))
+            .unwrap()
+            .trim()
+            .to_string();
+        assert!(!runtime_raw.contains(&token));
+
+        // 4. Duplicate daemon attempt exits cleanly without clobbering panel-token.
+        let store_dup = StateStore::open(&dir).unwrap();
+        run_daemon(
+            store_dup,
+            DaemonOptions {
+                web_port: Some(0),
+                open_browser: false,
+                service_mode: true,
+            },
+        )
+        .await
+        .unwrap();
+        assert_eq!(
+            std::fs::read_to_string(dir.join("panel-token"))
+                .unwrap()
+                .trim(),
+            token
+        );
+
+        // 5. Authenticated control panel URL exchanges token into cookie with 302 redirect.
+        let client = reqwest::Client::builder()
+            .redirect(reqwest::redirect::Policy::none())
+            .build()
+            .unwrap();
+        let resp = client.get(&ready.authenticated_url).send().await.unwrap();
+        assert_eq!(resp.status(), reqwest::StatusCode::FOUND);
+        let set_cookie = resp
+            .headers()
+            .get(reqwest::header::SET_COOKIE)
+            .unwrap()
+            .to_str()
+            .unwrap();
+        assert!(set_cookie.contains("aslan_ctl="));
+        assert!(set_cookie.contains("HttpOnly"));
+
+        // 6. Clean IPC shutdown removes runtime metadata, token, and IPC endpoint.
+        assert!(stop_running_daemon(&dir, std::time::Duration::from_secs(5))
+            .await
+            .unwrap());
+        d2.await.unwrap().unwrap();
+        assert!(!dir.join("runtime.json").exists());
+        assert!(!dir.join("panel-token").exists());
+        assert!(DaemonLock::try_acquire(&dir).unwrap().is_some());
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

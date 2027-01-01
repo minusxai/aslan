@@ -9,6 +9,7 @@
 
 import { POLICY, getPolicy } from "./lib/script-policy.js";
 import { approveScript, approvedScripts, createReviewQueue } from "./lib/script-review.js";
+import { buildRecipeStopCode, isBuiltinRecipeScriptId } from "./lib/recipes.js";
 import { AslanRpcClient } from "./lib/aslan-ws.js";
 import {
   DEFAULT_BASE_URL,
@@ -148,6 +149,8 @@ const STORAGE_KEYS = {
   lastPipeWsUrl: "aslan_lastPipeWsUrl",
 };
 
+const SESSION_WATCHED_TABS_KEY = "aslan_watched_tabs";
+
 let syncInFlight = null;
 let cachedOverview = null;
 let cachedPendingCount = 0;
@@ -158,6 +161,158 @@ let rpcClientKey = "";
 
 /** @type {Map<number, any>} */
 const pipeStatesByTab = new Map();
+/** @type {Map<number, { tabId: number, scriptId: string, recipeId: string, origin: string, startedAt: number }>} */
+const watchedTabsByTab = new Map();
+let watchedTabsLoaded = false;
+
+function urlMatchesOriginPattern(rawUrl, originPattern) {
+  if (typeof rawUrl !== "string" || typeof originPattern !== "string") return false;
+  try {
+    const parsedUrl = new URL(rawUrl);
+    const parsedOrigin = new URL(originPattern.replace(/\*$/, ""));
+    return (
+      parsedUrl.protocol === parsedOrigin.protocol &&
+      parsedUrl.hostname.toLowerCase() === parsedOrigin.hostname.toLowerCase()
+    );
+  } catch {
+    return false;
+  }
+}
+
+async function ensureWatchedTabsLoaded() {
+  if (watchedTabsLoaded) return;
+  watchedTabsLoaded = true;
+  if (!chrome?.storage?.session?.get) return;
+  try {
+    const data = await chrome.storage.session.get(SESSION_WATCHED_TABS_KEY);
+    const saved = data?.[SESSION_WATCHED_TABS_KEY];
+    if (saved && typeof saved === "object") {
+      for (const [k, entry] of Object.entries(saved)) {
+        const tabId = Number(k);
+        if (
+          Number.isInteger(tabId) &&
+          entry &&
+          typeof entry.scriptId === "string" &&
+          typeof entry.origin === "string"
+        ) {
+          watchedTabsByTab.set(tabId, { ...entry, tabId });
+        }
+      }
+    }
+  } catch {
+    // Ignore session storage load errors.
+  }
+}
+
+async function persistWatchedTabs() {
+  if (!chrome?.storage?.session?.set) return;
+  try {
+    const obj = {};
+    for (const [tabId, entry] of watchedTabsByTab.entries()) {
+      obj[String(tabId)] = entry;
+    }
+    await chrome.storage.session.set({ [SESSION_WATCHED_TABS_KEY]: obj });
+  } catch {
+    // Ignore session storage write errors.
+  }
+}
+
+async function executeStopInTabBestEffort(tabId, scriptId) {
+  if (!chrome?.userScripts || typeof chrome.userScripts.execute !== "function") return;
+  try {
+    await chrome.userScripts.execute({
+      target: { tabId },
+      world: "USER_SCRIPT",
+      js: [{ code: buildRecipeStopCode(scriptId) }],
+    });
+  } catch {
+    // Tab may already be closed, navigated, or have no running script.
+  }
+}
+
+async function hasOriginPermission(originPattern) {
+  if (!chrome?.permissions || typeof chrome.permissions.contains !== "function") {
+    return false;
+  }
+  try {
+    return Boolean(await chrome.permissions.contains({ origins: [originPattern] }));
+  } catch {
+    return false;
+  }
+}
+
+async function isTabWatchedForScript(tabId, scriptId, tabUrl) {
+  if (typeof tabId !== "number" || !scriptId) return false;
+  await ensureWatchedTabsLoaded();
+  const entry = watchedTabsByTab.get(tabId);
+  if (!entry || entry.scriptId !== scriptId) return false;
+  const cfg = await getConfig();
+  if (!cfg.connected) return false;
+  if (tabUrl && !urlMatchesOriginPattern(tabUrl, entry.origin)) return false;
+  return hasOriginPermission(entry.origin);
+}
+
+async function stopWatchedTab(tabId, { syncIfEmpty = true } = {}) {
+  await ensureWatchedTabsLoaded();
+  const entry = watchedTabsByTab.get(tabId);
+  if (!entry) return false;
+  watchedTabsByTab.delete(tabId);
+  await persistWatchedTabs();
+  await executeStopInTabBestEffort(tabId, entry.scriptId);
+
+  if (syncIfEmpty) {
+    const stillUsed = Array.from(watchedTabsByTab.values()).some(
+      (item) => item.scriptId === entry.scriptId,
+    );
+    if (!stillUsed) {
+      const cfg = await getConfig();
+      if (cfg.connected) {
+        try {
+          await apiFetch("/api/ext/scripts/toggle", {
+            method: "POST",
+            body: { id: entry.scriptId, enabled: false },
+            config: cfg,
+          });
+        } catch {
+          // Best-effort disable on daemon.
+        }
+        await syncScriptsFromDaemon({ force: true }).catch(() => {});
+      }
+    }
+  }
+  return true;
+}
+
+async function stopAllWatchedTabs({ sync = false } = {}) {
+  await ensureWatchedTabsLoaded();
+  const entries = Array.from(watchedTabsByTab.values());
+  watchedTabsByTab.clear();
+  await persistWatchedTabs();
+  for (const entry of entries) {
+    await executeStopInTabBestEffort(entry.tabId, entry.scriptId);
+  }
+  if (sync) {
+    await syncScriptsFromDaemon({ force: true }).catch(() => {});
+  }
+}
+
+async function pruneInactiveWatchedTabs(enabledScriptIds) {
+  await ensureWatchedTabsLoaded();
+  const stale = [];
+  for (const entry of watchedTabsByTab.values()) {
+    if (!enabledScriptIds.has(entry.scriptId)) {
+      stale.push(entry);
+    }
+  }
+  if (stale.length === 0) return;
+  for (const entry of stale) {
+    watchedTabsByTab.delete(entry.tabId);
+  }
+  await persistWatchedTabs();
+  for (const entry of stale) {
+    await executeStopInTabBestEffort(entry.tabId, entry.scriptId);
+  }
+}
 /** @type {Map<number, Array<{ data: any, meta: any }>>} */
 const pipeRecentByTab = new Map();
 /** @type {Map<number, Set<chrome.runtime.Port>>} */
@@ -290,6 +445,7 @@ async function handleRevokedCredential(revokedToken, notice = REVOKED_CREDENTIAL
   }
   await chrome.storage.local.set({ [STORAGE_KEYS.manualDisconnect]: true });
   closeRpcClient();
+  await stopAllWatchedTabs({ sync: false });
   await unregisterAllAslanScripts();
   await clearConfig();
   await chrome.storage.local.set({ [STORAGE_KEYS.reconnectNotice]: notice });
@@ -889,6 +1045,7 @@ async function syncScriptsFromDaemon(options = {}) {
       const enabledScripts = (await approvedScripts(cfg, scripts)).filter(
         (s) => s && s.enabled && Array.isArray(s.matches) && s.matches.length > 0,
       );
+      await pruneInactiveWatchedTabs(new Set(enabledScripts.map((s) => s.id)));
 
       if (!isUserScriptsAvailable()) {
         await chrome.storage.local.set({
@@ -1163,16 +1320,46 @@ chrome.storage.onChanged?.addListener((changes, area) => {
 function invalidateTab(tabId) {
   reviews.cancelIf(item => item.reviewTab === tabId || item.tab.id === tabId, "review_closed_or_target_changed");
 }
-chrome.tabs?.onReplaced?.addListener((_added, removed) => invalidateTab(removed));
+chrome.tabs?.onReplaced?.addListener((_added, removed) => {
+  invalidateTab(removed);
+  stopWatchedTab(removed, { syncIfEmpty: true }).catch(() => {});
+});
 chrome.tabs?.onUpdated?.addListener((tabId, delta) => {
   if (delta.url || delta.status === "loading") {
     reviews.cancelIf(item => item.tab.id === tabId || (item.reviewer && item.reviewTab === tabId), "navigation");
   }
+  if (delta.url) {
+    ensureWatchedTabsLoaded()
+      .then(() => {
+        const entry = watchedTabsByTab.get(tabId);
+        if (entry && !urlMatchesOriginPattern(delta.url, entry.origin)) {
+          return stopWatchedTab(tabId, { syncIfEmpty: true });
+        }
+      })
+      .catch(() => {});
+  }
 });
+
+if (chrome?.permissions?.onRemoved) {
+  chrome.permissions.onRemoved.addListener((removed) => {
+    const origins = Array.isArray(removed?.origins) ? removed.origins : [];
+    if (origins.length === 0) return;
+    ensureWatchedTabsLoaded()
+      .then(async () => {
+        for (const entry of Array.from(watchedTabsByTab.values())) {
+          if (!(await hasOriginPermission(entry.origin))) {
+            await stopWatchedTab(entry.tabId, { syncIfEmpty: true });
+          }
+        }
+      })
+      .catch(() => {});
+  });
+}
 
 if (chrome?.tabs?.onRemoved) {
   chrome.tabs.onRemoved.addListener((tabId) => {
     invalidateTab(tabId);
+    stopWatchedTab(tabId, { syncIfEmpty: true }).catch(() => {});
     pipePortsByTab.delete(tabId);
     pipeRecentByTab.delete(tabId);
     if (pipeStatesByTab.has(tabId)) {
@@ -1214,6 +1401,16 @@ if (chrome?.runtime?.onUserScriptMessage) {
       return true;
     }
 
+    if (msg.kind === "recipe:check") {
+      const tabId = sender?.tab?.id;
+      const scriptId = String(msg.scriptId || "");
+      const tabUrl = String(sender?.tab?.url || sender?.url || "");
+      isTabWatchedForScript(tabId, scriptId, tabUrl)
+        .then((active) => sendResponse({ ok: true, active }))
+        .catch(() => sendResponse({ ok: true, active: false }));
+      return true;
+    }
+
     if (msg.kind !== "notify") {
       return false;
     }
@@ -1225,8 +1422,21 @@ if (chrome?.runtime?.onUserScriptMessage) {
         return;
       }
 
+      const scriptId = String(msg.scriptId || "");
+      if (isBuiltinRecipeScriptId(scriptId)) {
+        const active = await isTabWatchedForScript(
+          sender?.tab?.id,
+          scriptId,
+          String(sender?.tab?.url || msg.url || sender?.url || ""),
+        );
+        if (!active) {
+          sendResponse({ ok: false, error: "recipe_not_active_on_tab" });
+          return;
+        }
+      }
+
       const payload = {
-        scriptId: String(msg.scriptId || ""),
+        scriptId,
         event: String(msg.event || "event"),
         url: String(sender?.tab?.url || msg.url || sender?.url || ""),
         title: String(sender?.tab?.title || msg.title || ""),
@@ -1316,6 +1526,97 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
           if (syncInFlight) await syncInFlight;
           await syncScriptsFromDaemon({ force: true });
           sendResponse({ok:true});
+          return;
+        }
+
+        case "recipeGetTabState": {
+          await ensureWatchedTabsLoaded();
+          const tabId = typeof msg.tabId === "number" ? msg.tabId : null;
+          let active = tabId !== null ? watchedTabsByTab.get(tabId) || null : null;
+          if (active && !(await hasOriginPermission(active.origin))) {
+            await stopWatchedTab(tabId, { syncIfEmpty: true });
+            active = null;
+          }
+          sendResponse({
+            ok: true,
+            active,
+            watchedTabs: Array.from(watchedTabsByTab.values()),
+          });
+          return;
+        }
+
+        case "recipeActivateTab": {
+          if (_sender?.id !== chrome.runtime.id || _sender.url !== chrome.runtime.getURL("popup.html")) {
+            throw new Error("Open the Aslan popup to start a tab watcher.");
+          }
+          const cfg = await getConfig();
+          if (!cfg.connected) {
+            throw new Error("Aslan extension is not connected.");
+          }
+          if (!isUserScriptsAvailable() || typeof chrome.userScripts.execute !== "function") {
+            throw new Error("Enable Allow User Scripts in Chrome extension details first.");
+          }
+          const tabId = Number(msg.tabId);
+          const scriptId = String(msg.scriptId || "").trim();
+          const recipeId = String(msg.recipeId || "").trim();
+          if (!Number.isInteger(tabId) || tabId < 0 || !scriptId) {
+            throw new Error("Invalid tab or recipe.");
+          }
+          const tab = await chrome.tabs.get(tabId);
+          if (!tab || typeof tab.id !== "number" || isRestrictedTabUrl(tab.url)) {
+            throw new Error("Active tab is unavailable.");
+          }
+          const { scripts } = await apiFetch("/api/ext/scripts", { config: cfg });
+          const current = (Array.isArray(scripts) ? scripts : []).find((s) => s && s.id === scriptId);
+          const approved = current ? await approvedScripts(cfg, [current]) : [];
+          if (!current || !current.enabled || approved.length === 0) {
+            throw new Error("Script approval and site access are required.");
+          }
+          const origin = Array.isArray(current.matches) && current.matches[0] ? String(current.matches[0]) : "";
+          if (!origin || !urlMatchesOriginPattern(tab.url, origin)) {
+            throw new Error("Active tab URL does not match this recipe.");
+          }
+          if (!(await hasOriginPermission(origin))) {
+            throw new Error("Site access is required for this tab.");
+          }
+
+          await ensureWatchedTabsLoaded();
+          const entry = {
+            tabId,
+            scriptId: current.id,
+            recipeId,
+            origin,
+            startedAt: Date.now(),
+          };
+          watchedTabsByTab.set(tabId, entry);
+          await persistWatchedTabs();
+
+          await ensureUserScriptsWorld();
+          try {
+            await chrome.userScripts.execute({
+              target: { tabId },
+              world: "USER_SCRIPT",
+              js: [{ code: buildUserScriptCode({ ...current, world: "USER_SCRIPT" }) }],
+            });
+          } catch (err) {
+            watchedTabsByTab.delete(tabId);
+            await persistWatchedTabs();
+            throw err;
+          }
+
+          sendResponse({ ok: true, active: entry });
+          return;
+        }
+
+        case "recipeStopTab": {
+          if (_sender?.id !== chrome.runtime.id || _sender.url !== chrome.runtime.getURL("popup.html")) {
+            throw new Error("Open the Aslan popup to stop a tab watcher.");
+          }
+          const tabId = Number(msg.tabId);
+          if (Number.isInteger(tabId) && tabId >= 0) {
+            await stopWatchedTab(tabId, { syncIfEmpty: true });
+          }
+          sendResponse({ ok: true, active: null });
           return;
         }
 
@@ -1474,6 +1775,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
           const prevToken = typeof stored?.[STORAGE_KEYS.token] === "string" ? stored[STORAGE_KEYS.token].trim() : "";
           await chrome.storage.local.set({ [STORAGE_KEYS.manualDisconnect]: true });
           closeRpcClient();
+          await stopAllWatchedTabs({ sync: false });
           await revokeChromeTokenBestEffort(prevBaseUrl, prevToken);
           await unregisterAllAslanScripts();
           await clearConfig();

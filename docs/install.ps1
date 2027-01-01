@@ -650,7 +650,7 @@
 
     $version = Get-EnvTrimmed 'ASLAN_INSTALL_VERSION'
     if ($null -eq $version) {
-        $version = 'v0.1.5'
+        $version = 'v0.1.6'
     }
     if ($version -notmatch '^v[0-9]+\.[0-9]+\.[0-9]+([-.][0-9A-Za-z.]+)?$') {
         throw "Invalid Aslan version: $version"
@@ -874,15 +874,15 @@
         $installedExe = Join-Path $root 'aslan.exe'
         $installedExt = Join-Path $root 'extension'
         $runHint = if ($isDefaultRoot) {
-            '~\Aslan\aslan.exe --web'
+            '~\Aslan\aslan.exe service install'
         } else {
             $escapedExe = $installedExe.Replace("'", "''")
-            "& '$escapedExe' --web"
+            "& '$escapedExe' service install"
         }
 
         Write-Host 'Aslan is installed. To start it, run:'
         Write-Host "  $runHint"
-        Write-Host "Leave PowerShell open. In Chrome, load the extension from $installedExt."
+        Write-Host "This enables automatic startup at sign-in. In Chrome, load the extension from $installedExt."
     } finally {
         if ($null -ne $prevSecurityProtocol) {
             try { [Net.ServicePointManager]::SecurityProtocol = $prevSecurityProtocol } catch {}

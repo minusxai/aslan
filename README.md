@@ -31,7 +31,7 @@ See [spec/PROTOCOL.md](spec/PROTOCOL.md) for the complete v0.1 wire protocol spe
 
 ## Continue an existing conversation in Chrome
 
-Run `aslan --web` and choose **Browse all** under **Exposed Existing Threads**. Filter by harness and choose **Expose** beside a conversation. In Chrome, open **Threads** and send a message to continue it. The harness uses its saved context. Aslan does not import the full transcript into the popup.
+Open the control panel and choose **Browse all** under **Exposed Existing Threads**. Filter by harness and choose **Expose** beside a conversation. In Chrome, open **Threads** and send a message to continue it. The harness uses its saved context. Aslan does not import the full transcript into the popup.
 
 Aslan looks for Codex sessions in the active account, Claude Code project sessions, Pi session files, Antigravity conversations through `agy`, and T3 Code threads through the running app. Install the matching CLI to send messages. On macOS, Aslan also checks for the Codex CLI bundled inside Codex.app or ChatGPT.app. Claude Desktop users need the [Claude Code CLI](https://code.claude.com/docs/en/setup) and `claude auth login`. Cloud chat history is outside this integration. Ollama and OpenAI-compatible endpoints have no native thread listing here.
 
@@ -67,7 +67,7 @@ irm https://minusxai.github.io/aslan/install.ps1 | iex
 ```
 
 The [PowerShell installer](docs/install.ps1) puts Aslan in your home folder. Start it with
-`& "$HOME\Aslan\aslan.exe" --web` and leave PowerShell open. For other commands below,
+`& "$HOME\Aslan\aslan.exe" service install`. For other commands below,
 replace `aslan` with `& "$HOME\Aslan\aslan.exe"`.
 
 <details>
@@ -90,13 +90,15 @@ Run `aslan init`. Look for a ready `tools_only` provider such as Codex, Claude C
 If none are ready, [install and start Ollama](https://ollama.com/download), run
 `ollama pull llama3.2` (about 2 GB), then check `aslan providers`.
 
-Run `aslan --web` and leave the terminal open. In `chrome://extensions`, enable Developer mode
+Run `aslan service install` once to start Aslan now and at sign-in. You can close the terminal after the control panel opens. Use `aslan service open` to reopen it and `aslan service uninstall` to stop Aslan and turn off automatic startup. On Linux this needs a systemd user session. To run in the foreground instead, use `aslan --web` and keep the terminal open.
+
+In `chrome://extensions`, enable Developer mode
 and load `~/Aslan/extension` unpacked (from source, select `apps/extension`).
 In the control panel, click **Copy Chrome link**. Open Aslan on an HTTPS page, paste that link and click **Connect**. Keep the terminal URL private. It signs you into the owner panel.
 
 Only the latest link works, once, for five minutes. Chrome exchanges it for a separate credential that survives restarts. Each manual pairing can be revoked under **Connect Chrome**. All paired browsers use the same Browser Companion permissions. Auto-connect uses its own credential shared by the extension IDs registered with the native helper.
 
-Upgrading from an earlier version? Stop the old daemon, start the updated CLI, reload the unpacked extension and pair again. Re-run `aslan ext install-host --ext-id <id>` if you use the optional native helper.
+Upgrading from an earlier version? Stop the old daemon (use `aslan service uninstall` if registered), run the installer, run `aslan service install`, reload the unpacked extension and pair again. Re-run `aslan ext install-host --ext-id <id>` if you use the optional native helper.
 Choose **Threads → + New Thread** to chat. See the [Chrome setup guide](https://minusxai.github.io/aslan/#quick-start).
 
 ### 3. Optional website integration example

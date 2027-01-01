@@ -2,12 +2,12 @@ Use Aslan in Chrome
   1. Check aslan providers for a ready tools_only provider (Codex, Claude Code or Ollama).
      Need one? Install and start Ollama from https://ollama.com/download
      Run ollama pull llama3.2 (about 2 GB), then aslan providers.
-  2. Run aslan --web and leave this terminal open.
+  2. Run aslan service install to open setup and start Aslan at sign-in.
   3. Open chrome://extensions, enable Developer mode and click Load unpacked.
      Select ~/Aslan/extension (from source, select apps/extension in the checkout).
   4. Click Copy Chrome link in the control panel. Open Aslan on an HTTPS
      page, paste the link and click Connect. It works once for five minutes.
-     Keep the private URL in Terminal for the owner panel only.
+     Use aslan service open to return to the control panel.
      Choose Threads > + New Thread. Use Revoke browser in the panel to unpair.
   Guide: https://minusxai.github.io/aslan/#quick-start
 
@@ -15,7 +15,7 @@ Optional Chrome settings
   In Connection, allow a site or tab listing. Review scripts in Scripts.
   For automatic connection, run aslan ext install-host --ext-id <extension-id>
   and reload the extension. Existing threads are private by default.
-  In aslan --web, browse existing threads by harness and expose just one.
+  In the control panel, browse existing threads by harness and expose just one.
   Codex, Claude Code, Pi, Antigravity and T3 Code can resume saved chats.
   This lets Chrome send messages in that chat with its existing context.
   aslan ext threads                     Find a thread ID (include the prefix).
@@ -31,7 +31,10 @@ In another terminal
   aslan add http://127.0.0.1:4310
   Choose provider IDs and models. Enter the code on the pairing page, click
   Approve Bridge, then check the grant in your terminal before accepting.
-  aslan --web                 Start the bridge and control panel if needed.
+  aslan service install       Start now and at sign-in.
+  aslan service open          Reopen the control panel.
+  aslan service uninstall     Stop and disable automatic startup.
+  aslan --web                 Run only while this terminal stays open.
   aslan status                Check the connection from a free terminal.
   aslan revoke <connection>   Disconnect using the ID from aslan consumers.
 

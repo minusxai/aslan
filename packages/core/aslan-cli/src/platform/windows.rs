@@ -10,7 +10,9 @@ use std::io::Write;
 use std::os::windows::ffi::OsStrExt;
 use std::os::windows::fs::OpenOptionsExt;
 use std::os::windows::io::AsRawHandle;
+use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
 use windows_sys::Win32::Foundation::{
     CloseHandle, ERROR_LOCK_VIOLATION, ERROR_SUCCESS, FILETIME, HANDLE, INVALID_HANDLE_VALUE,
 };
@@ -40,7 +42,11 @@ use windows_sys::Win32::System::Threading::{
     PROCESS_TERMINATE,
 };
 
-use super::{collect_process_tree, temp_sibling_path, windows_service_script};
+use super::{
+    collect_process_tree, service_log_paths, strip_windows_verbatim_prefix, temp_sibling_path,
+    windows_service_script, ServiceInstallOutcome, ServiceRegistrationStatus,
+    ServiceUninstallOutcome,
+};
 
 const PRIVATE_DIR_ACCESS: u32 = FILE_ALL_ACCESS;
 const PRIVATE_DIR_ACE_FLAGS: u32 = OBJECT_INHERIT_ACE | CONTAINER_INHERIT_ACE;
@@ -443,6 +449,14 @@ fn terminate_pids(pids: &[u32]) -> usize {
     handles.len()
 }
 
+/// Terminates a single verified daemon PID on Windows (never PID <= 4 or self).
+pub fn terminate_single_process(pid: u32) -> bool {
+    if pid <= 4 || pid == std::process::id() {
+        return false;
+    }
+    terminate_pids(&[pid]) > 0
+}
+
 /// Terminates a child process and all of its descendants on Windows to prevent orphaned CLIs
 /// after revoke or cancellation.
 pub fn kill_process_group(pid: u32) {
@@ -520,16 +534,56 @@ fn windows_startup_dir() -> Result<PathBuf> {
     anyhow::bail!("APPDATA (or USERPROFILE) environment variable is not set")
 }
 
+fn write_atomic_startup_script(path: &Path, content: &str) -> Result<()> {
+    if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
+        fs::create_dir_all(parent)?;
+    }
+    let tmp = temp_sibling_path(path);
+    let write_res = (|| -> Result<()> {
+        let mut file = OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&tmp)
+            .with_context(|| format!("failed to create temp startup script {}", tmp.display()))?;
+        file.write_all(content.as_bytes())?;
+        file.flush()?;
+        drop(file);
+        fs::rename(&tmp, path).with_context(|| {
+            format!(
+                "failed to replace startup script {} from {}",
+                path.display(),
+                tmp.display()
+            )
+        })?;
+        Ok(())
+    })();
+    if write_res.is_err() {
+        let _ = fs::remove_file(&tmp);
+    }
+    write_res
+}
+
+fn open_private_append_log(path: &Path) -> Result<File> {
+    let file = OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(path)
+        .with_context(|| format!("failed to open service log {}", path.display()))?;
+    restrict_private_file(path)?;
+    Ok(file)
+}
+
 fn install_user_service_in_dir(
     startup_dir: &Path,
     bin_path: &Path,
     home: &Path,
+    web_port: u16,
 ) -> Result<PathBuf> {
     ensure_private_dir(home)?;
     fs::create_dir_all(startup_dir)?;
     let script = startup_dir.join(WINDOWS_STARTUP_SCRIPT_NAME);
-    let content = windows_service_script(bin_path, home)?;
-    fs::write(&script, content)?;
+    let content = windows_service_script(bin_path, home, web_port)?;
+    write_atomic_startup_script(&script, &content)?;
     Ok(script)
 }
 
@@ -543,21 +597,89 @@ fn uninstall_user_service_in_dir(startup_dir: &Path) -> Result<Option<PathBuf>> 
     }
 }
 
-pub fn install_user_service(bin_path: &Path, home: &Path) -> Result<PathBuf> {
-    let startup_dir = windows_startup_dir()?;
-    install_user_service_in_dir(&startup_dir, bin_path, home)
+fn spawn_windows_service_daemon(bin_path: &Path, home: &Path, web_port: u16) -> Result<u32> {
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
+
+    ensure_private_dir(home)?;
+    let (log_out_path, log_err_path) = service_log_paths(home);
+    let log_out = open_private_append_log(&log_out_path)?;
+    let log_err = open_private_append_log(&log_err_path)?;
+
+    let clean_bin = strip_windows_verbatim_prefix(&bin_path.display().to_string());
+    let clean_home = strip_windows_verbatim_prefix(&home.display().to_string());
+    let port_str = web_port.to_string();
+
+    let child = Command::new(&clean_bin)
+        .args([
+            "up",
+            "--web",
+            "--web-port",
+            &port_str,
+            "--no-open",
+            "--service",
+        ])
+        .env("ASLAN_HOME", &clean_home)
+        .env("ASLAN_NO_OPEN", "1")
+        .stdin(Stdio::null())
+        .stdout(Stdio::from(log_out))
+        .stderr(Stdio::from(log_err))
+        .creation_flags(CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP)
+        .spawn()
+        .with_context(|| format!("failed to launch background daemon {clean_bin}"))?;
+    Ok(child.id())
 }
 
-pub fn uninstall_user_service() -> Result<Option<PathBuf>> {
+pub fn prepare_user_service_install() {
+    // Windows per-user Startup folder has no background service supervisor to unload first;
+    // running daemon shutdown is handled via authenticated IPC in `stop_running_daemon`.
+}
+
+pub fn install_and_start_user_service(
+    bin_path: &Path,
+    home: &Path,
+    web_port: u16,
+) -> Result<ServiceInstallOutcome> {
     let startup_dir = windows_startup_dir()?;
-    uninstall_user_service_in_dir(&startup_dir)
+    let script = install_user_service_in_dir(&startup_dir, bin_path, home, web_port)?;
+    let _ = spawn_windows_service_daemon(bin_path, home, web_port)?;
+    Ok(ServiceInstallOutcome {
+        definition_path: script,
+        mechanism: "Windows Startup",
+    })
+}
+
+pub fn uninstall_user_service() -> Result<ServiceUninstallOutcome> {
+    let startup_dir = windows_startup_dir()?;
+    let removed_file = uninstall_user_service_in_dir(&startup_dir)?;
+    Ok(ServiceUninstallOutcome {
+        was_registered: removed_file.is_some(),
+        removed_file,
+        mechanism: "Windows Startup",
+    })
+}
+
+pub fn service_registration_status() -> Result<ServiceRegistrationStatus> {
+    let startup_dir = windows_startup_dir()?;
+    let path = startup_dir.join(WINDOWS_STARTUP_SCRIPT_NAME);
+    let installed = path.is_file();
+    let detail = if installed {
+        "installed (Windows Startup folder)".to_string()
+    } else {
+        "not installed (Windows Startup folder)".to_string()
+    };
+    Ok(ServiceRegistrationStatus {
+        installed,
+        definition_path: path,
+        mechanism: "Windows Startup",
+        detail,
+    })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::platform::create_private_temp_dir;
-    use std::process::{Command, Stdio};
     use std::time::{Duration, Instant};
     use windows_sys::Win32::Foundation::{LocalFree, WAIT_TIMEOUT};
     use windows_sys::Win32::Security::Authorization::GetNamedSecurityInfoW;
@@ -695,16 +817,26 @@ mod tests {
         let root = create_private_temp_dir("aslan-win-service-test").unwrap();
         let startup_dir = root.join("Startup");
         let home = root.join("home");
-        let bin = root.join("O'Connor & Co").join("aslan.exe");
+        let bin_v1 = root.join("O'Connor & Co").join("aslan.exe");
+        let bin_v2 = root.join("v2").join("aslan.exe");
 
-        let installed = install_user_service_in_dir(&startup_dir, &bin, &home).unwrap();
+        let installed = install_user_service_in_dir(&startup_dir, &bin_v1, &home, 4311).unwrap();
         assert_eq!(installed, startup_dir.join(WINDOWS_STARTUP_SCRIPT_NAME));
         assert!(installed.is_file());
         assert_protected_current_user_dacl(&home, true);
 
         let content = fs::read_to_string(&installed).unwrap();
         assert!(content.contains("ASLAN_HOME="));
+        assert!(content.contains("ASLAN_NO_OPEN=1"));
+        assert!(content.contains("'--web','--web-port','4311','--no-open','--service'"));
         assert!(content.contains("-WindowStyle Hidden"));
+
+        // Upgrade / idempotent reinstall replaces script atomically with new binary & port.
+        let upgraded = install_user_service_in_dir(&startup_dir, &bin_v2, &home, 4399).unwrap();
+        assert_eq!(upgraded, installed);
+        let content_v2 = fs::read_to_string(&upgraded).unwrap();
+        assert!(content_v2.contains("v2\\aslan.exe"));
+        assert!(content_v2.contains("'--web-port','4399'"));
 
         let removed = uninstall_user_service_in_dir(&startup_dir).unwrap();
         assert_eq!(removed, Some(installed.clone()));

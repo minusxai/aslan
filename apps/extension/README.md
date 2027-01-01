@@ -2,7 +2,7 @@
 
 First-party browser companion for [Aslan](../../README.md) (Manifest V3, zero build step, unpacked-ready).
 
-Speaks the standard **Aslan JSON-RPC 2.0 WebSocket protocol** (`ws://127.0.0.1:<port>/aslan/ws`), governed by Aslan's policy kernel. Create or message local AI agent threads with live streaming replies, run approved user scripts on permitted sites, and stream tab audio to loopback tools — with zero site-specific code baked into the extension.
+Speaks the standard **Aslan JSON-RPC 2.0 WebSocket protocol** (`ws://127.0.0.1:<port>/aslan/ws`), governed by Aslan's policy kernel. Create or message local AI agent threads with live streaming replies, run approved user scripts (including optional built-in tab watchers for Slack, WhatsApp Web, and Google Meet captions) on permitted sites, and stream tab audio to loopback tools.
 
 Read the [extension privacy notice](../../docs/privacy.html). Your local agent may send messages, page text and tool results to a cloud model. Use **Connection** to allow or remove access to an HTTPS host or the list of open tabs. The extension has access to HTTP loopback by default.
 
@@ -11,7 +11,7 @@ Read the [extension privacy notice](../../docs/privacy.html). Your local agent m
 The extension is not yet listed on the Chrome Web Store, so load it directly from this directory:
 
 1. Run `aslan init` and look for a ready provider. If needed, [install and start Ollama](https://ollama.com/download), run `ollama pull llama3.2` (about 2 GB), then check `aslan providers`.
-2. Run `aslan --web` and open the Local Control Panel in your browser. Keep the terminal open and the printed URL private.
+2. Run `aslan service install` to start Aslan at sign-in and open the control panel. Use `aslan service open` to reopen it or `aslan service uninstall` to disable startup. For a foreground session, run `aslan --web` and keep the terminal open and the printed URL private.
 3. Open `chrome://extensions`, turn on **Developer mode** and click **Load unpacked**. Select `~/Aslan/extension` for the one-line install or `apps/extension` in a source checkout.
 4. In the control panel, click **Copy Chrome link** (single-use, valid for 5 minutes).
 5. On an HTTPS page, open the Aslan extension popup, paste the copied Chrome pairing link and click **Connect**.
@@ -20,6 +20,38 @@ Manual pairing exchanges the one-time `pair_` link over loopback (`POST /api/ext
 
 For optional automatic connection, copy the extension ID from Chrome, run
 `aslan ext install-host --ext-id <extension-id>` and reload the extension. Native Messaging supplies a `chrome_` credential directly without manual pairing.
+
+## Built-in Tab Recipes (Slack, WhatsApp Web, Google Meet)
+
+When the popup is **connected** and your active tab is on a supported site, Aslan displays a one-click watcher bar at the top of the popup. Built-in recipes reuse the standard `USER_SCRIPT` approval, Chrome per-site host permission, and **Events** queue machinery (defined in `lib/recipes.js`).
+
+| Site | Supported origin | Trigger | Narrow captured fields |
+| --- | --- | --- | --- |
+| **Slack** | `https://app.slack.com/*` | New visible `@aslan` mention in the open channel/DM/thread pane | `channel`, `sender`, `text` (capped at 500 chars), `timestamp` |
+| **WhatsApp Web** | `https://web.whatsapp.com/*` | New visible `@aslan` mention in the currently open chat (`#main` only) | `chat`, `sender`, `text` (capped at 500 chars), `timestamp` |
+| **Google Meet** | `https://meet.google.com/*` | Spoken `Aslan` appearing in live on-screen captions (CC) | `meeting`, `speaker`, `text` (focused snippet, capped at 500 chars) |
+
+### How to use a built-in recipe
+1. Enable **Allow User Scripts** in Chrome (`chrome://extensions` → **Details** on **Aslan**).
+2. Open a supported tab (`app.slack.com`, `web.whatsapp.com`, or a `meet.google.com` call with **Captions (CC)** turned on).
+3. Open the Aslan popup, make sure you are connected, and select a target thread in the **Threads** tab.
+4. Click **Watch tab** in the recipe bar at the top of the popup and approve Chrome’s single-origin site permission prompt when asked.
+5. When a matching mention or caption arrives, Aslan deduplicates it and queues a pending event in the **Events** tab (and updates the extension badge). Review the narrow JSON payload and click **Approve & Send** to have your selected Aslan thread draft a reply **inside Aslan only**.
+6. Click **Stop** in the recipe bar at any time to disconnect the observer immediately (no tab reload needed) and disable the watcher.
+
+### Privacy & safety boundaries
+- **Active watched tab only:** Other tabs on the same site are not watched unless you explicitly click **Watch tab** on them, and background notifications from unwatched tabs are rejected.
+- **No external auto-send:** Recipes are strictly read-only on the page and never type into or submit Slack, WhatsApp, or Meet composers. Drafts stay inside Aslan.
+- **No microphone or audio capture:** Google Meet watching reads visible live caption DOM nodes only; it never requests microphone access, `getUserMedia`, `SpeechRecognition`, or `tabCapture`.
+- **Narrow visible content & no background exfiltration:** Sidebar chat lists (such as WhatsApp’s `#pane-side` and Slack’s channel sidebar), hidden elements, composers, and quoted-message previews are excluded. Existing visible history at startup and during channel/chat switches is baselined so old mentions do not replay.
+- **Standard permissions & revocability:** Each recipe requests only its exact HTTPS origin (`https://app.slack.com/*`, `https://web.whatsapp.com/*`, or `https://meet.google.com/*`) and stores a SHA-256 script approval via `approveScript`. Closing the tab, navigating to another origin, removing site access in **Connection**, disabling/deleting the script in **Scripts**, or clicking **Disconnect** stops watching automatically.
+
+### Known limitations
+- **DOM-dependent:** Recipes rely on Slack, WhatsApp Web, and Google Meet web DOM structures (`data-qa`, `data-id`, `data-pre-plain-text`, and ARIA caption regions). Major upstream web UI rewrites may require updating selectors in `lib/recipes.js`.
+- **Google Meet requires Live Captions (CC) enabled:** If captions are off or unavailable for a call, no caption events are detected. Because live captions stream incrementally, the watcher waits ~1.4 seconds for an utterance to settle before emitting.
+- **Slack host scope:** Only `https://app.slack.com/*` is matched (not legacy workspace subdomains unless redirected to `app.slack.com`).
+- **One target thread per site recipe:** Each built-in recipe uses one saved script record (`builtin_slack_mentions`, `builtin_whatsapp_mentions`, `builtin_meet_captions`). To change target threads while watching, click **Stop**, select the new thread, and click **Watch tab**.
+- **Per-event approval by default:** Built-in recipes default to `autoSend: false` so every captured snippet is reviewed in **Events** before being sent to your local/cloud model. You can opt into automatic drafting to the Aslan thread by reviewing and enabling **Auto-send** on the script in the **Scripts** tab (external sites are still never auto-sent).
 
 ## Three Workflows You Can Try Right Away
 
@@ -116,7 +148,7 @@ Run `aslan ext add --help` from any terminal for a concise inline reference of t
 - **Trust boundary for `MAIN`-world `localPipe`:** Because `MAIN`-world scripts share the page's JavaScript context and `window` event bus, other scripts running on that page can observe or dispatch the DOM `CustomEvent` messages exchanged with the `localPipe` relay bridge. Prefer `USER_SCRIPT` world whenever direct page-JS access is not needed, and enable `MAIN`-world `localPipe` scripts only on pages you trust.
 - **Troubleshooting Native Messaging auto-connect:**
   - Run `aslan ext install-host --ext-id <extension-id>` with the exact Extension ID shown on `chrome://extensions`, then click **Reload** on the extension card.
-  - Ensure `aslan --web` is running before opening the popup. Native Messaging returns a Chrome-scoped `chrome_` credential directly.
+  - Ensure the Aslan service or `aslan --web` is running before opening the popup. Native Messaging returns a Chrome-scoped `chrome_` credential directly.
   - If you previously clicked **Disconnect** in the popup (or revoked the connection in the control panel), the extension intentionally remembers that choice and skips Native Messaging auto-reconnect until you click **Connect** with a fresh **Copy Chrome link** (single-use, valid for 5 minutes).
 - **Troubleshooting "Allow User Scripts":**
   - Open `chrome://extensions` → **Details** on **Aslan** → enable **Allow User Scripts** (in newer Chrome releases, Developer Mode alone does not enable `chrome.userScripts`).

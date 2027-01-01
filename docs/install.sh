@@ -2,7 +2,7 @@
 # Install Aslan for the current user. No sudo or shell profile changes.
 set -eu
 install_aslan() (
-  version=v0.1.5
+  version=v0.1.6
   platform=$(uname -s)-$(uname -m)
   case "$platform" in
     Darwin-arm64|Darwin-x86_64|Linux-x86_64|Linux-aarch64) ;;
@@ -48,7 +48,7 @@ install_aslan() (
   ln -sfn "$dest/aslan" "$bin/aslan"
   ln -sfn "$dest/extension" "$root/extension"
   echo "Aslan is installed. To start it, run:"
-  echo '  ~/.local/bin/aslan --web'
-  echo "Leave Terminal open. In Chrome, load the extension from $root/extension."
+  echo '  ~/.local/bin/aslan service install'
+  echo "This enables automatic startup at sign-in. In Chrome, load the extension from $root/extension."
 )
 install_aslan

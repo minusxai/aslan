@@ -45,7 +45,7 @@
           <button id="btn-connect-submit" class="btn btn-primary btn-sm" type="submit">Connect</button>
         </form>
         <div class="connect-meta">
-          <span id="connect-hint" class="muted-text">Run aslan --web, open the control panel, and click Copy Chrome link (single-use, valid for 5 minutes).</span>
+          <span id="connect-hint" class="muted-text">In the Aslan control panel, click Copy Chrome link (single-use, valid for 5 minutes).</span>
           <button id="btn-disconnect" class="btn-link-danger" type="button" hidden>Disconnect</button>
         </div>
         <div class="muted-text">Allow agents to read page text on this site, or list all open tab titles and URLs. Access lasts until removed.</div>
@@ -54,6 +54,21 @@
           <button id="tab-access" class="btn btn-ghost btn-xs" hidden type="button"></button>
         </div>
         <div id="connect-feedback" class="inline-feedback" hidden></div>
+      </section>
+
+      <section id="recipe-bar" class="recipe-bar" hidden>
+        <div class="recipe-bar-top">
+          <div class="recipe-bar-copy">
+            <div id="recipe-title" class="recipe-title"></div>
+            <div id="recipe-meta" class="muted-text"></div>
+          </div>
+          <div class="recipe-bar-actions">
+            <span id="recipe-status-pill" class="pill pill-dismissed">Off</span>
+            <button id="btn-recipe-action" class="btn btn-primary btn-xs" type="button">Watch tab</button>
+          </div>
+        </div>
+        <div id="recipe-note" class="muted-text"></div>
+        <div id="recipe-feedback" class="inline-feedback" hidden></div>
       </section>
 
       <nav class="tabs" role="tablist" aria-label="Aslan sections">

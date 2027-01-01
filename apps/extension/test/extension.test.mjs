@@ -7,6 +7,13 @@ import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 
 import { approveScript, approvedScripts, createReviewQueue } from "../lib/script-review.js";
+import {
+  BUILTIN_RECIPES,
+  buildRecipeScriptPayload,
+  buildRecipeStopCode,
+  isBuiltinRecipeScriptId,
+  matchRecipeForUrl,
+} from "../lib/recipes.js";
 import { AslanRpcClient, AslanRpcError, toAslanWsUrl } from "../lib/aslan-ws.js";
 import {
   CHROME_TOKEN_PREFIX,
@@ -38,7 +45,7 @@ test("manifest.json has valid MV3 structure, permissions, and existing assets", 
 
   assert.equal(manifest.manifest_version, 3);
   assert.equal(manifest.name, "Aslan");
-  assert.equal(manifest.version, "0.1.5");
+  assert.equal(manifest.version, "0.1.6");
   assert.ok(manifest.description && manifest.description.length > 10);
 
   for (const perm of ["nativeMessaging", "userScripts", "tabCapture", "offscreen", "storage", "alarms", "activeTab", "scripting", "notifications"]) {
@@ -88,29 +95,34 @@ test("PNG icons are valid PNGs with exact expected dimensions", () => {
   }
 });
 
-test("all extension files pass `node --check`, stay generic, have zero innerHTML, and zero /api/ext/threads calls", () => {
-  const jsFiles = [
+test("all extension files pass `node --check`, stay generic outside lib/recipes.js, have zero innerHTML, and zero /api/ext/threads calls", () => {
+  const genericJsFiles = [
     "lib/shim.js",
     "lib/aslan-ws.js",
+    "lib/script-policy.js",
     "lib/script-review.js",
+    "policy-ui.js",
     "review.js",
     "background.js",
     "popup.js",
     "offscreen.js",
     "pcm-worklet.js",
   ];
-  for (const rel of jsFiles) {
+  for (const rel of [...genericJsFiles, "lib/recipes.js"]) {
     const full = path.join(EXT_DIR, rel);
     execFileSync(process.execPath, ["--check", full], { stdio: "pipe" });
 
     const source = fs.readFileSync(full, "utf8");
     assert.equal(/\b(innerHTML|outerHTML|insertAdjacentHTML)\b/.test(source), false, `${rel} must not use innerHTML`);
     assert.equal(/\bconsole\.(log|info|debug|warn|error)\b/.test(source), false, `${rel} must not log tokens or debug output to console`);
-    assert.equal(
-      /\b(watermelon|google\s*meet|meet\.google\.com|slack\.com|t3)\b/i.test(source),
-      false,
-      `${rel} must stay 100% generic (no site- or host-specific mentions)`,
-    );
+    assert.equal(/\b(watermelon|t3)\b/i.test(source), false, `${rel} must not contain banned internal terms`);
+    if (rel !== "lib/recipes.js") {
+      assert.equal(
+        /\b(google\s*meet|meet\.google\.com|slack\.com|whatsapp)\b/i.test(source),
+        false,
+        `${rel} must stay 100% generic (site-specific recipe definitions belong only in lib/recipes.js)`,
+      );
+    }
     assert.equal(
       /\/api\/ext\/threads\b/.test(source),
       false,
@@ -118,10 +130,10 @@ test("all extension files pass `node --check`, stay generic, have zero innerHTML
     );
   }
 
-  for (const rel of ["popup.html", "popup.css", "review.html", "review.css", "README.md", "manifest.json"]) {
+  for (const rel of ["popup.html", "popup.css", "review.html", "review.css", "manifest.json"]) {
     const source = fs.readFileSync(path.join(EXT_DIR, rel), "utf8");
     assert.equal(
-      /\b(watermelon|google\s*meet|meet\.google\.com|slack\.com|t3)\b/i.test(source),
+      /\b(watermelon|google\s*meet|meet\.google\.com|slack\.com|whatsapp|t3)\b/i.test(source),
       false,
       `${rel} must stay 100% generic`,
     );
@@ -131,6 +143,10 @@ test("all extension files pass `node --check`, stay generic, have zero innerHTML
       `${rel} must not reference removed /api/ext/threads* HTTP endpoints`,
     );
   }
+
+  const readme = fs.readFileSync(path.join(EXT_DIR, "README.md"), "utf8");
+  assert.equal(/\b(watermelon|t3)\b/i.test(readme), false, "README.md must not contain banned internal terms");
+  assert.equal(/\/api\/ext\/threads\b/.test(readme), false, "README.md must not reference /api/ext/threads*");
 });
 
 test("validateLoopbackWsUrl allows only loopback ws/wss URLs", () => {
@@ -2461,12 +2477,1274 @@ test("revoked chrome_ credential on HTTP 401 or WS auth error clears storage, st
   );
 });
 
-test("UI and README document aslan --web -> Copy Chrome link (5 minutes, single-use)", () => {
+test("UI and README document control panel -> Copy Chrome link (5 minutes, single-use)", () => {
   for (const rel of ["popup.html", "popup.js", "README.md"]) {
     const content = fs.readFileSync(path.join(EXT_DIR, rel), "utf8");
-    assert.match(content, /aslan --web/i, `${rel} should mention aslan --web`);
+    assert.match(content, /control panel/i, `${rel} should mention the control panel`);
     assert.match(content, /Copy Chrome link/i, `${rel} should mention Copy Chrome link`);
     assert.match(content, /5 minutes/i, `${rel} should mention 5 minutes`);
     assert.match(content, /single-use/i, `${rel} should mention single-use`);
   }
+});
+
+// --- Built-in Recipes (Slack, WhatsApp Web, Google Meet Captions) ---
+
+test("lib/recipes.js matches only exact HTTPS supported origins, uses USER_SCRIPT + autoSend:false, and contains zero mic/network/external-send APIs", () => {
+  const source = fs.readFileSync(path.join(EXT_DIR, "lib/recipes.js"), "utf8");
+  for (const forbidden of [
+    /\bgetUserMedia\b/,
+    /\bmediaDevices\b/,
+    /\bSpeechRecognition\b/i,
+    /\btabCapture\b/,
+    /\bfetch\s*\(/,
+    /\bXMLHttpRequest\b/,
+    /\bWebSocket\b/,
+    /\bexecCommand\b/,
+    /\.click\s*\(/,
+    /\.submit\s*\(/,
+    /\bdispatchEvent\b/,
+  ]) {
+    assert.equal(forbidden.test(source), false, `lib/recipes.js must not use ${forbidden}`);
+  }
+
+  assert.equal(BUILTIN_RECIPES.length, 3);
+  assert.equal(matchRecipeForUrl("https://app.slack.com/client/T123/C456")?.id, "slack_mentions");
+  assert.equal(matchRecipeForUrl("https://web.whatsapp.com/")?.id, "whatsapp_mentions");
+  assert.equal(matchRecipeForUrl("https://meet.google.com/abc-defg-hij")?.id, "meet_captions");
+
+  // Reject non-HTTPS, subdomains, lookalikes, and unsupported origins
+  for (const bad of [
+    "http://app.slack.com/client/T1/C1",
+    "https://evil.app.slack.com/",
+    "https://myteam.slack.com/",
+    "http://web.whatsapp.com/",
+    "https://whatsapp.com/",
+    "http://meet.google.com/abc-defg-hij",
+    "https://docs.google.com/",
+    "chrome://extensions/",
+    "",
+    null,
+  ]) {
+    assert.equal(matchRecipeForUrl(bad), null, `should not match ${bad}`);
+  }
+
+  for (const recipe of BUILTIN_RECIPES) {
+    assert.equal(isBuiltinRecipeScriptId(recipe.scriptId), true);
+    const payload = buildRecipeScriptPayload(recipe, {
+      id: "thr_demo",
+      source: "aslan",
+      providerId: "codex",
+      model: "gpt-5",
+    });
+    assert.equal(payload.id, recipe.scriptId);
+    assert.equal(payload.world, "USER_SCRIPT");
+    assert.equal(payload.enabled, true);
+    assert.equal(payload.autoSend, false);
+    assert.deepEqual(payload.matches, [recipe.origin]);
+    assert.equal(payload.targetKind, "aslan");
+    assert.equal(payload.threadId, "thr_demo");
+  }
+
+  const existingPayload = buildRecipeScriptPayload(BUILTIN_RECIPES[0], {
+    id: "ext_99",
+    source: "existing",
+  });
+  assert.equal(existingPayload.targetKind, "existing");
+  assert.throws(() => buildRecipeScriptPayload(BUILTIN_RECIPES[0], {}), /Select a thread/i);
+  assert.equal(isBuiltinRecipeScriptId("scr_custom"), false);
+});
+
+/**
+ * Lightweight deterministic DOM + MutationObserver fixture for running real
+ * `buildUserScriptCode` built-in recipes inside Node `vm`.
+ */
+function createMiniDom({ title = "", href = "https://example.org/" } = {}) {
+  const observers = new Set();
+
+  function notifyObservers() {
+    for (const obs of Array.from(observers)) {
+      if (obs._active) obs._cb([], obs);
+    }
+  }
+
+  function matchesSingleCompound(el, compound) {
+    if (!el || el.nodeType !== 1) return false;
+    let rest = compound.trim();
+    if (!rest) return false;
+    // Tag prefix
+    const tagMatch = /^([a-zA-Z][a-zA-Z0-9_-]*)/.exec(rest);
+    if (tagMatch) {
+      if (el.tagName !== tagMatch[1].toUpperCase()) return false;
+      rest = rest.slice(tagMatch[0].length);
+    }
+    while (rest.length > 0) {
+      if (rest[0] === "#") {
+        const m = /^#([a-zA-Z0-9_-]+)/.exec(rest);
+        if (!m || el.id !== m[1]) return false;
+        rest = rest.slice(m[0].length);
+      } else if (rest[0] === ".") {
+        const m = /^\.([a-zA-Z0-9_-]+)/.exec(rest);
+        if (!m || !el.classList.has(m[1])) return false;
+        rest = rest.slice(m[0].length);
+      } else if (rest[0] === "[") {
+        const m = /^\[([a-zA-Z0-9_-]+)(?:(\*?=)"([^"]*)"(?:\s+([iI]))?)?\]/.exec(rest);
+        if (!m) return false;
+        const [, attr, op, expected, flag] = m;
+        const actual = el.getAttribute(attr);
+        if (actual === null) return false;
+        if (op === "=") {
+          const ok = flag ? actual.toLowerCase() === expected.toLowerCase() : actual === expected;
+          if (!ok) return false;
+        } else if (op === "*=") {
+          const ok = flag
+            ? actual.toLowerCase().includes(expected.toLowerCase())
+            : actual.includes(expected);
+          if (!ok) return false;
+        }
+        rest = rest.slice(m[0].length);
+      } else {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  function splitDescendants(selector) {
+    const parts = [];
+    let cur = "";
+    let depth = 0;
+    for (const ch of selector.trim()) {
+      if (ch === "[") depth += 1;
+      else if (ch === "]") depth = Math.max(0, depth - 1);
+      if (/\s/.test(ch) && depth === 0) {
+        if (cur) { parts.push(cur); cur = ""; }
+      } else {
+        cur += ch;
+      }
+    }
+    if (cur) parts.push(cur);
+    return parts;
+  }
+
+  function matchesComplex(el, selector) {
+    const parts = splitDescendants(selector);
+    if (parts.length === 0) return false;
+    if (!matchesSingleCompound(el, parts[parts.length - 1])) return false;
+    let cur = el.parentElement;
+    for (let i = parts.length - 2; i >= 0; i -= 1) {
+      let found = false;
+      while (cur) {
+        if (matchesSingleCompound(cur, parts[i])) {
+          found = true;
+          cur = cur.parentElement;
+          break;
+        }
+        cur = cur.parentElement;
+      }
+      if (!found) return false;
+    }
+    return true;
+  }
+
+  function matchesSelectorList(el, selectorList) {
+    return String(selectorList || "")
+      .split(",")
+      .some((sel) => matchesComplex(el, sel));
+  }
+
+  class MiniElement {
+    constructor(tag, attrs = {}, children = []) {
+      this.nodeType = 1;
+      this.tagName = String(tag).toUpperCase();
+      this._attrs = new Map();
+      this.classList = new Set();
+      this.style = {};
+      this.hidden = false;
+      this.parentElement = null;
+      this.children = [];
+      this._text = null;
+      for (const [k, v] of Object.entries(attrs || {})) {
+        if (k === "class" || k === "className") {
+          for (const cls of String(v).split(/\s+/).filter(Boolean)) this.classList.add(cls);
+        } else if (k === "hidden") {
+          this.hidden = Boolean(v);
+        } else if (k === "style" && typeof v === "object") {
+          Object.assign(this.style, v);
+        } else if (k === "text") {
+          this._text = String(v);
+        } else {
+          this._attrs.set(k.toLowerCase(), String(v));
+        }
+      }
+      for (const child of children) {
+        if (typeof child === "string") {
+          this._text = (this._text || "") + child;
+        } else if (child) {
+          this.appendChild(child);
+        }
+      }
+    }
+    get id() {
+      return this._attrs.get("id") || "";
+    }
+    getAttribute(name) {
+      const k = String(name).toLowerCase();
+      if (k === "class") return Array.from(this.classList).join(" ");
+      return this._attrs.has(k) ? this._attrs.get(k) : null;
+    }
+    setAttribute(name, value) {
+      const k = String(name).toLowerCase();
+      if (k === "class") {
+        this.classList = new Set(String(value).split(/\s+/).filter(Boolean));
+      } else {
+        this._attrs.set(k, String(value));
+      }
+      notifyObservers();
+    }
+    get textContent() {
+      if (this.children.length === 0) return this._text || "";
+      return (this._text || "") + this.children.map((c) => c.textContent).join("");
+    }
+    set textContent(val) {
+      this.children = [];
+      this._text = String(val ?? "");
+      notifyObservers();
+    }
+    appendChild(child) {
+      child.parentElement = this;
+      this.children.push(child);
+      notifyObservers();
+      return child;
+    }
+    removeChild(child) {
+      const idx = this.children.indexOf(child);
+      if (idx >= 0) {
+        this.children.splice(idx, 1);
+        child.parentElement = null;
+        notifyObservers();
+      }
+      return child;
+    }
+    clearChildren() {
+      for (const c of this.children) c.parentElement = null;
+      this.children = [];
+      notifyObservers();
+    }
+    contains(other) {
+      let cur = other;
+      while (cur) {
+        if (cur === this) return true;
+        cur = cur.parentElement;
+      }
+      return false;
+    }
+    matches(selector) {
+      return matchesSelectorList(this, selector);
+    }
+    closest(selector) {
+      let cur = this;
+      while (cur) {
+        if (matchesSelectorList(cur, selector)) return cur;
+        cur = cur.parentElement;
+      }
+      return null;
+    }
+    querySelectorAll(selector) {
+      const out = [];
+      const walk = (node) => {
+        for (const child of node.children) {
+          if (matchesSelectorList(child, selector)) out.push(child);
+          walk(child);
+        }
+      };
+      walk(this);
+      return out;
+    }
+    querySelector(selector) {
+      return this.querySelectorAll(selector)[0] || null;
+    }
+  }
+
+  class MiniMutationObserver {
+    constructor(cb) {
+      this._cb = cb;
+      this._active = false;
+      observers.add(this);
+    }
+    observe() {
+      this._active = true;
+    }
+    disconnect() {
+      this._active = false;
+      observers.delete(this);
+    }
+  }
+
+  const body = new MiniElement("body");
+  const urlObj = new URL(href);
+  const location = {
+    href: urlObj.href,
+    pathname: urlObj.pathname,
+    hostname: urlObj.hostname,
+  };
+  const document = {
+    title,
+    body,
+    documentElement: body,
+    querySelector: (s) => body.querySelector(s),
+    querySelectorAll: (s) => body.querySelectorAll(s),
+  };
+
+  const h = (tag, attrs, ...children) => new MiniElement(tag, attrs, children);
+  return { document, location, body, h, MutationObserver: MiniMutationObserver, observers };
+}
+
+function createRecipeSandbox({ recipe, dom, sessionStorage = createMockSessionStorage(), active = true }) {
+  const notifications = [];
+  const checkCalls = [];
+  const timers = new Map();
+  let nextTimerId = 1;
+  let now = 1_700_000_000_000;
+
+  const sandbox = {
+    document: dom.document,
+    location: dom.location,
+    MutationObserver: dom.MutationObserver,
+    sessionStorage,
+    Date: { now: () => now },
+    setTimeout(fn, ms) {
+      const id = nextTimerId++;
+      timers.set(id, { fn, at: now + Math.max(0, Number(ms) || 0) });
+      return id;
+    },
+    clearTimeout(id) {
+      timers.delete(id);
+    },
+    chrome: {
+      runtime: {
+        sendMessage(msg) {
+          if (msg?.kind === "recipe:check") {
+            checkCalls.push(msg);
+            return Promise.resolve({ ok: true, active });
+          }
+          if (msg?.kind === "notify") {
+            notifications.push(JSON.parse(JSON.stringify(msg)));
+            return Promise.resolve({ ok: true });
+          }
+          return Promise.resolve({ ok: true });
+        },
+      },
+    },
+  };
+  sandbox.globalThis = sandbox;
+  const ctx = vm.createContext(sandbox);
+
+  const advanceTime = async (ms) => {
+    const target = now + ms;
+    while (true) {
+      let earliestId = null;
+      let earliest = null;
+      for (const [id, entry] of timers.entries()) {
+        if (entry.at <= target && (!earliest || entry.at < earliest.at)) {
+          earliestId = id;
+          earliest = entry;
+        }
+      }
+      if (!earliest) break;
+      timers.delete(earliestId);
+      now = earliest.at;
+      earliest.fn();
+      await new Promise((r) => setImmediate(r));
+    }
+    now = target;
+    await new Promise((r) => setImmediate(r));
+  };
+
+  const runRecipe = async () => {
+    const wrapped = buildUserScriptCode({
+      id: recipe.scriptId,
+      name: recipe.scriptName,
+      code: recipe.code,
+      world: "USER_SCRIPT",
+    });
+    new vm.Script(wrapped).runInContext(ctx);
+    await new Promise((r) => setImmediate(r));
+  };
+
+  const stopRecipe = () => {
+    return new vm.Script(buildRecipeStopCode(recipe.scriptId)).runInContext(ctx);
+  };
+
+  return { sandbox, ctx, notifications, checkCalls, advanceTime, runRecipe, stopRecipe, sessionStorage };
+}
+
+test("Slack built-in recipe DOM fixture: baseline seeding, narrow @aslan mention, dedupe, sidebar/composer exclusion, channel switch, and stop", async () => {
+  const recipe = matchRecipeForUrl("https://app.slack.com/client/T1/C1");
+  const dom = createMiniDom({
+    title: "engineering | Slack",
+    href: "https://app.slack.com/client/T1/C1",
+  });
+  const { h, body } = dom;
+
+  const channelHeader = h("span", { "data-qa": "channel_name", text: "#engineering" });
+  const sidebar = h("div", { "data-qa": "channel_sidebar" },
+    h("div", { "data-qa": "message_container", "data-item-key": "sidebar-1" },
+      h("div", { "data-qa": "message-text", text: "@aslan leaked from sidebar" }),
+    ),
+  );
+  const composer = h("div", { "data-qa": "message_input" },
+    h("div", { contenteditable: "true", "data-qa": "message-text", text: "@aslan draft typing" }),
+  );
+  const list = h("div", { "data-qa": "slack_kit_list" },
+    // Historical mention already visible before starting watcher
+    h("div", { "data-qa": "virtual-list-item", "data-item-key": "1700000000.000100" },
+      h("div", { "data-qa": "message_container" },
+        h("button", { "data-qa": "message_sender_name", text: "Alice" }),
+        h("div", { "data-qa": "message-text", text: "Old @aslan message from yesterday" }),
+      ),
+    ),
+  );
+  body.appendChild(channelHeader);
+  body.appendChild(sidebar);
+  body.appendChild(list);
+  body.appendChild(composer);
+
+  // 1. Unwatched tab fails closed on recipe:check
+  const inactiveEnv = createRecipeSandbox({ recipe, dom, active: false });
+  await inactiveEnv.runRecipe();
+  assert.equal(inactiveEnv.checkCalls.length, 1);
+  assert.equal(dom.observers.size, 0, "unwatched tab must not attach MutationObserver");
+
+  // 2. Active watched tab seeds baseline without firing on historical @aslan
+  const env = createRecipeSandbox({ recipe, dom, active: true });
+  await env.runRecipe();
+  await env.advanceTime(100);
+  assert.equal(env.notifications.length, 0, "must not fire on pre-existing messages");
+
+  // 3. Non-mentions, email lookalikes, sidebar, and composer edits do not trigger
+  list.appendChild(
+    h("div", { "data-qa": "virtual-list-item", "data-item-key": "1700000001.000100" },
+      h("div", { "data-qa": "message_container" },
+        h("button", { "data-qa": "message_sender_name", text: "Alice" }),
+        h("div", { "data-qa": "message-text", text: "Email foo@aslan.com or ping @aslan_bot" }),
+      ),
+    ),
+  );
+  sidebar.appendChild(
+    h("div", { "data-qa": "message_container", "data-item-key": "sidebar-2" },
+      h("div", { "data-qa": "message-text", text: "Hey @aslan in sidebar" }),
+    ),
+  );
+  await env.advanceTime(100);
+  assert.equal(env.notifications.length, 0);
+
+  // 4. Live @aslan mention triggers narrow payload
+  const liveMsg = h("div", { "data-qa": "virtual-list-item", "data-item-key": "1700000002.000200" },
+    h("div", { "data-qa": "message_container" },
+      h("button", { "data-qa": "message_sender_name", text: "Bob" }),
+      h("a", { class: "c-timestamp", "data-ts": "1700000002.000200", text: "10:15 AM" }),
+      h("div", { "data-qa": "message-text", text: "Hey @Aslan, can you summarize the rollout checklist?" }),
+    ),
+  );
+  list.appendChild(liveMsg);
+  await env.advanceTime(100);
+  assert.equal(env.notifications.length, 1);
+  assert.equal(env.notifications[0].event, "slack_mention");
+  assert.deepEqual(env.notifications[0].payload, {
+    recipe: "slack_mentions",
+    source: "slack",
+    channel: "#engineering",
+    sender: "Bob",
+    text: "Hey @Aslan, can you summarize the rollout checklist?",
+    timestamp: "1700000002.000200",
+    instruction: "Draft a concise reply in Aslan only. Do not auto-send anything to Slack.",
+  });
+
+  // 5. Adjacent follow-up message from same sender without repeated header inherits "Bob" and caps long text narrowly
+  const longSuffix = "x".repeat(700);
+  list.appendChild(
+    h("div", { "data-qa": "virtual-list-item", "data-item-key": "1700000003.000300" },
+      h("div", { "data-qa": "message_container" },
+        h("div", { "data-qa": "message-text", text: `Also @aslan include rollback steps. ${longSuffix}` }),
+      ),
+    ),
+  );
+  await env.advanceTime(100);
+  assert.equal(env.notifications.length, 2);
+  assert.equal(env.notifications[1].payload.sender, "Bob");
+  assert.ok(env.notifications[1].payload.text.length <= 500, "captured snippet must stay narrowly capped");
+  assert.ok(env.notifications[1].payload.text.endsWith("..."));
+
+  // 6. Re-rendering same data-item-key does NOT duplicate, and reloading script preserves dedupe via aslan.buffer
+  list.removeChild(liveMsg);
+  list.appendChild(liveMsg);
+  await env.advanceTime(100);
+  assert.equal(env.notifications.length, 2);
+
+  await env.runRecipe();
+  await env.advanceTime(100);
+  assert.equal(env.notifications.length, 2);
+
+  // 7. Channel switch seeds historical messages in the newly opened channel
+  dom.location.pathname = "/client/T1/C2";
+  channelHeader.textContent = "#random";
+  list.clearChildren();
+  list.appendChild(
+    h("div", { "data-qa": "virtual-list-item", "data-item-key": "1699999000.000100" },
+      h("div", { "data-qa": "message_container" },
+        h("button", { "data-qa": "message_sender_name", text: "Eve" }),
+        h("div", { "data-qa": "message-text", text: "Historical @aslan in random" }),
+      ),
+    ),
+  );
+  await env.advanceTime(100);
+  assert.equal(env.notifications.length, 2, "channel switch must seed history without notifying");
+
+  // 8. Immediate Stop disconnects observer so future mentions do not trigger
+  const stopRes = env.stopRecipe();
+  assert.equal(stopRes.stopped, true);
+  assert.equal(dom.observers.size, 0);
+  await env.advanceTime(700);
+  list.appendChild(
+    h("div", { "data-qa": "virtual-list-item", "data-item-key": "1700000099.000100" },
+      h("div", { "data-qa": "message_container" },
+        h("button", { "data-qa": "message_sender_name", text: "Bob" }),
+        h("div", { "data-qa": "message-text", text: "@aslan after stop" }),
+      ),
+    ),
+  );
+  await env.advanceTime(100);
+  assert.equal(env.notifications.length, 2, "must not notify after Stop");
+});
+
+test("WhatsApp Web built-in recipe DOM fixture: ignores #pane-side and quoted messages, extracts data-pre-plain-text, dedupes, and stops", async () => {
+  const recipe = matchRecipeForUrl("https://web.whatsapp.com/");
+  const dom = createMiniDom({
+    title: "WhatsApp",
+    href: "https://web.whatsapp.com/",
+  });
+  const { h, body } = dom;
+
+  const sidePane = h("div", { id: "pane-side" },
+    h("div", { "data-id": "side_1" },
+      h("span", { class: "selectable-text copyable-text", text: "@aslan preview in other chat" }),
+    ),
+  );
+  const chatHeaderTitle = h("span", { title: "Product Team", text: "Product Team" });
+  const messagesBox = h("div", { "data-testid": "conversation-panel-messages" },
+    h("div", { "data-id": "false_group@g.us_OLD1" },
+      h("div", { class: "copyable-text", "data-pre-plain-text": "[09:00, 1/1/2027] Alice: " },
+        h("span", { class: "selectable-text copyable-text", text: "Old @aslan message" }),
+      ),
+    ),
+  );
+  const mainPane = h("div", { id: "main" },
+    h("header", {}, chatHeaderTitle),
+    messagesBox,
+    h("footer", {},
+      h("div", { "data-testid": "conversation-compose-box-input", contenteditable: "true", text: "@aslan composer draft" }),
+    ),
+  );
+  body.appendChild(sidePane);
+  body.appendChild(mainPane);
+
+  const env = createRecipeSandbox({ recipe, dom, active: true });
+  await env.runRecipe();
+  await env.advanceTime(100);
+  assert.equal(env.notifications.length, 0);
+
+  // 1. New sidebar preview and quoted-message reply must NOT trigger
+  sidePane.appendChild(
+    h("div", { "data-id": "side_2" },
+      h("span", { class: "selectable-text copyable-text", text: "Hey @aslan in unread sidebar" }),
+    ),
+  );
+  messagesBox.appendChild(
+    h("div", { "data-id": "false_group@g.us_QUOTED1", class: "message-in" },
+      h("div", { "data-testid": "quoted-message" },
+        h("div", { class: "copyable-text", "data-pre-plain-text": "[09:00, 1/1/2027] Alice: " },
+          h("span", { class: "selectable-text copyable-text", text: "Quoted @aslan old text" }),
+        ),
+      ),
+      h("div", { class: "copyable-text", "data-pre-plain-text": "[10:20, 1/1/2027] Dan: " },
+        h("span", { class: "selectable-text copyable-text", text: "Sounds good to me!" }),
+      ),
+    ),
+  );
+  await env.advanceTime(100);
+  assert.equal(env.notifications.length, 0, "sidebar previews and quoted messages must not trigger");
+
+  // 2. Real live @aslan message triggers narrow whatsapp_mention
+  const liveNode = h("div", { "data-id": "false_group@g.us_LIVE1", class: "message-in" },
+    h("div", { class: "copyable-text", "data-pre-plain-text": "[10:26, 1/1/2027] Bob: " },
+      h("span", { class: "selectable-text copyable-text", text: "@aslan what time is the release sync?" }),
+    ),
+  );
+  messagesBox.appendChild(liveNode);
+  await env.advanceTime(100);
+  assert.equal(env.notifications.length, 1);
+  assert.equal(env.notifications[0].event, "whatsapp_mention");
+  assert.deepEqual(env.notifications[0].payload, {
+    recipe: "whatsapp_mentions",
+    source: "whatsapp",
+    chat: "Product Team",
+    sender: "Bob",
+    text: "@aslan what time is the release sync?",
+    timestamp: "10:26, 1/1/2027",
+    instruction: "Draft a concise reply in Aslan only. Do not auto-send anything to WhatsApp.",
+  });
+
+  // 3. Dedupe across DOM re-mount by data-id
+  messagesBox.removeChild(liveNode);
+  messagesBox.appendChild(liveNode);
+  await env.advanceTime(100);
+  assert.equal(env.notifications.length, 1);
+
+  // 4. Switching chats seeds old messages in newly opened chat
+  chatHeaderTitle.setAttribute("title", "Design Chat");
+  chatHeaderTitle.textContent = "Design Chat";
+  messagesBox.clearChildren();
+  messagesBox.appendChild(
+    h("div", { "data-id": "false_design@g.us_HIST1", class: "message-in" },
+      h("div", { class: "copyable-text", "data-pre-plain-text": "[08:00, 1/1/2027] Carol: " },
+        h("span", { class: "selectable-text copyable-text", text: "Yesterday @aslan note" }),
+      ),
+    ),
+  );
+  await env.advanceTime(100);
+  assert.equal(env.notifications.length, 1, "switching chats must not fire on history");
+
+  // 5. Stop immediately halts watching
+  assert.equal(env.stopRecipe().stopped, true);
+  await env.advanceTime(700);
+  messagesBox.appendChild(
+    h("div", { "data-id": "false_design@g.us_AFTERSTOP", class: "message-in" },
+      h("div", { class: "copyable-text", "data-pre-plain-text": "[10:35, 1/1/2027] Carol: " },
+        h("span", { class: "selectable-text copyable-text", text: "@aslan after stop" }),
+      ),
+    ),
+  );
+  await env.advanceTime(100);
+  assert.equal(env.notifications.length, 1);
+});
+
+test("Google Meet captions built-in recipe DOM fixture: debounces streaming captions, narrows snippet, ignores chat panel, dedupes, and cancels on stop", async () => {
+  const recipe = matchRecipeForUrl("https://meet.google.com/abc-defg-hij");
+  const dom = createMiniDom({
+    title: "Meet - abc-defg-hij",
+    href: "https://meet.google.com/abc-defg-hij",
+  });
+  const { h, body } = dom;
+
+  const chatPanel = h("div", { "aria-label": "In-call chat", "data-panel-id": "2" },
+    h("div", { class: "nMcdL" },
+      h("div", { class: "NWpY1d", text: "ChatUser" }),
+      h("div", { class: "ygicle", text: "Aslan written in chat panel" }),
+    ),
+  );
+  const captionRegion = h("div", { role: "region", "aria-label": "Captions" },
+    h("div", { class: "nMcdL" },
+      h("div", { class: "NWpY1d", text: "Alice" }),
+      h("div", { class: "ygicle", text: "Earlier Aslan caption before start" }),
+    ),
+  );
+  body.appendChild(chatPanel);
+  body.appendChild(captionRegion);
+
+  const env = createRecipeSandbox({ recipe, dom, active: true });
+  await env.runRecipe();
+  await env.advanceTime(2000);
+  assert.equal(env.notifications.length, 0, "baseline caption and chat panel must not trigger");
+
+  // 1. Streaming word-by-word caption updates settle into ONE focused notification
+  const carolText = h("div", { class: "ygicle", text: "We finished Q2 review. Hey Aslan" });
+  const carolBlock = h("div", { class: "nMcdL" },
+    h("div", { class: "NWpY1d", text: "Carol" }),
+    carolText,
+  );
+  captionRegion.appendChild(carolBlock);
+  await env.advanceTime(400);
+  assert.equal(env.notifications.length, 0, "must wait for streaming caption to settle");
+
+  carolText.textContent = "We finished Q2 review. Hey Aslan can you";
+  await env.advanceTime(400);
+  assert.equal(env.notifications.length, 0);
+
+  carolText.textContent = "We finished Q2 review. Hey Aslan can you list the open action items?";
+  await env.advanceTime(1600);
+  assert.equal(env.notifications.length, 1);
+  assert.equal(env.notifications[0].event, "meet_caption_mention");
+  assert.deepEqual(env.notifications[0].payload, {
+    recipe: "meet_captions",
+    source: "google_meet",
+    meeting: "Meet - abc-defg-hij",
+    speaker: "Carol",
+    text: "Hey Aslan can you list the open action items?",
+    capturedFrom: "visible_captions",
+    instruction: "Draft a concise reply or notes in Aslan only. Do not send anything to Google Meet.",
+  });
+
+  // 2. Re-rendering identical caption does NOT duplicate
+  captionRegion.removeChild(carolBlock);
+  captionRegion.appendChild(carolBlock);
+  await env.advanceTime(2000);
+  assert.equal(env.notifications.length, 1);
+
+  // 3. Fallback ARIA caption region without obfuscated Meet classes still works
+  const ariaRegion = h("div", { role: "region", "aria-label": "Live captions" },
+    h("div", {},
+      h("div", { text: "Dave" }),
+      h("div", { text: "Aslan, what is the deployment window?" }),
+    ),
+  );
+  body.appendChild(ariaRegion);
+  await env.advanceTime(1600);
+  assert.equal(env.notifications.length, 2);
+  assert.equal(env.notifications[1].payload.speaker, "Dave");
+  assert.equal(env.notifications[1].payload.text, "Aslan, what is the deployment window?");
+
+  // 4. Stopping mid-utterance cancels pending settle timer (zero post-stop notifications)
+  captionRegion.appendChild(
+    h("div", { class: "nMcdL" },
+      h("div", { class: "NWpY1d", text: "Erin" }),
+      h("div", { class: "ygicle", text: "Hey Aslan draft notes for this" }),
+    ),
+  );
+  await env.advanceTime(400);
+  assert.equal(env.stopRecipe().stopped, true);
+  await env.advanceTime(2000);
+  assert.equal(env.notifications.length, 2, "Stop must cancel pending caption settle timers");
+});
+
+test("background.js enforces permissions, approval, active-tab scoping, and cleanup for built-in recipes", async (t) => {
+  const recipe = matchRecipeForUrl("https://app.slack.com/client/T1/C1");
+  const scriptRecord = buildRecipeScriptPayload(recipe, { id: "thr_1", source: "aslan" });
+  const executedCalls = [];
+  const notifyPosts = [];
+  const togglePosts = [];
+  let grantedOrigins = new Set(["https://app.slack.com/*"]);
+  let onUserScriptMessage = null;
+  let onTabRemoved = null;
+  let onTabUpdated = null;
+  let onPermRemoved = null;
+  const tabsById = new Map([
+    [10, { id: 10, url: "https://app.slack.com/client/T1/C1", title: "Slack #eng" }],
+    [11, { id: 11, url: "https://app.slack.com/client/T1/C2", title: "Slack #hr" }],
+    [20, { id: 20, url: "https://example.com/", title: "Example" }],
+  ]);
+
+  const harness = setupBackgroundHarness({
+    initialStore: [
+      ["aslan_connected", true],
+      ["aslan_baseUrl", "http://127.0.0.1:4311"],
+      ["aslan_token", "chrome_recipe_tok"],
+    ],
+    fetchHandler: async (url, init) => {
+      const u = String(url);
+      const body = init?.body ? JSON.parse(init.body) : {};
+      if (u.endsWith("/api/ext/scripts")) {
+        return {
+          ok: true,
+          status: 200,
+          statusText: "OK",
+          text: async () => JSON.stringify({ ok: true, revision: 2, scripts: [scriptRecord] }),
+        };
+      }
+      if (u.endsWith("/api/ext/scripts/toggle")) {
+        togglePosts.push(body);
+        scriptRecord.enabled = body.enabled;
+        return {
+          ok: true,
+          status: 200,
+          statusText: "OK",
+          text: async () => JSON.stringify({ ok: true, script: scriptRecord }),
+        };
+      }
+      if (u.endsWith("/api/ext/notify")) {
+        notifyPosts.push(body);
+        return {
+          ok: true,
+          status: 200,
+          statusText: "OK",
+          text: async () => JSON.stringify({ ok: true, eventRecord: { id: "evt_1", status: "pending" } }),
+        };
+      }
+      if (u.endsWith("/api/ext/events")) {
+        return { ok: true, status: 200, statusText: "OK", text: async () => JSON.stringify({ ok: true, events: [] }) };
+      }
+      return { ok: true, status: 200, statusText: "OK", text: async () => JSON.stringify({ ok: true }) };
+    },
+  });
+  t.after(harness.cleanup);
+
+  // Enhance harness chrome mock with tabs.get, permissions, userScripts.execute, session storage, and listeners
+  const sessionStore = new Map();
+  globalThis.chrome.storage.session = {
+    async get(key) { return sessionStore.has(key) ? { [key]: sessionStore.get(key) } : {}; },
+    async set(obj) { for (const [k, v] of Object.entries(obj)) sessionStore.set(k, v); },
+  };
+  globalThis.chrome.permissions = {
+    async contains({ origins = [] }) { return origins.every((o) => grantedOrigins.has(o)); },
+    onRemoved: { addListener(fn) { onPermRemoved = fn; } },
+  };
+  globalThis.chrome.tabs.get = async (id) => tabsById.get(id) || null;
+  globalThis.chrome.tabs.onRemoved = { addListener(fn) { onTabRemoved = fn; } };
+  globalThis.chrome.tabs.onUpdated = { addListener(fn) { onTabUpdated = fn; } };
+  globalThis.chrome.userScripts.execute = async (opts) => {
+    executedCalls.push(opts);
+    return [{ frameId: 0, result: { ok: true } }];
+  };
+  let bgOnMessage = null;
+  globalThis.chrome.runtime.onMessage = { addListener(fn) { bgOnMessage = fn; } };
+  globalThis.chrome.runtime.onUserScriptMessage = { addListener(fn) { onUserScriptMessage = fn; } };
+
+  const popupSender = { id: "test-ext-id", url: "chrome-extension://test/popup.html" };
+  const callBgFrom = (msg, sender = popupSender) =>
+    new Promise((resolve) => bgOnMessage(msg, sender, (resp) => resolve(resp)));
+  const callUserScriptMsg = (msg, sender) =>
+    new Promise((resolve) => onUserScriptMessage(msg, sender, (resp) => resolve(resp)));
+
+  await import(`../background.js?recipe_lifecycle_test=${Date.now()}`);
+  await new Promise((r) => setTimeout(r, 25));
+
+  // 1. Rejects non-popup sender
+  const badSender = await callBgFrom(
+    { type: "recipeActivateTab", tabId: 10, scriptId: recipe.scriptId, recipeId: recipe.id },
+    { id: "test-ext-id", url: "https://app.slack.com/" },
+  );
+  assert.equal(badSender.ok, false);
+
+  // 2. Rejects before approveScript
+  const unapproved = await callBgFrom({
+    type: "recipeActivateTab",
+    tabId: 10,
+    scriptId: recipe.scriptId,
+    recipeId: recipe.id,
+  });
+  assert.equal(unapproved.ok, false);
+  assert.match(unapproved.error, /approval|site access/i);
+
+  // 3. Approve via existing popup approval flow
+  const approvedRes = await callBgFrom({ type: "approveScript", script: scriptRecord });
+  assert.equal(approvedRes.ok, true);
+
+  // 4. Rejects wrong tab URL
+  const wrongTab = await callBgFrom({
+    type: "recipeActivateTab",
+    tabId: 20,
+    scriptId: recipe.scriptId,
+    recipeId: recipe.id,
+  });
+  assert.equal(wrongTab.ok, false);
+  assert.match(wrongTab.error, /does not match/i);
+
+  // 5. Rejects when site permission is missing
+  grantedOrigins = new Set();
+  const noPerm = await callBgFrom({
+    type: "recipeActivateTab",
+    tabId: 10,
+    scriptId: recipe.scriptId,
+    recipeId: recipe.id,
+  });
+  assert.equal(noPerm.ok, false);
+  grantedOrigins = new Set(["https://app.slack.com/*"]);
+
+  // 6. Activates ONLY tab 10
+  const actRes = await callBgFrom({
+    type: "recipeActivateTab",
+    tabId: 10,
+    scriptId: recipe.scriptId,
+    recipeId: recipe.id,
+  });
+  assert.equal(actRes.ok, true);
+  assert.equal(actRes.active.tabId, 10);
+  assert.equal(executedCalls.length, 1);
+  assert.equal(executedCalls[0].target.tabId, 10);
+  assert.equal(executedCalls[0].world, "USER_SCRIPT");
+
+  // 7. recipe:check and notify allow tab 10, fail closed for unwatched tab 11
+  const check10 = await callUserScriptMsg(
+    { __aslan: true, kind: "recipe:check", scriptId: recipe.scriptId },
+    { tab: tabsById.get(10) },
+  );
+  assert.equal(check10.active, true);
+
+  const check11 = await callUserScriptMsg(
+    { __aslan: true, kind: "recipe:check", scriptId: recipe.scriptId },
+    { tab: tabsById.get(11) },
+  );
+  assert.equal(check11.active, false);
+
+  const notify11 = await callUserScriptMsg(
+    { __aslan: true, kind: "notify", scriptId: recipe.scriptId, event: "slack_mention", payload: { text: "@aslan" } },
+    { tab: tabsById.get(11) },
+  );
+  assert.equal(notify11.ok, false);
+  assert.equal(notify11.error, "recipe_not_active_on_tab");
+  assert.equal(notifyPosts.length, 0);
+
+  const notify10 = await callUserScriptMsg(
+    { __aslan: true, kind: "notify", scriptId: recipe.scriptId, event: "slack_mention", payload: { text: "@aslan hi" } },
+    { tab: tabsById.get(10) },
+  );
+  assert.equal(notify10.ok, true);
+  assert.equal(notifyPosts.length, 1);
+
+  // 8. Stop immediately executes stop code in tab 10, toggles enabled:false, and blocks future notify
+  const stopRes = await callBgFrom({ type: "recipeStopTab", tabId: 10 });
+  assert.equal(stopRes.ok, true);
+  assert.equal(executedCalls.length, 2);
+  assert.match(executedCalls[1].js[0].code, /__aslanRecipeStops/);
+  assert.equal(togglePosts.at(-1)?.enabled, false);
+
+  const notifyAfterStop = await callUserScriptMsg(
+    { __aslan: true, kind: "notify", scriptId: recipe.scriptId, event: "slack_mention", payload: { text: "@aslan late" } },
+    { tab: tabsById.get(10) },
+  );
+  assert.equal(notifyAfterStop.ok, false);
+  assert.equal(notifyPosts.length, 1);
+
+  // 9. Re-activate tab 10, then simulate navigation away -> automatically stops
+  scriptRecord.enabled = true;
+  await callBgFrom({ type: "recipeActivateTab", tabId: 10, scriptId: recipe.scriptId, recipeId: recipe.id });
+  onTabUpdated(10, { url: "https://example.com/other" });
+  await new Promise((r) => setTimeout(r, 25));
+  const stateAfterNav = await callBgFrom({ type: "recipeGetTabState", tabId: 10 });
+  assert.equal(stateAfterNav.active, null);
+
+  // 10. Re-activate tab 10, then simulate site permission removal -> automatically stops
+  scriptRecord.enabled = true;
+  await callBgFrom({ type: "recipeActivateTab", tabId: 10, scriptId: recipe.scriptId, recipeId: recipe.id });
+  grantedOrigins = new Set();
+  onPermRemoved({ origins: ["https://app.slack.com/*"] });
+  await new Promise((r) => setTimeout(r, 25));
+  const stateAfterRevoke = await callBgFrom({ type: "recipeGetTabState", tabId: 10 });
+  assert.equal(stateAfterRevoke.active, null);
+
+  // 11. Re-activate tab 10, then close tab -> automatically stops
+  grantedOrigins = new Set(["https://app.slack.com/*"]);
+  scriptRecord.enabled = true;
+  await callBgFrom({ type: "recipeActivateTab", tabId: 10, scriptId: recipe.scriptId, recipeId: recipe.id });
+  onTabRemoved(10);
+  await new Promise((r) => setTimeout(r, 25));
+  const stateAfterClose = await callBgFrom({ type: "recipeGetTabState", tabId: 10 });
+  assert.equal(stateAfterClose.active, null);
+
+  // 12. Re-activate tab 10, then disable script via daemon sync -> prunes watched tab and injects stop code
+  scriptRecord.enabled = true;
+  await callBgFrom({ type: "recipeActivateTab", tabId: 10, scriptId: recipe.scriptId, recipeId: recipe.id });
+  const execCountBeforeSync = executedCalls.length;
+  scriptRecord.enabled = false;
+  await callBgFrom({ type: "syncNow" });
+  const stateAfterDisable = await callBgFrom({ type: "recipeGetTabState", tabId: 10 });
+  assert.equal(stateAfterDisable.active, null);
+  assert.ok(executedCalls.length > execCountBeforeSync, "sync disabling script must stop running tab observer");
+  assert.match(executedCalls.at(-1).js[0].code, /__aslanRecipeStops/);
+
+  // 13. Re-activate tab 10, then disconnect -> stops watched tab and clears watched state
+  scriptRecord.enabled = true;
+  await callBgFrom({ type: "recipeActivateTab", tabId: 10, scriptId: recipe.scriptId, recipeId: recipe.id });
+  await callBgFrom({ type: "disconnect" });
+  const stateAfterDisc = await callBgFrom({ type: "recipeGetTabState", tabId: 10 });
+  assert.equal(stateAfterDisc.active, null);
+});
+
+test("popup one-click recipe bar shows on supported active tabs, gates on Chrome host permission, starts, and stops", async (t) => {
+  const store = new Map([
+    ["aslan_baseUrl", "http://127.0.0.1:4311"],
+    ["aslan_token", "chrome_popup_recipe_tok"],
+    ["aslan_ui_selected_thread", "thr_1"],
+  ]);
+
+  const mockDom = createMockPopupDom();
+  const listenersById = new Map();
+  const origGetEl = mockDom.getEl;
+  mockDom.getEl = (id) => {
+    const node = origGetEl(id);
+    if (!node._wrappedAddListener) {
+      node._wrappedAddListener = true;
+      const origAdd = node.addEventListener.bind(node);
+      node.addEventListener = (type, fn) => {
+        if (!listenersById.has(id)) listenersById.set(id, new Map());
+        const byType = listenersById.get(id);
+        if (!byType.has(type)) byType.set(type, []);
+        byType.get(type).push(fn);
+        origAdd(type, fn);
+      };
+    }
+    return node;
+  };
+  mockDom.document.getElementById = (id) => mockDom.getEl(id);
+
+  let activeTab = { id: 77, url: "https://app.slack.com/client/T1/C1", title: "Slack #ops" };
+  let permGrantResult = false;
+  const requestedPerms = [];
+  const savedScripts = [];
+  let watchedEntry = null;
+  const bgCalls = [];
+
+  const origDocument = globalThis.document;
+  const origChrome = globalThis.chrome;
+  const origFetch = globalThis.fetch;
+  const origSetInterval = globalThis.setInterval;
+  const createdTimers = [];
+
+  t.after(() => {
+    for (const timer of createdTimers) clearInterval(timer);
+    globalThis.document = origDocument;
+    globalThis.chrome = origChrome;
+    globalThis.fetch = origFetch;
+    globalThis.setInterval = origSetInterval;
+  });
+
+  globalThis.document = mockDom.document;
+  globalThis.setInterval = (fn, ms) => {
+    const timer = origSetInterval(fn, ms);
+    if (timer && typeof timer.unref === "function") timer.unref();
+    createdTimers.push(timer);
+    return timer;
+  };
+  globalThis.fetch = async (url, init) => {
+    const u = String(url);
+    if (u.endsWith("/api/ext/scripts") && init?.method === "POST") {
+      const body = JSON.parse(init.body);
+      savedScripts.push(body);
+      return { ok: true, status: 200, statusText: "OK", text: async () => JSON.stringify({ ok: true, script: body }) };
+    }
+    if (u.endsWith("/api/ext/scripts")) {
+      return { ok: true, status: 200, statusText: "OK", text: async () => JSON.stringify({ ok: true, scripts: savedScripts }) };
+    }
+    if (u.endsWith("/api/ext/events")) {
+      return { ok: true, status: 200, statusText: "OK", text: async () => JSON.stringify({ ok: true, events: [] }) };
+    }
+    return { ok: true, status: 200, statusText: "OK", text: async () => JSON.stringify({ ok: true }) };
+  };
+  globalThis.chrome = {
+    storage: {
+      local: {
+        async get(keys) {
+          const list = Array.isArray(keys) ? keys : [keys];
+          const out = {};
+          for (const k of list) if (store.has(k)) out[k] = store.get(k);
+          return out;
+        },
+        async set(obj) { for (const [k, v] of Object.entries(obj)) store.set(k, v); },
+        async remove(keys) { for (const k of Array.isArray(keys) ? keys : [keys]) store.delete(k); },
+      },
+    },
+    permissions: {
+      async request(req) {
+        requestedPerms.push(req);
+        return permGrantResult;
+      },
+      async contains() { return permGrantResult; },
+    },
+    tabs: {
+      async query() { return activeTab ? [activeTab] : []; },
+      async create() {},
+    },
+    runtime: {
+      id: "test-ext-id",
+      onMessage: { addListener() {} },
+      async sendMessage(msg) {
+        bgCalls.push(msg);
+        if (msg.type === "getStatus") {
+          return {
+            ok: true,
+            connected: true,
+            reachable: true,
+            wsConnected: true,
+            baseUrl: "http://127.0.0.1:4311",
+            userScriptsAvailable: true,
+            overview: { bridgeName: "Popup Bridge", pid: 777 },
+          };
+        }
+        if (msg.type === "pipeGetState") return { ok: true, activePipe: null, allPipes: [], recentMessages: [] };
+        if (msg.type === "recipeGetTabState") return { ok: true, active: watchedEntry, watchedTabs: watchedEntry ? [watchedEntry] : [] };
+        if (msg.type === "scriptApprovals") return { ok: true, approvedIds: savedScripts.map((s) => s.id) };
+        if (msg.type === "approveScript") return { ok: true };
+        if (msg.type === "recipeActivateTab") {
+          watchedEntry = { tabId: msg.tabId, scriptId: msg.scriptId, recipeId: msg.recipeId, origin: "https://app.slack.com/*" };
+          return { ok: true, active: watchedEntry };
+        }
+        if (msg.type === "recipeStopTab") {
+          watchedEntry = null;
+          return { ok: true, active: null };
+        }
+        if (msg.type === "rpcCall") {
+          if (msg.method === "thread.list") {
+            return { ok: true, result: { threads: [{ id: "thr_1", threadId: "thr_1", title: "Ops Drafts", source: "aslan" }] } };
+          }
+          if (msg.method === "bridge.providers") return { ok: true, result: { providers: [] } };
+        }
+        return { ok: true };
+      },
+    },
+  };
+
+  await import(`../popup.js?popup_recipe_test=${Date.now()}`);
+  await new Promise((r) => setTimeout(r, 35));
+
+  // 1. Recipe bar is visible on Slack tab with selected thread
+  assert.equal(mockDom.getEl("recipe-bar").hidden, false);
+  assert.equal(mockDom.getEl("recipe-title").textContent, "Slack @aslan mentions");
+  assert.equal(mockDom.getEl("btn-recipe-action").disabled, false);
+  assert.equal(mockDom.getEl("btn-recipe-action").textContent, "Watch tab");
+
+  const clickAction = async () => {
+    for (const fn of listenersById.get("btn-recipe-action")?.get("click") || []) {
+      await fn({});
+    }
+    await new Promise((r) => setTimeout(r, 20));
+  };
+
+  // 2. Declining host permission fails closed with zero script saves
+  permGrantResult = false;
+  await clickAction();
+  assert.deepEqual(requestedPerms, [{ origins: ["https://app.slack.com/*"] }]);
+  assert.equal(savedScripts.length, 0);
+  assert.match(mockDom.getEl("recipe-feedback").textContent, /declined/i);
+  assert.equal(mockDom.getEl("recipe-status-pill").textContent, "Off");
+
+  // 3. Granting host permission saves, approves, activates tab, and flips UI to Watching / Stop
+  permGrantResult = true;
+  await clickAction();
+  assert.equal(savedScripts.length, 1);
+  assert.equal(savedScripts[0].id, "builtin_slack_mentions");
+  assert.equal(savedScripts[0].world, "USER_SCRIPT");
+  assert.equal(savedScripts[0].autoSend, false);
+  assert.deepEqual(savedScripts[0].matches, ["https://app.slack.com/*"]);
+  assert.equal(savedScripts[0].threadId, "thr_1");
+  assert.ok(bgCalls.some((c) => c.type === "approveScript"));
+  assert.ok(bgCalls.some((c) => c.type === "recipeActivateTab" && c.tabId === 77));
+  assert.equal(mockDom.getEl("recipe-status-pill").textContent, "Watching");
+  assert.equal(mockDom.getEl("btn-recipe-action").textContent, "Stop");
+
+  // 4. Clicking Stop stops watching immediately
+  await clickAction();
+  assert.ok(bgCalls.some((c) => c.type === "recipeStopTab" && c.tabId === 77));
+  assert.equal(mockDom.getEl("recipe-status-pill").textContent, "Off");
+  assert.equal(mockDom.getEl("btn-recipe-action").textContent, "Watch tab");
+});
+
+test("popup recipe bar handles unsupported tabs, missing selected thread, and Allow User Scripts setup state", async (t) => {
+  async function bootPopupFor({ tab, threads, userScriptsAvailable = true, connected = true }) {
+    const store = new Map(
+      connected
+        ? [
+            ["aslan_baseUrl", "http://127.0.0.1:4311"],
+            ["aslan_token", "chrome_popup_states_tok"],
+          ]
+        : [],
+    );
+    const mockDom = createMockPopupDom();
+    const origDocument = globalThis.document;
+    const origChrome = globalThis.chrome;
+    const origFetch = globalThis.fetch;
+    const origSetInterval = globalThis.setInterval;
+    const createdTimers = [];
+
+    try {
+      globalThis.document = mockDom.document;
+      globalThis.setInterval = (fn, ms) => {
+        const timer = origSetInterval(fn, ms);
+        if (timer && typeof timer.unref === "function") timer.unref();
+        createdTimers.push(timer);
+        return timer;
+      };
+      globalThis.fetch = async (url) => {
+        const u = String(url);
+        if (u.endsWith("/api/ext/scripts")) return { ok: true, status: 200, statusText: "OK", text: async () => JSON.stringify({ ok: true, scripts: [] }) };
+        if (u.endsWith("/api/ext/events")) return { ok: true, status: 200, statusText: "OK", text: async () => JSON.stringify({ ok: true, events: [] }) };
+        return { ok: true, status: 200, statusText: "OK", text: async () => JSON.stringify({ ok: true }) };
+      };
+      globalThis.chrome = {
+        storage: {
+          local: {
+            async get(keys) {
+              const out = {};
+              for (const k of Array.isArray(keys) ? keys : [keys]) if (store.has(k)) out[k] = store.get(k);
+              return out;
+            },
+            async set(obj) { for (const [k, v] of Object.entries(obj)) store.set(k, v); },
+            async remove(keys) { for (const k of Array.isArray(keys) ? keys : [keys]) store.delete(k); },
+          },
+        },
+        tabs: { async query() { return tab ? [tab] : []; }, async create() {} },
+        runtime: {
+          id: "test-ext-id",
+          onMessage: { addListener() {} },
+          async sendMessage(msg) {
+            if (msg.type === "getStatus") {
+              return {
+                ok: true,
+                connected,
+                reachable: connected,
+                wsConnected: connected,
+                baseUrl: "http://127.0.0.1:4311",
+                userScriptsAvailable,
+                overview: connected ? { bridgeName: "Bridge", pid: 1 } : null,
+              };
+            }
+            if (msg.type === "pipeGetState") return { ok: true, activePipe: null, allPipes: [], recentMessages: [] };
+            if (msg.type === "recipeGetTabState") return { ok: true, active: null, watchedTabs: [] };
+            if (msg.type === "rpcCall") {
+              if (msg.method === "thread.list") return { ok: true, result: { threads } };
+              if (msg.method === "bridge.providers") return { ok: true, result: { providers: [] } };
+            }
+            return { ok: true };
+          },
+        },
+      };
+      await import(`../popup.js?popup_state_test=${Date.now()}_${Math.random()}`);
+      await new Promise((r) => setTimeout(r, 30));
+      return mockDom;
+    } finally {
+      for (const timer of createdTimers) clearInterval(timer);
+      globalThis.document = origDocument;
+      globalThis.chrome = origChrome;
+      globalThis.fetch = origFetch;
+      globalThis.setInterval = origSetInterval;
+    }
+  }
+
+  // 1. Unsupported tab hides recipe bar
+  const unsupported = await bootPopupFor({
+    tab: { id: 1, url: "https://example.com/page" },
+    threads: [{ id: "thr_1", threadId: "thr_1", title: "T1", source: "aslan" }],
+  });
+  assert.equal(unsupported.getEl("recipe-bar").hidden, true);
+
+  // 2. Supported tab while disconnected hides recipe bar
+  const disconnected = await bootPopupFor({
+    tab: { id: 2, url: "https://meet.google.com/abc-defg-hij" },
+    threads: [],
+    connected: false,
+  });
+  assert.equal(disconnected.getEl("recipe-bar").hidden, true);
+
+  // 3. Supported tab (Meet) with 2 threads and none selected disables Watch tab
+  const noSelection = await bootPopupFor({
+    tab: { id: 3, url: "https://meet.google.com/abc-defg-hij" },
+    threads: [
+      { id: "thr_1", threadId: "thr_1", title: "T1", source: "aslan" },
+      { id: "thr_2", threadId: "thr_2", title: "T2", source: "aslan" },
+    ],
+  });
+  assert.equal(noSelection.getEl("recipe-bar").hidden, false);
+  assert.equal(noSelection.getEl("recipe-title").textContent, "Meet Aslan captions");
+  assert.equal(noSelection.getEl("btn-recipe-action").disabled, true);
+  assert.match(noSelection.getEl("recipe-meta").textContent, /Select a thread/i);
+
+  // 4. Supported tab (WhatsApp) when Allow User Scripts is off shows Setup / Open Settings
+  const setupNeeded = await bootPopupFor({
+    tab: { id: 4, url: "https://web.whatsapp.com/" },
+    threads: [{ id: "thr_1", threadId: "thr_1", title: "T1", source: "aslan" }],
+    userScriptsAvailable: false,
+  });
+  assert.equal(setupNeeded.getEl("recipe-bar").hidden, false);
+  assert.equal(setupNeeded.getEl("recipe-title").textContent, "WhatsApp @aslan mentions");
+  assert.equal(setupNeeded.getEl("recipe-status-pill").textContent, "Setup");
+  assert.equal(setupNeeded.getEl("btn-recipe-action").textContent, "Open Settings");
+  assert.equal(setupNeeded.getEl("btn-recipe-action").disabled, false);
 });

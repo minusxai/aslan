@@ -545,11 +545,24 @@
         );
       }
 
+      const app = { slack: "Slack", whatsapp: "WhatsApp Web", meet: "Google Meet" }[state.task];
+      const recipe = app ? el(
+        "details",
+        null,
+        el("summary", null, "Try the built-in " + app + " recipe"),
+        el("p", null, "Open " + app + " in Chrome. In Aslan, choose a thread and click Watch tab. If prompted, turn on Allow User Scripts in Aslan’s Chrome extension details."),
+        el("p", null, state.task === "meet"
+          ? "Turn on captions in Meet and say “Aslan, what are the next steps?”"
+          : "In a test chat, type “@aslan Can you draft a friendly welcome?” and send it."),
+        el("p", null, "Open Events in Aslan. Review the match and click Approve & Send to get a draft in your thread. The recipe won’t post it for you.")
+      ) : null;
+
       const leftRoot = el(
         "div",
         { className: "tt-left" },
         setupEl,
         tabsEl,
+        recipe,
         summaryEl,
         fruitsWrap,
         promptCard,

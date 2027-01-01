@@ -8,7 +8,7 @@ os.value = /Android|iPhone|iPad|CrOS/.test(navigator.userAgent) || (/mac/i.test(
   ? "" : /^Win/i.test(platform) ? "windows" : /mac/i.test(platform) ? "mac" : /Linux/.test(platform) ? "linux" : "";
 
 const unixInstall = byId("install").textContent;
-const unixStart = byId("bridge").textContent;
+
 
 function updateSetup() {
   const mac = os.value === "mac";
@@ -16,7 +16,11 @@ function updateSetup() {
   const supported = windows || mac || os.value === "linux";
   document.querySelectorAll("[data-shell]").forEach(label => label.textContent = windows ? "PowerShell" : "Terminal");
   byId("install").textContent = windows ? "irm https://minusxai.github.io/aslan/install.ps1 | iex" : unixInstall;
-  byId("bridge").textContent = windows ? String.raw`& "$HOME\Aslan\aslan.exe" --web` : unixStart;
+  const executable = windows ? String.raw`& "$HOME\Aslan\aslan.exe"` : "~/.local/bin/aslan";
+  byId("bridge").textContent = executable + " service install";
+  byId("reopen").textContent = executable + " service open";
+  byId("stop-service").textContent = executable + " service uninstall";
+  byId("systemd-help").hidden = os.value !== "linux";
   ai.hidden = byId("checks").hidden = byId("next").hidden = !supported;
   byId("try-demo").hidden = supported;
   const selected = [...ai.querySelectorAll("input:checked")].map(input => input.value);

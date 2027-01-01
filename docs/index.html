@@ -24,13 +24,13 @@
   <link rel="stylesheet" href="./theme.css">
   <link rel="stylesheet" href="./protocol.css?v=guide">
   <link rel="stylesheet" href="./setup-preview.css?v=win15">
-  <script src="./setup-preview.js?v=win15" defer></script>
+  <script src="./setup-preview.js?v=16" defer></script>
   <link rel="stylesheet" href="./chrome-guide.css?v=win15">
-  <script src="./chrome-guide.js?v=win15" defer></script>
+  <script src="./chrome-guide.js?v=16" defer></script>
   <link rel="stylesheet" href="./try-tasks.css">
-  <script src="./try-tasks.js?v=4" defer></script>
+  <script src="./try-tasks.js?v=16" defer></script>
   <script src="./speech.js" defer></script>
-  <script src="./protocol.js?v=ready2" defer></script>
+  <script src="./protocol.js?v=16" defer></script>
   <script src="./copy.js" defer></script>
 </head>
 <body>
@@ -201,9 +201,16 @@
               <h3>Install and start Aslan</h3>
               <p>Open <strong data-shell>Terminal</strong>. Paste this command and press <strong>Enter</strong>.</p>
               <div class="command"><span>Run</span><pre id="install">curl -fsSL https://minusxai.github.io/aslan/install.sh | sh</pre><button data-copy-target="install">Copy</button></div>
-              <p>When you see “Aslan is installed”, run this in the same window.</p>
-              <div class="command"><span>Start</span><pre id="bridge">~/.local/bin/aslan --web</pre><button data-copy-target="bridge">Copy</button></div>
-              <p>Keep the Aslan page open for setup. Leave <span data-shell>Terminal</span> open while you use Aslan. If you close it or restart your computer, run just the <strong>Start</strong> command again.</p>
+              <p>When you see “Aslan is installed”, run this to start Aslan now and whenever you sign in.</p>
+              <div class="command"><span>Start</span><pre id="bridge">~/.local/bin/aslan service install</pre><button data-copy-target="bridge">Copy</button></div>
+              <p>Once the Aslan page opens, you can close <span data-shell>Terminal</span>. Keep the page open for step 3.</p>
+              <details><summary>How do I reopen Aslan or turn off automatic startup?</summary>
+                <p>Open the Aslan page again</p>
+                <div class="command"><pre id="reopen">~/.local/bin/aslan service open</pre><button data-copy-target="reopen">Copy</button></div>
+                <p>Stop Aslan and turn off automatic startup</p>
+                <div class="command"><pre id="stop-service">~/.local/bin/aslan service uninstall</pre><button data-copy-target="stop-service">Copy</button></div>
+              </details>
+              <p id="systemd-help" class="note" hidden>Automatic startup needs systemd. Without it, run <code>~/.local/bin/aslan --web</code> and leave Terminal open.</p>
               <details><summary><span>Where’s <span data-shell>Terminal</span>?</span></summary><p id="terminal-help"></p></details>
             </div>
             <div id="step-2" class="step" hidden>

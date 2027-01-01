@@ -991,3 +991,41 @@ body {
 #agent-policy > * + * { margin-top:8px }
 #domain-list span { overflow-wrap:anywhere; min-width:0 }
 #rule-feedback { color:#ad2c24 }
+
+/* Built-in active-tab watcher bar */
+.recipe-bar {
+  padding: 8px 12px;
+  background: var(--bg-elevated);
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.recipe-bar-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.recipe-bar-copy {
+  min-width: 0;
+}
+
+.recipe-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.recipe-bar-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}

@@ -67,41 +67,28 @@
     root.setAttribute("aria-label", label + " with Chrome and " + (names.join(", ") || "no AI tool chosen yet"));
   }
 
-  function renderInstall(container, os, selected) {
+  function renderInstall(container, os) {
     const mac = os === "mac";
     const windows = os === "windows";
     const command = (id) => document.getElementById(id).textContent.trim();
     const install = command("install");
     const start = command("bridge");
-    const home = windows ? String.raw`C:\Users\you` : mac ? "/Users/you" : "/home/you";
     const build = mac ? "Darwin-arm64" : "Linux-x86_64";
-    const ready = Object.keys(tools).filter((name) => selected?.includes(name)).map((name) => tools[name][1]);
     // [text, pause before it appears in ms, is a typed command]
-    const script = windows ? [
+    const script = [
       [install, 500, true],
-      ["Downloading Aslan for Windows...", 450],
+      [`Downloading Aslan v0.1.6 for ${windows ? "Windows-x86_64" : build}...`, 450],
       ["Checking the download...", 900],
-      ["Aslan is installed.", 500],
+      ["Aslan is installed. To start it, run:", 500],
+      ["  " + start, 0],
       [start, 1200, true],
-      ["Local Control Panel: http://127.0.0.1:4311/?token=…", 900],
-    ] : [
-      [install, 500, true],
-      [`Downloading Aslan v0.1.5 for ${build}...`, 450],
-      ["Checking the download...", 1000],
-      [`aslan-${build}.tar.gz: OK`, 450],
-      ["Aslan is installed. To start it, run:", 550],
-      ["  ~/.local/bin/aslan --web", 0],
-      [`Leave Terminal open. In Chrome, load the extension from ${home}/Aslan/extension.`, 0],
-      [start, 1200, true],
-      [`Aslan daemon started (pid 4821, home: ${home}/.aslan, ready providers: [${ready.join(", ") || "…"}]).`, 900],
-      // The real address ends in a private one-time token, so the picture leaves it out.
-      ["Local Control Panel: http://127.0.0.1:4311/?token=…", 250],
+      ["Aslan will start when you sign in.", 900],
     ];
 
     const cursor = el("span", "sp-cursor");
     const lines = script.map(([text, , typed]) => {
       if (!typed) return el("div", "sp-line", text);
-      const prompt = windows ? el("span", "sp-prompt", `PS ${home}> `) : mac ? el("span", "sp-prompt", "you@Mac ~ % ")
+      const prompt = windows ? el("span", "sp-prompt", String.raw`PS C:\Users\you> `) : mac ? el("span", "sp-prompt", "you@Mac ~ % ")
         : el("span", "sp-prompt", el("b", "sp-user", "you@computer"), ":", el("b", "sp-path", "~"), "$ ");
       return el("div", "sp-line", prompt, el("span", "sp-typed", text), el("span", "sp-rest"));
     });
@@ -172,7 +159,7 @@
 
   window.renderSetupPreview = (container, stage, os, selected) => {
     clearTimeout(timers.get(container));
-    if (stage === "install") renderInstall(container, os, selected);
+    if (stage === "install") renderInstall(container, os);
     else renderReady(container, os, selected);
   };
 })();

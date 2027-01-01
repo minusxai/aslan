@@ -38,6 +38,10 @@ jobs:
         run: cargo test --locked --workspace --release
       - run: node packages/scripts/test-demo.mjs packages/core/target/release/aslan.exe
       - run: node packages/scripts/test-native-threads.mjs packages/core/target/release/aslan.exe
+      - name: Test Windows user service install, sign-in launcher and uninstall
+        env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
+        run: node packages/scripts/test-service.mjs packages/core/target/release/aslan.exe
       - name: Package Windows x64
         shell: pwsh
         run: |
@@ -53,6 +57,7 @@ jobs:
           $env:NODE_PATH = Join-Path $tools node_modules
           node "$env:NODE_PATH/playwright/cli.js" install chromium --no-shell
           node packages/scripts/test-browser.cjs bundle
+          node packages/scripts/test-recipe-browser.cjs
       - uses: actions/upload-artifact@v4
         with:
           name: aslan-windows-latest

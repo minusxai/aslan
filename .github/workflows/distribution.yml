@@ -26,6 +26,14 @@ jobs:
           workspaces: packages/core -> target
       - working-directory: packages/core
         run: cargo build --locked --release --bin aslan
+      - name: Prepare Linux user session
+        if: runner.os == 'Linux'
+        run: |
+          echo "XDG_RUNTIME_DIR=/run/user/$(id -u)" >> "$GITHUB_ENV"
+          sudo systemctl start "user@$(id -u).service"
+      - run: node packages/scripts/test-service.mjs packages/core/target/release/aslan
+        env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
       - run: node packages/scripts/test-demo.mjs packages/core/target/release/aslan
       - run: node packages/scripts/test-native-threads.mjs packages/core/target/release/aslan
       - name: Package CLI and unpacked extension
