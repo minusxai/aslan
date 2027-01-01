@@ -1746,6 +1746,8 @@ function buildActivityItems() {
   // 4. Pending script events (Approvals)
   for (const ev of state.events) {
     const isPending = ev.status === "pending";
+    const destination = findThreadById(ev.threadId)?.title || "shared chat";
+    const snippet = ev.payload?.text || ev.payload?.message;
     const busy = state.busyEvents.has(ev.id);
     const statusClass = isPending
       ? "pill-pending"
@@ -1760,7 +1762,7 @@ function buildActivityItems() {
         ? "Approved"
         : ev.status === "failed"
           ? "Failed"
-          : "Dismissed";
+          : ev.status === "sending" ? "Sending…" : "Dismissed";
     const formattedPayload = (() => {
       try {
         return JSON.stringify(ev.payload ?? {}, null, 2);
@@ -1773,7 +1775,7 @@ function buildActivityItems() {
       id: `event:${ev.id}`,
       categories: new Set(["all", "approvals"]),
       priority: isPending ? 3 : 7,
-      searchText: `event approval ${ev.scriptName || ""} ${ev.scriptId || ""} ${ev.event || ""} ${ev.title || ""} ${ev.url || ""} ${ev.status || ""} ${formattedPayload}`.toLowerCase(),
+      searchText: `event approval ${destination} ${ev.scriptName || ""} ${ev.scriptId || ""} ${ev.event || ""} ${ev.title || ""} ${ev.url || ""} ${ev.status || ""} ${formattedPayload}`.toLowerCase(),
       render: () => {
         const urlNode = ev.url
           ? el("a", {
@@ -1793,7 +1795,7 @@ function buildActivityItems() {
           ? el(
               "div",
               { className: "card-footer" },
-              el("span", { className: "muted-text", text: "Waiting for your approval" }),
+              el("span", { className: "muted-text", text: "Send to " + destination }),
               el(
                 "div",
                 { className: "card-footer-group" },
@@ -1833,6 +1835,10 @@ function buildActivityItems() {
             el("span", { className: `pill ${statusClass}`, text: statusLabel }),
           ),
           urlNode,
+          isPending ? el("div", {
+            className: "event-preview",
+            text: typeof snippet === "string" ? snippet : formattedPayload,
+          }) : null,
           ev.reply ? el("div", { className: "event-reply", text: String(ev.reply) }) : null,
           ev.error ? el("div", { className: "event-error", text: String(ev.error) }) : null,
           actionsFooter,

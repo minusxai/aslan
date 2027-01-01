@@ -736,7 +736,7 @@
         <p>This tab doesn’t have an active local control panel session. For your privacy, Chrome never puts sign-in credentials in a link.</p>
         <p class="sub">Run this command in your terminal to open a private, signed-in tab:</p>
         <div class="cmd-box">
-          <span>aslan service open</span>
+          <span data-reopen>aslan service open</span>
           <button id="copyServiceOpenTop" class="sm" type="button">Copy</button>
         </div>
         <div class="actions">
@@ -778,9 +778,9 @@
       <div id="chatsAuthGate" class="auth-notice" hidden>
         <h3>Sign in to manage Chats for Chrome</h3>
         <p>Chrome opened this page without credentials to keep your control panel private.</p>
-        <p class="sub">Run <code>aslan service open</code> in your terminal to open a signed-in control panel, then come back to Chats for Chrome.</p>
+        <p class="sub">Run this command to open the control panel, then return here and click Check again.</p>
         <div class="cmd-box">
-          <span>aslan service open</span>
+          <span data-reopen>aslan service open</span>
           <button id="copyServiceOpenChats" class="sm" type="button">Copy</button>
         </div>
         <div class="actions">
@@ -2006,8 +2006,12 @@
     });
 
     document.getElementById("retryChatsBtn").addEventListener("click", () => loadChats());
-    document.getElementById("copyServiceOpenTop").addEventListener("click", () => copyCommandText("aslan service open", "Copied aslan service open"));
-    document.getElementById("copyServiceOpenChats").addEventListener("click", () => copyCommandText("aslan service open", "Copied aslan service open"));
+    const windows = /Win/i.test(navigator.userAgentData?.platform || navigator.platform);
+    const reopen = windows ? String.raw`& "$HOME\Aslan\aslan.exe" service open` : "aslan service open";
+    for (const command of document.querySelectorAll("[data-reopen]")) {
+      command.textContent = reopen;
+      command.nextElementSibling.addEventListener("click", () => copyCommandText(reopen, "Command copied"));
+    }
     document.getElementById("retryAuthTop").addEventListener("click", () => loadAllData());
     document.getElementById("retryAuthChats").addEventListener("click", () => loadAllData());
 

@@ -1254,6 +1254,15 @@ body:has(#pair-confirm-bar:not([hidden])),
   overflow-y: auto;
 }
 
+.event-preview {
+  margin-top: 6px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 130px;
+  overflow-y: auto;
+  user-select: text;
+}
+
 .event-reply {
   margin-top: 6px;
   padding: 6px 8px;

@@ -4710,6 +4710,7 @@ test("popup Activity view supports search + All/Running/Scripts/Connections/Appr
             events: [
               {
                 id: "evt_pending",
+                threadId: "thr_1",
                 scriptId: "scr_approved",
                 scriptName: "Docs Watcher",
                 event: "mention",
@@ -4828,6 +4829,7 @@ test("popup Activity view supports search + All/Running/Scripts/Connections/Appr
   await trigger("filter-activity-approvals", "click");
   const approvalsText = collectText(mockDom.getEl("activity-list"));
   assert.match(approvalsText, /Approve & Send/);
+  assert.match(approvalsText, /Send to Main Chat/);
   assert.match(approvalsText, /Unreviewed Helper/);
   assert.match(approvalsText, /Changelog/);
 
