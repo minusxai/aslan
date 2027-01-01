@@ -25,6 +25,11 @@ const { chromium } = require("playwright"),
       await site.click("#task-choices .tt-copy");
       assert.equal(await site.evaluate(() => window.copied), await site.textContent(".tt-prompt-text"));
       if (["slack", "whatsapp", "meet"].includes(id)) {
+        const trigger = id === "meet" ? "coconut" : "@coconut";
+        const prompt = await site.evaluate(() => window.copied);
+        assert(prompt.includes(trigger) && prompt.includes("notify me") && prompt.includes("Never reply"));
+        assert((await site.innerText(".tt-event-snippet")).includes(trigger));
+        await site.click(".tt-perms-summary");
         assert.match(await site.innerText("#task-choices"), /Watch tab/);
         await site.click(".tt-approve-btn");
         assert(await site.isVisible(".tt-draft-bubble"));
