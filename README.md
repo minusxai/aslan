@@ -49,7 +49,13 @@ Sharing a model does not share past chats. An explicit thread grant lets Chrome 
 
 ## Quick Start
 
-### 1. Install Aslan
+### 1. Add Aslan to Chrome
+
+[Download the Chrome extension](https://github.com/minusxai/aslan/releases/download/v0.1.7/aslan-chrome.zip) and extract it to a folder you can keep. In `chrome://extensions`, enable **Developer mode**, click **Load unpacked** and select the folder containing `manifest.json`. Leave the folder in place.
+
+### 2. Install Aslan
+
+The installer starts Aslan at sign-in and opens the control panel. Use the same Chrome profile where you loaded the extension.
 
 On macOS or Linux (x86-64 or ARM64), run
 
@@ -66,8 +72,7 @@ On 64-bit Intel or AMD Windows PCs, open PowerShell and run
 irm https://minusxai.github.io/aslan/install.ps1 | iex
 ```
 
-The [PowerShell installer](docs/install.ps1) puts Aslan in your home folder. Start it with
-`& "$HOME\Aslan\aslan.exe" service install`. For other commands below,
+The [PowerShell installer](docs/install.ps1) puts Aslan in your home folder. For other commands below,
 replace `aslan` with `& "$HOME\Aslan\aslan.exe"`.
 
 <details>
@@ -80,28 +85,22 @@ git clone https://github.com/minusxai/aslan.git
 cd aslan
 pnpm install --frozen-lockfile
 cargo install --locked --path packages/core/aslan-cli
+aslan service install
 ```
 
 </details>
 
-### 2. Connect Chrome
+### 3. Connect Chrome
 
-Run `aslan init`. Look for a ready `tools_only` provider such as Codex, Claude Code or Ollama.
-If none are ready, [install and start Ollama](https://ollama.com/download), run
-`ollama pull llama3.2` (about 2 GB), then check `aslan providers`.
+Click **Connect Chrome** on the local Aslan page, then **Connect** in the extension popup. If the page opened in a different browser, expand **Troubleshooting** and use **Copy Chrome link**. Paste it in the extension and click **Connect**. The private link works once for five minutes. Chrome exchanges it for a revocable credential. All paired browsers share the Browser Companion permissions.
 
-Run `aslan service install` once to start Aslan now and at sign-in. You can close the terminal after the control panel opens. Use `aslan service open` to reopen it and `aslan service uninstall` to stop Aslan and turn off automatic startup. On Linux this needs a systemd user session. To run in the foreground instead, use `aslan --web` and keep the terminal open.
+Use `aslan service open` to reopen the panel and `aslan service uninstall` to turn off startup. Linux needs a systemd user session for automatic startup. Without one, run `aslan --web` and leave Terminal open.
 
-In `chrome://extensions`, enable Developer mode
-and load `~/Aslan/extension` unpacked (from source, select `apps/extension`).
-In the control panel, click **Copy Chrome link**. Open Aslan on an HTTPS page, paste that link and click **Connect**. Keep the terminal URL private. It signs you into the owner panel.
+Upgrading from 0.1.6? Stop the previous service, install the new extension and pair again. The new extension uses a stable ID. Remove the old copy from Chrome after checking the new connection. Re-register the optional native helper with the new extension ID if you use it.
 
-Only the latest link works, once, for five minutes. Chrome exchanges it for a separate credential that survives restarts. Each manual pairing can be revoked under **Connect Chrome**. All paired browsers use the same Browser Companion permissions. Auto-connect uses its own credential shared by the extension IDs registered with the native helper.
-
-Upgrading from an earlier version? Stop the old daemon (use `aslan service uninstall` if registered), run the installer, run `aslan service install`, reload the unpacked extension and pair again. Re-run `aslan ext install-host --ext-id <id>` if you use the optional native helper.
 Choose **Threads → + New Thread** to chat. See the [Chrome setup guide](https://minusxai.github.io/aslan/#quick-start).
 
-### 3. Optional website integration example
+### 4. Optional website integration example
 
 Run `aslan init` and look for a ready provider. Run `aslan --demo` and leave that terminal open.
 The CLI opens http://127.0.0.1:4310/demo. The single-user demo needs Node.js 22+ on PATH.

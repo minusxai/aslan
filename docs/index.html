@@ -22,15 +22,15 @@
   <link rel="icon" type="image/png" sizes="576x576" href="./aslan.png">
   <link rel="icon" href="./aslan.svg">
   <link rel="stylesheet" href="./theme.css">
-  <link rel="stylesheet" href="./protocol.css?v=guide">
-  <link rel="stylesheet" href="./setup-preview.css?v=win15">
-  <script src="./setup-preview.js?v=16" defer></script>
-  <link rel="stylesheet" href="./chrome-guide.css?v=win15">
-  <script src="./chrome-guide.js?v=16" defer></script>
+  <link rel="stylesheet" href="./protocol.css?v=17">
+  <link rel="stylesheet" href="./setup-preview.css?v=17">
+  <script src="./setup-preview.js?v=17" defer></script>
+  <link rel="stylesheet" href="./chrome-guide.css?v=17">
+  <script src="./chrome-guide.js?v=17" defer></script>
   <link rel="stylesheet" href="./try-tasks.css">
   <script src="./try-tasks.js?v=16" defer></script>
   <script src="./speech.js" defer></script>
-  <script src="./protocol.js?v=16" defer></script>
+  <script src="./protocol.js?v=17" defer></script>
   <script src="./copy.js" defer></script>
 </head>
 <body>
@@ -168,8 +168,8 @@
         <h2>Quick start</h2>
         <div class="steps" role="group" aria-label="Chrome setup steps">
           <button aria-controls="step-0"><b>0</b>Ready?</button>
-          <button aria-controls="step-1"><b>1</b>Install &amp; setup</button>
-          <button aria-controls="step-2"><b>2</b>Chrome</button>
+          <button aria-controls="step-1"><b>1</b>Chrome</button>
+          <button aria-controls="step-2"><b>2</b>Install Aslan</button>
           <button aria-controls="step-3"><b>3</b>Connect</button>
           <button aria-controls="step-4"><b>4</b>Try it</button>
         </div>
@@ -198,49 +198,68 @@
               <p id="hint" class="note"></p>
             </div>
             <div id="step-1" class="step" hidden>
-              <h3>Install and start Aslan</h3>
-              <p>Open <strong data-shell>Terminal</strong>. Paste this command and press <strong>Enter</strong>.</p>
-              <div class="command"><span>Run</span><pre id="install">curl -fsSL https://minusxai.github.io/aslan/install.sh | sh</pre><button data-copy-target="install">Copy</button></div>
-              <p>When you see “Aslan is installed”, run this to start Aslan now and whenever you sign in.</p>
-              <div class="command"><span>Start</span><pre id="bridge">~/.local/bin/aslan service install</pre><button data-copy-target="bridge">Copy</button></div>
-              <p>Once the Aslan page opens, you can close <span data-shell>Terminal</span>. Keep the page open for step 3.</p>
-              <details><summary>How do I reopen Aslan or turn off automatic startup?</summary>
-                <p>Open the Aslan page again</p>
+              <div class="substeps" role="group" aria-label="Chrome extension setup steps">
+                <button type="button" data-substep="0" aria-current="step">1. Download</button>
+                <button type="button" data-substep="1">2. Developer mode</button>
+                <button type="button" data-substep="2">3. Load folder</button>
+              </div>
+              <div data-stage="download">
+                <h3>Add Aslan to Chrome</h3>
+                <p>Download the ZIP file, then unpack it on your computer.</p>
+                <div class="download-action">
+                  <a class="primary download-btn" href="https://github.com/minusxai/aslan/releases/download/v0.1.7/aslan-chrome.zip" download="aslan-chrome.zip">
+                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m-5-4 5 5 5-5M5 20h14"/></svg>
+                    Download Aslan for Chrome
+                  </a>
+                  <span class="download-meta">aslan-chrome.zip · v0.1.7</span>
+                </div>
+                <p id="extract-help"></p>
+                <p class="note">Keep the folder in place. Chrome uses it every time you open Aslan.</p>
+              </div>
+              <div data-stage="developer" hidden>
+                <h3>Turn on Developer mode</h3>
+                <p>Open a new Chrome tab, paste this into the address bar, and press <strong>Enter</strong>.</p>
+                <div class="command"><span>Open</span><pre id="chrome-url">chrome://extensions</pre><button data-copy-target="chrome-url">Copy</button></div>
+                <p>Switch on <strong>Developer mode</strong> in the top-right corner.</p>
+              </div>
+              <div data-stage="load" hidden>
+                <h3>Choose the extension folder</h3>
+                <p>Click <strong>Load unpacked</strong> at the top left of the Extensions page.</p>
+                <p id="folder-help"></p>
+                <p class="note">You’ll see Aslan in your list of extensions.</p>
+              </div>
+            </div>
+            <div id="step-2" class="step" hidden>
+              <h3>Install Aslan</h3>
+              <p>Open <strong data-shell>Terminal</strong>, paste this command, and press <strong>Enter</strong>.</p>
+              <div class="command command-install"><span>Run</span><pre id="install">curl -fsSL https://minusxai.github.io/aslan/install.sh | sh</pre><button data-copy-target="install">Copy</button></div>
+              <p>Aslan opens in your browser and starts automatically each time you sign in. Once the page opens, you can close <span data-shell>Terminal</span>.</p>
+              <p id="systemd-help" class="note" hidden>Automatic startup needs systemd. Without it, run <code>~/.local/bin/aslan --web</code> and leave Terminal open.</p>
+              <details><summary><span>Where’s <span data-shell>Terminal</span>?</span></summary><p id="terminal-help"></p></details>
+              <details><summary>How do I reopen the control panel or turn off automatic startup?</summary>
+                <p>Open the Aslan control panel again</p>
                 <div class="command"><pre id="reopen">~/.local/bin/aslan service open</pre><button data-copy-target="reopen">Copy</button></div>
                 <p>Stop Aslan and turn off automatic startup</p>
                 <div class="command"><pre id="stop-service">~/.local/bin/aslan service uninstall</pre><button data-copy-target="stop-service">Copy</button></div>
               </details>
-              <p id="systemd-help" class="note" hidden>Automatic startup needs systemd. Without it, run <code>~/.local/bin/aslan --web</code> and leave Terminal open.</p>
-              <details><summary><span>Where’s <span data-shell>Terminal</span>?</span></summary><p id="terminal-help"></p></details>
-            </div>
-            <div id="step-2" class="step" hidden>
-              <div data-stage="developer">
-                <h3>Turn on Developer mode</h3>
-                <p>Open a new Chrome tab. Paste this into the address bar and press <strong>Enter</strong>.</p>
-                <div class="command"><span>Open</span><pre id="chrome-url">chrome://extensions</pre><button data-copy-target="chrome-url">Copy</button></div>
-                <p>Turn on <strong>Developer mode</strong> in the top right.</p>
-              </div>
-              <div data-stage="load" hidden>
-                <h3>Click Load unpacked</h3>
-                <p>In the top left of Chrome’s Extensions page, click <strong>Load unpacked</strong>. A window opens so you can choose a folder.</p>
-              </div>
-              <div data-stage="folder" hidden>
-                <h3>Choose the extension folder</h3>
-                <p>In your home folder, open <strong>Aslan</strong>. Select <strong>extension</strong> and confirm. You should see Aslan on Chrome’s Extensions page.</p>
-                <p id="folder-help"></p>
-              </div>
             </div>
             <div id="step-3" class="step" hidden>
-              <div data-stage="copy">
-                <h3>Copy your Chrome link</h3>
-                <p>Return to the page Aslan opened in step 1. Click <strong>Copy Chrome link</strong>.</p>
-                <p>Keep this link private. It works once and expires in five minutes.</p>
-              </div>
-              <div data-stage="paste" hidden>
-                <h3>Paste the link in Aslan</h3>
-                <p>On this tab in Chrome, click the puzzle piece beside the address bar, then <strong>Aslan</strong>.</p>
-                <p>Paste the link and click <strong>Connect</strong>. Look for <strong>WS connected</strong>.</p>
-              </div>
+              <h3>Connect Chrome</h3>
+              <p>Use the Chrome profile where you added Aslan.</p>
+              <ol class="mini-steps">
+                <li><span>On the page Aslan opened, click <strong>Connect Chrome</strong>.</span></li>
+                <li><span>Click <strong>Connect</strong> in the extension popup.</span></li>
+              </ol>
+              <p class="note">The page will say <strong>Chrome connected</strong> when you’re ready.</p>
+              <details id="connect-troubleshoot"><summary>Troubleshooting</summary>
+                <p>Did Aslan open in another browser or miss your extension?</p>
+                <ol class="troubleshoot-steps">
+                  <li>On the Aslan page, open <strong>Troubleshooting</strong> and click <strong>Copy Chrome link</strong>. Keep it private. It works once and expires in 5 minutes.</li>
+                  <li>In Chrome, click the puzzle piece beside the address bar and choose <strong>Aslan</strong>.</li>
+                  <li>Paste the link and click <strong>Connect</strong>.</li>
+                </ol>
+                <button type="button" class="preview-toggle" id="toggle-manual-preview" aria-pressed="false">Preview manual link steps</button>
+              </details>
             </div>
             <div id="step-4" class="step" hidden>
               <div id="task-choices"></div>

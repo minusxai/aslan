@@ -1,5 +1,5 @@
-// Draws the picture beside the first two quick start steps. Nothing here runs a command.
-// The Terminal text mirrors install.sh and the daemon's startup messages: update them together.
+// Draws the picture beside Quick start steps 0 (Ready?) and 2 (Install Aslan). Nothing here runs a command.
+// The Terminal text mirrors install.sh / install.ps1 and the daemon's startup messages: update them together.
 (() => {
   const icons = new URL("./setup-icons/", document.currentScript.src);
   const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
@@ -70,19 +70,15 @@
   function renderInstall(container, os) {
     const mac = os === "mac";
     const windows = os === "windows";
-    const command = (id) => document.getElementById(id).textContent.trim();
-    const install = command("install");
-    const start = command("bridge");
+    const install = document.getElementById("install").textContent.trim();
     const build = mac ? "Darwin-arm64" : "Linux-x86_64";
     // [text, pause before it appears in ms, is a typed command]
     const script = [
-      [install, 500, true],
-      [`Downloading Aslan v0.1.6 for ${windows ? "Windows-x86_64" : build}...`, 450],
-      ["Checking the download...", 900],
-      ["Aslan is installed. To start it, run:", 500],
-      ["  " + start, 0],
-      [start, 1200, true],
-      ["Aslan will start when you sign in.", 900],
+      [install, 450, true],
+      [`Downloading Aslan v0.1.7 for ${windows ? "Windows-x86_64" : build}...`, 450],
+      ["Checking the download...", 850],
+      ["Aslan is installed and set to start when you sign in.", 600],
+      ["Opening the Aslan control panel...", 550],
     ];
 
     const cursor = el("span", "sp-cursor");
@@ -98,17 +94,28 @@
       el("div", "sp-bar", dots, el("span", "sp-title", windows ? "Windows PowerShell" : mac ? "you — -zsh" : "you@computer: ~")),
       el("div", "sp-output", ...lines, last));
     terminal.setAttribute("role", "img");
-    terminal.setAttribute("aria-label", "Example Terminal. The install command downloads and checks Aslan, then says "
-      + "“Aslan is installed”. The second command starts Aslan and opens its page.");
+    terminal.setAttribute("aria-label", "Example " + (windows ? "PowerShell" : "Terminal")
+      + ". The install command downloads and checks Aslan, enables startup at sign-in, and opens the Aslan control panel automatically.");
+
+    const launched = el("div", "sp-launched",
+      el("span", "sp-badge", "A"),
+      el("span", "sp-launched-copy", el("b", "", "Aslan control panel opened"), el("small", "", "127.0.0.1:4311 · Starts at sign-in")),
+      el("span", "sp-live", el("i", ""), "Ready"));
+
     const replay = el("button", "sp-replay", "↺ Replay");
     replay.type = "button";
-    const root = el("div", "setup-preview sp-install", terminal, replay);
+    const foot = el("div", "sp-foot",
+      el("span", "sp-caption", "One command installs, starts at login, and opens Chrome."),
+      replay);
+
+    const root = el("div", "setup-preview sp-install", terminal, launched, foot);
     container.replaceChildren(root);
 
     const wait = (task, delay) => timers.set(container, setTimeout(() => { if (root.isConnected) task(); }, delay));
     function finish() {
       last.append(cursor);
       cursor.classList.add("sp-idle");
+      launched.classList.add("sp-launched-on");
       replay.classList.toggle("sp-shown", !reducedMotion.matches);
     }
     // Every line keeps its space from the start, so the window never changes size.
@@ -118,8 +125,8 @@
       typed.textContent = text.slice(0, count);
       lines[index].querySelector(".sp-rest").textContent = text.slice(count);
       typed.after(cursor);
-      if (count < text.length) wait(() => type(index, count + 1), 28);
-      else wait(() => show(index + 1), 300);
+      if (count < text.length) wait(() => type(index, count + 1), 24);
+      else wait(() => show(index + 1), 280);
     }
     function show(index) {
       if (index === script.length) return finish();
@@ -142,6 +149,7 @@
     }
     function play() {
       replay.classList.remove("sp-shown");
+      launched.classList.remove("sp-launched-on");
       cursor.className = "sp-cursor";
       script.forEach(([text, , typed], i) => {
         lines[i].classList.add("sp-hidden");

@@ -8,7 +8,23 @@ os.value = /Android|iPhone|iPad|CrOS/.test(navigator.userAgent) || (/mac/i.test(
   ? "" : /^Win/i.test(platform) ? "windows" : /mac/i.test(platform) ? "mac" : /Linux/.test(platform) ? "linux" : "";
 
 const unixInstall = byId("install").textContent;
+const stages = [
+  ["ready"], ["download", "developer", "load"], ["install"], ["connect"], ["try"]
+];
+const buttons = document.querySelectorAll(".steps button");
+const substeps = document.querySelectorAll("[data-substep]");
+const troubleshoot = byId("connect-troubleshoot");
+const manualToggle = byId("toggle-manual-preview");
+let current = 0;
+let part = 0;
+let manualPreview = false;
 
+function setManualPreview(active) {
+  manualPreview = Boolean(active);
+  if (!manualToggle) return;
+  manualToggle.setAttribute("aria-pressed", String(manualPreview));
+  manualToggle.textContent = manualPreview ? "Back to automatic connect preview" : "Preview manual link steps";
+}
 
 function updateSetup() {
   const mac = os.value === "mac";
@@ -17,14 +33,15 @@ function updateSetup() {
   document.querySelectorAll("[data-shell]").forEach(label => label.textContent = windows ? "PowerShell" : "Terminal");
   byId("install").textContent = windows ? "irm https://minusxai.github.io/aslan/install.ps1 | iex" : unixInstall;
   const executable = windows ? String.raw`& "$HOME\Aslan\aslan.exe"` : "~/.local/bin/aslan";
-  byId("bridge").textContent = executable + " service install";
   byId("reopen").textContent = executable + " service open";
   byId("stop-service").textContent = executable + " service uninstall";
   byId("systemd-help").hidden = os.value !== "linux";
   ai.hidden = byId("checks").hidden = byId("next").hidden = !supported;
   byId("try-demo").hidden = supported;
   const selected = [...ai.querySelectorAll("input:checked")].map(input => input.value);
-  if (current < 2) renderSetupPreview(byId("diagram"), stages[current][0], os.value, supported ? selected : []);
+  if (current === 0 || current === 2) {
+    renderSetupPreview(byId("diagram"), stages[current][0], os.value, supported ? selected : []);
+  }
   const hints = [];
   if (selected.includes("Codex")) hints.push(mac ? "Aslan can find the Codex app on your Mac." : windows ? "Sign in to Codex in PowerShell." : "Sign in to Codex in Terminal.");
   if (selected.includes("Claude Code")) hints.push("Claude Desktop also needs Claude Code.");
@@ -40,23 +57,26 @@ function updateSetup() {
     !selected.length ? "Choose at least one AI tool you use on this computer." :
     hints.join(" ") || "Aslan finds supported AI tools automatically.";
   byId("terminal-help").textContent = windows ? "Open Start, type “PowerShell” and press Enter." : mac ? "Press Command + Space, type “Terminal” and press Return." : "Search your apps for “Terminal”.";
+  byId("extract-help").textContent = windows ?
+    "Right-click aslan-chrome.zip and choose Extract All. Save the aslan-chrome folder in Documents." : mac ?
+    "Double-click aslan-chrome.zip in Downloads. Move the aslan-chrome folder to Documents." :
+    "Extract aslan-chrome.zip into a folder called aslan-chrome in Documents.";
+  byId("folder-help").textContent = "Open Documents, select the aslan-chrome folder and click " + (windows ? "Select Folder." : mac ? "Select." : "Open.");
   const ready = supported && selected.length > 0 && byId("chrome-ready").checked && byId("signed").checked;
   byId("next").disabled = current === 0 && !ready;
-  buttons.forEach((button, index) => { button.disabled = index > 0 && !ready; });
+  buttons.forEach((button, index) => {
+    button.disabled = index > 0 && !ready;
+    button.dataset.done = String(ready && index < current);
+  });
 }
 ai.onchange = () => { byId("signed").checked = false; updateSetup(); };
 os.onchange = updateSetup;
 byId("checks").onchange = updateSetup;
 
-const stages = [
-  ["ready"], ["install"], ["developer", "load", "folder"], ["copy", "paste"], ["try"]
-];
-const buttons = document.querySelectorAll(".steps button");
-let current = 0;
-let part = 0;
 function selectStep(index, position = 0) {
   current = index;
   part = position;
+  setManualPreview(false);
   const stage = stages[index][part];
   const preview = byId("diagram");
   preview.replaceChildren();
@@ -65,21 +85,44 @@ function selectStep(index, position = 0) {
     if (i === index) button.setAttribute("aria-current", "step");
     else button.removeAttribute("aria-current");
   });
+  substeps.forEach((button) => {
+    const subIndex = Number(button.dataset.substep);
+    if (index === 1 && subIndex === part) button.setAttribute("aria-current", "step");
+    else button.removeAttribute("aria-current");
+    button.dataset.done = String(index === 1 && subIndex < part);
+  });
   document.querySelectorAll("[data-stage]").forEach(el => el.hidden = el.dataset.stage !== stage);
   byId("back").disabled = index === 0;
   byId("next").textContent = stage === "try" ? "Start over" : "Next →";
   byId("progress").textContent = stages[index].length > 1 ? (part + 1) + " of " + stages[index].length : "";
-  byId("folder-help").textContent = os.value === "windows" ?
-    String.raw`In the folder window, press Alt+D, type %USERPROFILE%\Aslan and press Enter. Select extension and click Select Folder.` : os.value === "mac" ?
-    "On a Mac, press ⌘ Shift H to open your home folder." : "Choose Home in the sidebar to find Aslan.";
   updateSetup();
-  if (index === 2 || index === 3) renderChromeGuide(preview, stage, os.value);
+  if (index === 1 || index === 3) renderChromeGuide(preview, stage, os.value || "mac");
   if (stage === "try") {
     byId("task-choices").replaceChildren();
     renderTryTasks(byId("task-choices"), preview);
   }
 }
+
 buttons.forEach((button, i) => button.onclick = () => selectStep(i));
+substeps.forEach((button) => {
+  button.onclick = () => selectStep(1, Number(button.dataset.substep));
+});
+if (manualToggle) {
+  manualToggle.onclick = () => {
+    if (current !== 3) return;
+    setManualPreview(!manualPreview);
+    renderChromeGuide(byId("diagram"), manualPreview ? "manual" : "connect", os.value || "mac");
+  };
+}
+if (troubleshoot) {
+  troubleshoot.addEventListener("toggle", () => {
+    if (!troubleshoot.open && manualPreview && current === 3) {
+      setManualPreview(false);
+      renderChromeGuide(byId("diagram"), "connect", os.value || "mac");
+    }
+  });
+}
+
 byId("next").onclick = () => part + 1 < stages[current].length
   ? selectStep(current, part + 1) : selectStep((current + 1) % stages.length);
 byId("back").onclick = () => part ? selectStep(current, part - 1)

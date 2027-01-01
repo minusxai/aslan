@@ -48,6 +48,8 @@ const state = {
   busyEvents: new Set(),
   busyScripts: new Set(),
   connectOpen: false,
+  pendingPair: null,
+  pairBusy: false,
   currentTab: null,
   recipeWatch: null,
   recipeBusy: false,
@@ -64,6 +66,13 @@ const dom = {
   statusLabel: document.getElementById("status-label"),
   btnSync: document.getElementById("btn-sync"),
   btnToggleConnect: document.getElementById("btn-toggle-connect"),
+
+  pairConfirmBar: document.getElementById("pair-confirm-bar"),
+  pairConfirmOrigin: document.getElementById("pair-confirm-origin"),
+  pairConfirmWarning: document.getElementById("pair-confirm-warning"),
+  pairConfirmFeedback: document.getElementById("pair-confirm-feedback"),
+  btnPairCancel: document.getElementById("btn-pair-cancel"),
+  btnPairConnect: document.getElementById("btn-pair-connect"),
 
   connectBar: document.getElementById("connect-bar"),
   connectForm: document.getElementById("connect-form"),
@@ -398,6 +407,58 @@ function setConnectFeedback(text, kind = "") {
   dom.connectFeedback.hidden = false;
   dom.connectFeedback.textContent = text;
   dom.connectFeedback.className = `inline-feedback${kind ? ` is-${kind}` : ""}`;
+}
+
+function setPairConfirmFeedback(text, kind = "") {
+  if (!dom.pairConfirmFeedback) return;
+  if (!text) {
+    dom.pairConfirmFeedback.hidden = true;
+    dom.pairConfirmFeedback.textContent = "";
+    dom.pairConfirmFeedback.className = "inline-feedback";
+    return;
+  }
+  dom.pairConfirmFeedback.hidden = false;
+  dom.pairConfirmFeedback.textContent = text;
+  dom.pairConfirmFeedback.className = `inline-feedback${kind ? ` is-${kind}` : ""}`;
+}
+
+function renderPendingPair() {
+  if (!dom.pairConfirmBar) return;
+  const pending = state.pendingPair;
+  if (!pending || !pending.id) {
+    dom.pairConfirmBar.hidden = true;
+    setPairConfirmFeedback("");
+    return;
+  }
+  dom.pairConfirmBar.hidden = false;
+  dom.pairConfirmOrigin.textContent = pending.baseUrl || "";
+  if (pending.alreadyConnected) {
+    dom.pairConfirmWarning.hidden = false;
+    dom.pairConfirmWarning.textContent =
+      pending.currentBaseUrl && pending.currentBaseUrl !== pending.baseUrl
+        ? `Currently connected to ${pending.currentBaseUrl}. Connecting will replace that connection.`
+        : `Already connected to ${pending.baseUrl}. Connecting will replace the current session.`;
+  } else {
+    dom.pairConfirmWarning.hidden = true;
+    dom.pairConfirmWarning.textContent = "";
+  }
+  const busy = state.pairBusy || Boolean(pending.confirming);
+  dom.btnPairConnect.disabled = busy;
+  dom.btnPairConnect.textContent = busy ? "Connecting…" : "Connect";
+  dom.btnPairCancel.disabled = false;
+}
+
+async function refreshPendingPair() {
+  try {
+    const res = await sendBgMessage({ type: "pair:get" });
+    state.pendingPair = res?.ok && res.pending ? res.pending : null;
+  } catch {
+    state.pendingPair = null;
+  }
+  renderPendingPair();
+  if (state.pendingPair) {
+    setConnectBarOpen(false);
+  }
 }
 
 async function showPermissions() {
@@ -1345,7 +1406,7 @@ async function refreshAllData({ silent = false } = {}) {
     state.events = [];
     state.recipeWatch = null;
     setRecipeFeedback("");
-    if (!silent || status?.reconnectRequired) {
+    if (!state.pendingPair && (!silent || status?.reconnectRequired)) {
       setConnectBarOpen(true);
     }
     if (status?.reconnectNotice) {
@@ -1540,6 +1601,65 @@ function applyDisconnectedNotice(message) {
   renderEvents();
   renderRecipeBar();
 }
+
+dom.btnPairConnect.addEventListener("click", async () => {
+  const pending = state.pendingPair;
+  if (!pending || !pending.id || state.pairBusy) return;
+  state.pairBusy = true;
+  renderPendingPair();
+  setPairConfirmFeedback("Connecting…");
+  try {
+    const res = await sendBgMessage({ type: "pair:confirm", id: pending.id });
+    if (!res?.ok) {
+      const errMsg = redactTokenText(res?.error || "Failed to connect.");
+      state.pendingPair = null;
+      renderPendingPair();
+      setConnectFeedback(errMsg, "error");
+      setConnectBarOpen(true);
+      return;
+    }
+    state.pendingPair = null;
+    state.status = res;
+    renderPendingPair();
+    const bridgeLabel = res.overview?.bridgeName || "Aslan";
+    setConnectFeedback(`Connected to ${bridgeLabel}.`, "ok");
+    await refreshAllData({ silent: true });
+    setConnectBarOpen(false);
+    setTimeout(() => {
+      if (state.status?.connected && state.status?.reachable) {
+        setConnectFeedback("");
+      }
+    }, 900);
+  } catch (err) {
+    state.pendingPair = null;
+    renderPendingPair();
+    setConnectFeedback(redactTokenText(err?.message || err), "error");
+    setConnectBarOpen(true);
+  } finally {
+    state.pairBusy = false;
+    renderPendingPair();
+  }
+});
+
+dom.btnPairCancel.addEventListener("click", async () => {
+  const pending = state.pendingPair;
+  const wasFallbackWindow = Boolean(pending?.isFallbackWindow);
+  state.pendingPair = null;
+  state.pairBusy = false;
+  renderPendingPair();
+  try {
+    await sendBgMessage({ type: "pair:cancel", id: pending?.id || "" });
+  } catch {
+    // Best-effort cancel.
+  }
+  if (wasFallbackWindow && typeof window !== "undefined" && typeof window.close === "function") {
+    window.close();
+    return;
+  }
+  if (!state.status?.connected) {
+    setConnectBarOpen(true);
+  }
+});
 
 dom.connectForm.addEventListener("submit", async (ev) => {
   ev.preventDefault();
@@ -2170,15 +2290,22 @@ if (chrome?.runtime?.onMessage) {
       }
     } else if (msg.type === "aslan:authRevoked") {
       applyDisconnectedNotice(redactTokenText(msg.message || REVOKED_RECONNECT_TEXT));
+    } else if (msg.type === "aslan:pairPending") {
+      refreshPendingPair().catch(() => {});
+    } else if (msg.type === "aslan:pairCleared") {
+      state.pendingPair = null;
+      state.pairBusy = false;
+      renderPendingPair();
     }
     return false;
   });
 }
 
 loadPersistedUiState()
+  .then(() => refreshPendingPair())
   .then(() => refreshAllData({ silent: false }))
   .then(async () => {
-    if (state.status?.connected && state.status?.reachable) {
+    if (state.pendingPair || (state.status?.connected && state.status?.reachable)) {
       setConnectBarOpen(false);
     }
     await reconcileRestoredRunningTurn();

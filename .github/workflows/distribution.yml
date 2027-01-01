@@ -36,12 +36,11 @@ jobs:
           RUNNER_ENVIRONMENT: ${{ runner.environment }}
       - run: node packages/scripts/test-demo.mjs packages/core/target/release/aslan
       - run: node packages/scripts/test-native-threads.mjs packages/core/target/release/aslan
-      - name: Package CLI and unpacked extension
+      - name: Package CLI
         run: |
-          mkdir -p bundle/extension
+          mkdir -p bundle
           cp packages/core/target/release/aslan LICENSE bundle/
-          cp -R apps/extension/{*.js,*.html,*.css,manifest.json,lib,icons} bundle/extension/
-          tar -czf "aslan-$(uname -s)-$(uname -m).tar.gz" -C bundle aslan extension LICENSE
+          tar -czf "aslan-$(uname -s)-$(uname -m).tar.gz" -C bundle aslan LICENSE
       - uses: actions/upload-artifact@v4
         with:
           name: aslan-${{ matrix.os }}

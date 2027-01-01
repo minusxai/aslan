@@ -490,6 +490,27 @@
       color: var(--fg-dim);
       font-size: 13px;
     }
+    #chromeSetup .panel-title-group { flex: 1 1 240px; gap: 4px; }
+    #chromeHeading { font-size: 17px; }
+    #chromeHeading::before {
+      content: ""; width: 9px; height: 9px; border-radius: 50%;
+      background: var(--fg-dim); margin: 0 5px;
+    }
+    #chromeSetup[data-state="ready"] #chromeHeading::before,
+    #chromeSetup[data-state="waiting"] #chromeHeading::before {
+      background: var(--accent); box-shadow: 0 0 0 4px var(--accent-soft);
+    }
+    #chromeSetup[data-state="connected"] #chromeHeading::before {
+      background: var(--ok); box-shadow: 0 0 0 4px var(--ok-soft);
+    }
+    #connectChrome { padding: 10px 18px; font-size: 14px; }
+    #chromeHelp { border-top: 1px solid var(--border); padding-top: 12px; }
+    #chromeHelp summary { cursor: pointer; color: var(--fg-dim); font-size: 13px; }
+    #chromeHelp summary:hover { color: var(--fg); }
+    #chromeHelp p, #chromeFeedback { margin: 10px 0; }
+    #manualChromeLink { width: 100%; }
+    #chromeDevices:not(:empty) { margin: 16px 0 8px; }
+    @media (max-width: 540px) { #connectChrome { width: 100%; } }
     [hidden] { display: none !important; }
   </style>
 </head>
@@ -502,7 +523,7 @@
         <span id="meta" class="header-meta"><span class="status-dot"></span><span>Connecting…</span></span>
       </div>
       <div class="actions">
-        <button id="pairToggleBtn" class="primary">+ Pair Consumer</button>
+        <button id="pairToggleBtn">+ Connect web app</button>
         <button id="pauseAllBtn">Pause Remote</button>
         <button id="refreshBtn">Refresh</button>
       </div>
@@ -510,18 +531,24 @@
   </header>
 
   <main>
-    <section class="panel" aria-labelledby="chromeHeading">
+    <section id="chromeSetup" class="panel" aria-labelledby="chromeHeading">
       <div class="panel-head">
-        <div class="panel-title-group">
-          <h2 id="chromeHeading">Connect Chrome</h2>
-          <span class="sub">Paste the link into the Aslan extension and click Connect. It works once for 5 minutes. Only the newest link works.</span>
+        <div class="panel-title-group" role="status">
+          <h2 id="chromeHeading">Looking for Aslan in Chrome…</h2>
+          <span class="sub" id="chromeHint">Checking this browser profile.</span>
         </div>
-        <button id="copyChrome" class="primary">Copy Chrome link</button>
+        <button id="connectChrome" class="primary" hidden>Connect Chrome</button>
       </div>
-      <div id="chromeFeedback" class="sub" role="status" hidden></div>
-      <input id="manualChromeLink" type="text" aria-label="One-time Chrome link" readonly hidden>
+      <details id="chromeHelp">
+        <summary>Troubleshooting</summary>
+        <p class="sub">Open this page in the Chrome profile where you installed Aslan. If you just added the extension, reload this page.</p>
+        <p class="sub">Using another browser? Copy a private link, open Aslan in Chrome, paste it and click Connect. Only the newest link works, once, for five minutes.</p>
+        <button id="copyChrome">Copy Chrome link</button>
+        <div id="chromeFeedback" class="sub" role="status" hidden></div>
+        <input id="manualChromeLink" type="text" aria-label="One-time Chrome link" readonly hidden>
+      </details>
       <div id="chromeDevices" class="list"></div>
-      <span class="sub">All paired browsers share the permissions under Aslan Browser Companion. Revoke a browser here to end its access.</span>
+      <span class="sub" id="chromePermissions" hidden>Paired browsers share the Aslan Browser Companion permissions. Revoke a browser to end its access.</span>
     </section>
 
     <!-- Quick Pair Consumer Drawer (hidden until clicked) -->
@@ -684,7 +711,7 @@
       };
 
       if (!activeGrants.length) {
-        activeBox.append(el("div", { class: "empty" }, "No active connections yet. Click \"+ Pair Consumer\" to connect a web app."));
+        activeBox.append(el("div", { class: "empty" }, "No active connections yet. Connect Chrome above or choose “+ Connect web app”."));
       }
 
       for (const g of activeGrants) {
@@ -1071,8 +1098,72 @@
     const copyChrome = document.getElementById("copyChrome");
     const chromeFeedback = document.getElementById("chromeFeedback");
     const manualChromeLink = document.getElementById("manualChromeLink");
-    let expiration;
+    const setup = document.getElementById("chromeSetup");
+    const connect = document.getElementById("connectChrome");
+    const extensionId = "eokfaljfljfblmhdjnoonhfcjnfhknlh";
+    let expiration, sending = false, waitingUntil = 0, probing = false;
+    function chromeState(state, title, hint, action) {
+      setup.dataset.state = state;
+      document.getElementById("chromeHeading").textContent = title;
+      document.getElementById("chromeHint").textContent = hint;
+      connect.hidden = !action;
+      connect.textContent = action || "";
+      connect.disabled = sending;
+    }
+    async function extensionMessage(message) {
+      if (!window.chrome?.runtime?.sendMessage) throw new Error();
+      let timer;
+      try {
+        const answer = await Promise.race([
+          window.chrome.runtime.sendMessage(extensionId, message),
+          new Promise((_, reject) => { timer = setTimeout(reject, 5000); })
+        ]);
+        if (!answer?.ok) throw new Error();
+        return answer;
+      } finally { clearTimeout(timer); }
+    }
+    async function detectChrome() {
+      if (probing || sending || document.hidden) return;
+      probing = true;
+      try {
+        const reply = await extensionMessage({type:"aslan:detect"});
+        if (sending) return;
+        if (reply.connected) {
+          waitingUntil = 0;
+          chromeState("connected", "Chrome connected", "Open Aslan in Chrome to start a conversation.");
+        } else if (!reply.pending || waitingUntil <= Date.now()) {
+          waitingUntil = 0;
+          chromeState("ready", "Aslan detected in Chrome", "Connect this Chrome profile to Aslan on your computer.", "Connect Chrome");
+        }
+      } catch {
+        if (!sending) chromeState("missing", "Aslan not detected", "Open this page in Chrome with the Aslan extension enabled.", "Check again");
+      } finally { probing = false; }
+    }
+    connect.addEventListener("click", async () => {
+      if (setup.dataset.state === "missing") return detectChrome();
+      if (sending || copyChrome.disabled) return;
+      sending = copyChrome.disabled = connect.disabled = true;
+      manualChromeLink.value = "";
+      manualChromeLink.hidden = chromeFeedback.hidden = true;
+      try {
+        const result = await api("/api/control/chrome-link", "POST");
+        if (!result.ok || !result.url) throw new Error();
+        await extensionMessage({type:"aslan:pair", link:result.url});
+        waitingUntil = Date.now() + 300000;
+        chromeState("waiting", "Confirm in Chrome", "Click Connect in the Aslan popup. If you closed it, try again.", "Try again");
+      } catch {
+        waitingUntil = 0;
+        chromeState("ready", "Chrome couldn’t connect", "Try again or use the private link under Troubleshooting.", "Connect Chrome");
+      } finally {
+        sending = copyChrome.disabled = connect.disabled = false;
+      }
+    });
+    detectChrome();
+    window.addEventListener("focus", detectChrome);
+    document.addEventListener("visibilitychange", detectChrome);
+    setInterval(() => { if (waitingUntil) detectChrome(); }, 1200);
     copyChrome.addEventListener("click", async () => {
+      waitingUntil = 0;
       copyChrome.disabled = true;
       clearTimeout(expiration);
       manualChromeLink.hidden = true;
@@ -1096,13 +1187,14 @@
           chromeFeedback.hidden = true;
         }, 300000);
       } catch {
-        chromeFeedback.textContent = "Could not create a link. Run aslan --web to reopen the control panel.";
+        chromeFeedback.textContent = "Could not create a link. Run aslan service open to reopen the control panel.";
       } finally {
         copyChrome.disabled = false;
       }
     });
 
     function renderChromeDevices(devices) {
+      document.getElementById("chromePermissions").hidden = !devices.length;
       const list = document.getElementById("chromeDevices");
       if (list.dataset.ids === JSON.stringify(devices)) return;
       list.dataset.ids = JSON.stringify(devices);
@@ -1229,6 +1321,7 @@
     loadExistingThreads();
     // Auto-refresh only when not editing a policy drawer so checkboxes never reset mid-edit.
     setInterval(() => {
+      if (!waitingUntil && setup.dataset.state !== "ready") detectChrome();
       if (!openEditorId) loadOverview();
     }, 6000);
   </script>

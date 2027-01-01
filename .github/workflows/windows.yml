@@ -48,7 +48,11 @@ jobs:
           New-Item -ItemType Directory -Path bundle/extension -Force
           Copy-Item packages/core/target/release/aslan.exe, LICENSE bundle/
           Copy-Item apps/extension/*.js, apps/extension/*.html, apps/extension/*.css, apps/extension/manifest.json, apps/extension/lib, apps/extension/icons bundle/extension -Recurse
-          Compress-Archive -Path bundle/* -DestinationPath aslan-Windows-x86_64.zip
+          Compress-Archive -Path bundle/aslan.exe,bundle/LICENSE -DestinationPath aslan-Windows-x86_64.zip
+          Compress-Archive -Path bundle/extension/* -DestinationPath aslan-chrome.zip
+          Remove-Item -Recurse -Force bundle/extension
+          Expand-Archive aslan-chrome.zip -DestinationPath bundle/extension
+          if (!(Test-Path bundle/extension/manifest.json)) { throw "Missing extension manifest" }
       - name: Pair the packaged Chrome extension with the Windows CLI
         shell: pwsh
         run: |
@@ -61,5 +65,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: aslan-windows-latest
-          path: aslan-Windows-x86_64.zip
+          path: |
+            aslan-Windows-x86_64.zip
+            aslan-chrome.zip
           if-no-files-found: error

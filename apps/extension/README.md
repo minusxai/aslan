@@ -8,15 +8,13 @@ Read the [extension privacy notice](../../docs/privacy.html). Your local agent m
 
 ## Install Unpacked in Chrome
 
-The extension is not yet listed on the Chrome Web Store, so load it directly from this directory:
+1. [Download Aslan for Chrome](https://github.com/minusxai/aslan/releases/download/v0.1.7/aslan-chrome.zip) and extract the ZIP into a folder you can keep.
+2. Open `chrome://extensions`, enable **Developer mode** and click **Load unpacked**. Select the extracted folder or `apps/extension` in a source checkout. The manifest public key sets the extension ID to `eokfaljfljfblmhdjnoonhfcjnfhknlh`.
+3. Follow the [installation guide](https://minusxai.github.io/aslan/#quick-start) to start Aslan. For source builds, run `aslan service install`. Use `aslan service open` to reopen the control panel or `aslan service uninstall` to disable startup.
+4. In the local control panel (`http://127.0.0.1:<port>/`), Aslan detects the extension automatically over `externally_connectable` (`http://127.0.0.1/*` only). Click **Connect Chrome** to open the Aslan confirmation popup (or a fallback extension window), verify the local loopback origin, and click **Connect** (or **Cancel**).
+5. **Manual fallback:** In the control panel, open **Troubleshooting** and click **Copy Chrome link** (single-use, valid for 5 minutes), then open the Aslan extension popup on any page, paste the copied Chrome pairing link and click **Connect**.
 
-1. Run `aslan init` and look for a ready provider. If needed, [install and start Ollama](https://ollama.com/download), run `ollama pull llama3.2` (about 2 GB), then check `aslan providers`.
-2. Run `aslan service install` to start Aslan at sign-in and open the control panel. Use `aslan service open` to reopen it or `aslan service uninstall` to disable startup. For a foreground session, run `aslan --web` and keep the terminal open and the printed URL private.
-3. Open `chrome://extensions`, turn on **Developer mode** and click **Load unpacked**. Select `~/Aslan/extension` for the one-line install or `apps/extension` in a source checkout.
-4. In the control panel, click **Copy Chrome link** (single-use, valid for 5 minutes).
-5. On an HTTPS page, open the Aslan extension popup, paste the copied Chrome pairing link and click **Connect**.
-
-Manual pairing exchanges the one-time `pair_` link over loopback (`POST /api/ext/pair`, no redirects) for a Chrome-scoped `chrome_` credential. Old control panel tokens are rejected, and any legacy unprefixed token from an earlier version is cleared automatically on upgrade so you can reconnect with **Copy Chrome link**. Clicking **Disconnect** revokes the `chrome_` credential (`POST /api/ext/disconnect`, best-effort if offline) and clears local extension state.
+Both one-click confirmation and manual pairing exchange the one-time `pair_` link over loopback (`POST /api/ext/pair`, no redirects) for a Chrome-scoped `chrome_` credential. The one-time `pair_` token is kept only in memory until you click **Connect** or **Cancel** (never persisted to storage or URLs), and only top-level `http://127.0.0.1` control panel pages at `/` with a same-origin link are accepted; existing connections are never silently overwritten. Old control panel tokens are rejected, and any legacy unprefixed token from an earlier version is cleared automatically on upgrade so you can reconnect with **Connect Chrome** or **Copy Chrome link**. Clicking **Disconnect** revokes the `chrome_` credential (`POST /api/ext/disconnect`, best-effort if offline) and clears local extension state.
 
 For optional automatic connection, copy the extension ID from Chrome, run
 `aslan ext install-host --ext-id <extension-id>` and reload the extension. Native Messaging supplies a `chrome_` credential directly without manual pairing.

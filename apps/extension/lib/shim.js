@@ -293,6 +293,132 @@ export function parseConnectionInput(raw, defaultBaseUrl = DEFAULT_BASE_URL) {
 }
 
 /**
+ * Validate an external web page sender (`chrome.runtime.onMessageExternal`) for
+ * automatic Aslan control-panel detection and pairing confirmation.
+ *
+ * Accepts ONLY a top-level browser tab document (`frameId === 0`) on exact IPv4
+ * loopback HTTP (`http://127.0.0.1` with any port, no embedded credentials) at
+ * exact path `/`. Rejects extensions, iframes, workers, non-loopback hosts,
+ * `localhost`/`[::1]`, `https://`, and non-root paths.
+ *
+ * @param {any} sender
+ * @returns {{ ok: true, origin: string, tabId: number, windowId?: number } | { ok: false, error: string }}
+ */
+export function validateExternalPanelSender(sender) {
+  if (!sender || typeof sender !== "object") {
+    return { ok: false, error: "unauthorized_sender" };
+  }
+  if (sender.id) {
+    return { ok: false, error: "unauthorized_sender" };
+  }
+  if (sender.frameId !== 0) {
+    return { ok: false, error: "unauthorized_sender" };
+  }
+  if (!sender.tab || typeof sender.tab !== "object" || !Number.isInteger(sender.tab.id) || sender.tab.id < 0) {
+    return { ok: false, error: "unauthorized_sender" };
+  }
+  if (typeof sender.url !== "string" || !sender.url.trim()) {
+    return { ok: false, error: "unauthorized_sender" };
+  }
+
+  let parsed;
+  try {
+    parsed = new URL(sender.url);
+  } catch {
+    return { ok: false, error: "unauthorized_sender" };
+  }
+  if (
+    parsed.protocol !== "http:" ||
+    parsed.hostname !== "127.0.0.1" ||
+    parsed.username ||
+    parsed.password ||
+    parsed.pathname !== "/"
+  ) {
+    return { ok: false, error: "unauthorized_sender" };
+  }
+  if (sender.origin !== undefined && sender.origin !== parsed.origin) {
+    return { ok: false, error: "unauthorized_sender" };
+  }
+  if (typeof sender.tab.url === "string" && sender.tab.url.length > 0) {
+    let tabParsed;
+    try {
+      tabParsed = new URL(sender.tab.url);
+    } catch {
+      return { ok: false, error: "unauthorized_sender" };
+    }
+    if (
+      tabParsed.protocol !== "http:" ||
+      tabParsed.hostname !== "127.0.0.1" ||
+      tabParsed.username ||
+      tabParsed.password ||
+      tabParsed.origin !== parsed.origin ||
+      tabParsed.pathname !== "/"
+    ) {
+      return { ok: false, error: "unauthorized_sender" };
+    }
+  }
+
+  return {
+    ok: true,
+    origin: parsed.origin,
+    tabId: sender.tab.id,
+    ...(Number.isInteger(sender.tab.windowId) ? { windowId: sender.tab.windowId } : {}),
+  };
+}
+
+/**
+ * Validate a full one-time Chrome pairing link sent from the local control panel
+ * via `aslan:pair`. Requires an explicit full `http://127.0.0.1` URL at `/` with
+ * the exact same origin as the verified sender and a single valid `pair_` token.
+ *
+ * @param {unknown} rawLink
+ * @param {string} senderOrigin
+ * @returns {{ ok: true, baseUrl: string, token: string } | { ok: false, error: string }}
+ */
+export function validateExternalPairingLink(rawLink, senderOrigin) {
+  if (typeof rawLink !== "string" || !rawLink.trim()) {
+    return { ok: false, error: "invalid_pairing_link" };
+  }
+  if (typeof senderOrigin !== "string" || !senderOrigin) {
+    return { ok: false, error: "unauthorized_sender" };
+  }
+
+  const trimmed = rawLink.trim();
+  const rawPathMatch = /^http:\/\/[^/?#]+(\/[^?#]*)?/i.exec(trimmed);
+  if (!rawPathMatch || rawPathMatch[1] !== "/") {
+    return { ok: false, error: "invalid_pairing_link" };
+  }
+
+  let parsed;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return { ok: false, error: "invalid_pairing_link" };
+  }
+  if (
+    parsed.protocol !== "http:" ||
+    parsed.hostname !== "127.0.0.1" ||
+    parsed.username ||
+    parsed.password ||
+    parsed.origin !== senderOrigin ||
+    parsed.pathname !== "/"
+  ) {
+    return { ok: false, error: "invalid_pairing_link" };
+  }
+
+  const tokens = parsed.searchParams.getAll("token");
+  if (tokens.length !== 1) {
+    return { ok: false, error: "invalid_pairing_link" };
+  }
+
+  const checked = validateManualPairingInput(parsed.origin, tokens[0]);
+  if (!checked.ok) {
+    return { ok: false, error: "invalid_pairing_link" };
+  }
+  return checked;
+}
+
+/**
  * Split newline- or comma-separated Chrome match patterns into a clean deduplicated array.
  *
  * @param {string | string[]} raw

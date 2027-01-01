@@ -24,6 +24,8 @@ import {
   parseConnectionInput,
   parseScriptDirectives,
   redactTokenText,
+  validateExternalPairingLink,
+  validateExternalPanelSender,
   validateLoopbackWsUrl,
   validateManualPairingInput,
 } from "./lib/shim.js";
@@ -41,6 +43,7 @@ const MAX_PIPE_RECENT_MESSAGES = 15;
 const OFFSCREEN_URL = "offscreen.html";
 const RPC_ERR_STALE_GENERATION = -32006;
 const DISCONNECT_TIMEOUT_MS = 3000;
+const PAIR_REQUEST_TTL_MS = 5 * 60 * 1000;
 
 const LEGACY_TOKEN_CLEARED_NOTICE =
   "Previous control panel token was cleared for security. Run aslan --web, open the control panel, and click Copy Chrome link to reconnect (single-use, valid for 5 minutes).";
@@ -155,6 +158,13 @@ let syncInFlight = null;
 let cachedOverview = null;
 let cachedPendingCount = 0;
 let offscreenCreateInFlight = null;
+let connectionEpoch = 0;
+let pairOpenInFlight = false;
+/**
+ * Ephemeral in-memory pending pairing confirmation from the local control panel.
+ * Never persisted to chrome.storage or placed in URLs.
+ */
+let pendingPair = null;
 /** @type {AslanRpcClient | null} */
 let rpcClient = null;
 let rpcClientKey = "";
@@ -362,6 +372,7 @@ async function sanitizeStoredCredentials() {
     return { cleared: false };
   }
 
+  connectionEpoch += 1;
   closeRpcClient();
   await unregisterAllAslanScripts();
   await clearConfig();
@@ -443,6 +454,8 @@ async function handleRevokedCredential(revokedToken, notice = REVOKED_CREDENTIAL
   if (!current[STORAGE_KEYS.connected] && !storedToken) {
     return false;
   }
+  connectionEpoch += 1;
+  clearPendingPair();
   await chrome.storage.local.set({ [STORAGE_KEYS.manualDisconnect]: true });
   closeRpcClient();
   await stopAllWatchedTabs({ sync: false });
@@ -799,6 +812,175 @@ async function exchangePairingToken(baseUrl, pairToken) {
   }
 
   return chromeToken;
+}
+
+function isPopupSender(sender) {
+  return Boolean(
+    sender &&
+      sender.id === chrome.runtime.id &&
+      sender.url === chrome.runtime.getURL("popup.html") &&
+      (sender.frameId === undefined || sender.frameId === 0),
+  );
+}
+
+function generatePairRequestId() {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+  return `pairreq_${Date.now()}_${Math.random().toString(36).slice(2, 12)}`;
+}
+
+function closeWindowBestEffort(windowId) {
+  if (typeof windowId === "number" && chrome?.windows && typeof chrome.windows.remove === "function") {
+    chrome.windows.remove(windowId).catch(() => {});
+  }
+}
+
+function clearPendingPair({ closeFallbackWindow = false, notify = true } = {}) {
+  const prev = pendingPair;
+  pendingPair = null;
+  if (!prev) return;
+  if (prev.timer !== null) {
+    clearTimeout(prev.timer);
+    prev.timer = null;
+  }
+  prev.token = "";
+  if (closeFallbackWindow && typeof prev.fallbackWindowId === "number") {
+    closeWindowBestEffort(prev.fallbackWindowId);
+  }
+  if (notify) {
+    chrome.runtime.sendMessage({ type: "aslan:pairCleared" }).catch(() => {});
+  }
+}
+
+function getActivePendingPair() {
+  if (!pendingPair) return null;
+  if (Date.now() >= pendingPair.expiresAt && !pendingPair.confirming) {
+    clearPendingPair({ closeFallbackWindow: false, notify: true });
+    return null;
+  }
+  return pendingPair;
+}
+
+function buildPublicPendingPair(pair, cfg, senderTabId) {
+  if (!pair) return null;
+  const alreadyConnected = Boolean(cfg?.connected && isChromeToken(cfg?.token));
+  let currentBaseUrl = "";
+  if (alreadyConnected && cfg?.baseUrl) {
+    try {
+      currentBaseUrl = normalizeBaseUrl(cfg.baseUrl);
+    } catch {
+      currentBaseUrl = String(cfg.baseUrl || "");
+    }
+  }
+  return {
+    id: pair.id,
+    baseUrl: pair.baseUrl,
+    expiresAt: pair.expiresAt,
+    confirming: Boolean(pair.confirming),
+    alreadyConnected,
+    currentBaseUrl,
+    isFallbackWindow:
+      pair.uiMode === "window" &&
+      (typeof pair.fallbackTabId === "number" ? senderTabId === pair.fallbackTabId : true),
+  };
+}
+
+async function openPairConfirmationUi(windowId) {
+  if (chrome?.action && typeof chrome.action.openPopup === "function") {
+    try {
+      if (typeof windowId === "number") {
+        await chrome.action.openPopup({ windowId });
+      } else {
+        await chrome.action.openPopup();
+      }
+      return { ok: true, mode: "popup", windowId: null, tabId: null };
+    } catch {
+      // Fall back to a dedicated extension popup window below.
+    }
+  }
+
+  if (chrome?.windows && typeof chrome.windows.create === "function") {
+    try {
+      const win = await chrome.windows.create({
+        url: chrome.runtime.getURL("popup.html"),
+        type: "popup",
+        width: 440,
+        height: 620,
+        focused: true,
+      });
+      const tabId =
+        Array.isArray(win?.tabs) && typeof win.tabs[0]?.id === "number"
+          ? win.tabs[0].id
+          : null;
+      return {
+        ok: true,
+        mode: "window",
+        windowId: typeof win?.id === "number" ? win.id : null,
+        tabId,
+      };
+    } catch {
+      return { ok: false, error: "popup_unavailable" };
+    }
+  }
+
+  return { ok: false, error: "popup_unavailable" };
+}
+
+/**
+ * Exchange a verified one-time `pair_` token using the standard `/api/ext/pair`
+ * flow, verify `/api/overview`, check against concurrent connection-state races,
+ * cleanly replace any prior session, and bring up WebSocket + script sync.
+ */
+async function completePairingExchange({
+  baseUrl,
+  token,
+  expectEpoch = null,
+  checkStillActive = null,
+}) {
+  const prevCfg = await getConfig();
+  const chromeToken = await exchangePairingToken(baseUrl, token);
+  const chromeConfig = { baseUrl, token: chromeToken };
+  const overview = await apiFetch("/api/overview", {
+    config: chromeConfig,
+    skipRevocationHandling: true,
+  });
+
+  const epochChanged = expectEpoch !== null && connectionEpoch !== expectEpoch;
+  const inactive = typeof checkStillActive === "function" && !checkStillActive();
+  if (epochChanged || inactive) {
+    await revokeChromeTokenBestEffort(baseUrl, chromeToken);
+    throw new Error("Connection state changed while connecting. Please try again.");
+  }
+
+  connectionEpoch += 1;
+  if (
+    prevCfg.connected &&
+    isChromeToken(prevCfg.token) &&
+    (prevCfg.token !== chromeToken || prevCfg.baseUrl !== baseUrl)
+  ) {
+    reviews.cancelIf(() => true, "disconnected");
+    closeRpcClient();
+    await stopAllWatchedTabs({ sync: false });
+    await revokeChromeTokenBestEffort(prevCfg.baseUrl, prevCfg.token);
+  }
+
+  cachedOverview = overview;
+  await chrome.storage.local.set({ [STORAGE_KEYS.manualDisconnect]: false });
+  await saveConfig({
+    connected: true,
+    baseUrl,
+    token: chromeToken,
+  });
+  await ensureRpcClient({
+    connected: true,
+    baseUrl,
+    token: chromeToken,
+  }).catch(() => {});
+  ensurePollAlarm();
+  await syncScriptsFromDaemon({ force: true });
+  const status = await buildStatusPayload({ verifyOverview: false });
+  return { ...status, overview };
 }
 
 /**
@@ -1359,6 +1541,9 @@ if (chrome?.permissions?.onRemoved) {
 if (chrome?.tabs?.onRemoved) {
   chrome.tabs.onRemoved.addListener((tabId) => {
     invalidateTab(tabId);
+    if (pendingPair && !pendingPair.confirming && pendingPair.fallbackTabId === tabId) {
+      clearPendingPair({ closeFallbackWindow: false, notify: false });
+    }
     stopWatchedTab(tabId, { syncIfEmpty: true }).catch(() => {});
     pipePortsByTab.delete(tabId);
     pipeRecentByTab.delete(tabId);
@@ -1366,6 +1551,140 @@ if (chrome?.tabs?.onRemoved) {
       pipeStatesByTab.delete(tabId);
       chrome.runtime.sendMessage({ type: "lp:offscreen:stop", tabId, reason: "tab_closed" }).catch(() => {});
     }
+  });
+}
+
+if (chrome?.windows?.onRemoved) {
+  chrome.windows.onRemoved.addListener((windowId) => {
+    if (pendingPair && !pendingPair.confirming && pendingPair.fallbackWindowId === windowId) {
+      clearPendingPair({ closeFallbackWindow: false, notify: false });
+    }
+  });
+}
+
+// --- External Control-Panel Detection & Pairing Confirmation (`http://127.0.0.1/*` only) ---
+
+if (chrome?.runtime?.onMessageExternal) {
+  chrome.runtime.onMessageExternal.addListener((msg, sender, sendResponse) => {
+    if (!msg || typeof msg !== "object" || typeof msg.type !== "string") {
+      sendResponse({ ok: false, error: "unsupported_message" });
+      return false;
+    }
+
+    const validSender = validateExternalPanelSender(sender);
+    if (!validSender.ok) {
+      sendResponse({ ok: false, error: "unauthorized_sender" });
+      return false;
+    }
+
+    if (msg.type === "aslan:detect") {
+      (async () => {
+        try {
+          const cfg = await getConfig();
+          let sameOriginConnected = false;
+          if (cfg.connected && isChromeToken(cfg.token)) {
+            try {
+              sameOriginConnected = normalizeBaseUrl(cfg.baseUrl) === validSender.origin;
+            } catch {
+              sameOriginConnected = false;
+            }
+          }
+          const request = getActivePendingPair();
+          const pending = request?.senderOrigin === validSender.origin && request.senderTabId === validSender.tabId;
+          sendResponse({ ok: true, connected: sameOriginConnected, ...(pending ? { pending: true } : {}) });
+        } catch {
+          sendResponse({ ok: false, error: "detect_failed" });
+        }
+      })();
+      return true;
+    }
+
+    if (msg.type === "aslan:pair") {
+      const parsedLink = validateExternalPairingLink(msg.link, validSender.origin);
+      if (!parsedLink.ok) {
+        sendResponse({ ok: false, error: "invalid_pairing_link" });
+        return false;
+      }
+
+      if (pairOpenInFlight) {
+        sendResponse({ ok: false, error: "pairing_in_progress" });
+        return false;
+      }
+
+      const existing = getActivePendingPair();
+      if (existing?.confirming) {
+        sendResponse({ ok: false, error: "pairing_in_progress" });
+        return false;
+      }
+      if (existing && existing.senderOrigin !== validSender.origin) {
+        sendResponse({ ok: false, error: "pairing_already_pending" });
+        return false;
+      }
+
+      pairOpenInFlight = true;
+      (async () => {
+        try {
+          if (existing) {
+            clearPendingPair({ closeFallbackWindow: true, notify: false });
+          }
+
+          const now = Date.now();
+          const pair = {
+            id: generatePairRequestId(),
+            baseUrl: parsedLink.baseUrl,
+            token: parsedLink.token,
+            senderOrigin: validSender.origin,
+            senderTabId: validSender.tabId,
+            createdAt: now,
+            expiresAt: now + PAIR_REQUEST_TTL_MS,
+            shownEpoch: null,
+            confirming: false,
+            uiMode: null,
+            fallbackWindowId: null,
+            fallbackTabId: null,
+            timer: null,
+          };
+          pair.timer = setTimeout(() => {
+            if (pendingPair === pair && !pair.confirming) {
+              clearPendingPair({ closeFallbackWindow: false, notify: true });
+            }
+          }, PAIR_REQUEST_TTL_MS);
+          if (pair.timer && typeof pair.timer.unref === "function") {
+            pair.timer.unref();
+          }
+          pendingPair = pair;
+
+          const opened = await openPairConfirmationUi(validSender.windowId);
+          if (pendingPair !== pair) {
+            if (opened?.ok && opened.mode === "window" && typeof opened.windowId === "number") {
+              closeWindowBestEffort(opened.windowId);
+            }
+            sendResponse({ ok: false, error: "pairing_cancelled" });
+            return;
+          }
+          if (!opened?.ok) {
+            clearPendingPair({ closeFallbackWindow: false, notify: false });
+            sendResponse({ ok: false, error: opened?.error || "popup_unavailable" });
+            return;
+          }
+
+          pair.uiMode = opened.mode;
+          pair.fallbackWindowId = opened.windowId;
+          pair.fallbackTabId = opened.tabId;
+          chrome.runtime.sendMessage({ type: "aslan:pairPending" }).catch(() => {});
+          sendResponse({ ok: true });
+        } catch {
+          clearPendingPair({ closeFallbackWindow: false, notify: false });
+          sendResponse({ ok: false, error: "popup_unavailable" });
+        } finally {
+          pairOpenInFlight = false;
+        }
+      })();
+      return true;
+    }
+
+    sendResponse({ ok: false, error: "unsupported_message" });
+    return false;
   });
 }
 
@@ -1742,33 +2061,120 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
             return;
           }
 
-          const chromeToken = await exchangePairingToken(parsed.baseUrl, parsed.token);
-          const chromeConfig = { baseUrl: parsed.baseUrl, token: chromeToken };
-          const overview = await apiFetch("/api/overview", {
-            config: chromeConfig,
-            skipRevocationHandling: true,
+          clearPendingPair();
+          const startEpoch = connectionEpoch;
+          const result = await completePairingExchange({
+            baseUrl: parsed.baseUrl,
+            token: parsed.token,
+            expectEpoch: startEpoch,
           });
-          cachedOverview = overview;
+          sendResponse(result);
+          return;
+        }
 
-          await chrome.storage.local.set({ [STORAGE_KEYS.manualDisconnect]: false });
-          await saveConfig({
-            connected: true,
-            baseUrl: parsed.baseUrl,
-            token: chromeToken,
+        case "pair:get": {
+          if (!isPopupSender(_sender)) {
+            sendResponse({ ok: false, error: "Open the Aslan popup to confirm pairing." });
+            return;
+          }
+          const pair = getActivePendingPair();
+          if (!pair) {
+            sendResponse({ ok: true, pending: null });
+            return;
+          }
+          const cfg = await getConfig();
+          if (!pair.confirming) {
+            pair.shownEpoch = connectionEpoch;
+          }
+          sendResponse({
+            ok: true,
+            pending: buildPublicPendingPair(pair, cfg, _sender?.tab?.id),
           });
-          await ensureRpcClient({
-            connected: true,
-            baseUrl: parsed.baseUrl,
-            token: chromeToken,
-          }).catch(() => {});
-          ensurePollAlarm();
-          await syncScriptsFromDaemon({ force: true });
-          const status = await buildStatusPayload({ verifyOverview: false });
-          sendResponse({ ...status, overview });
+          return;
+        }
+
+        case "pair:confirm": {
+          if (!isPopupSender(_sender)) {
+            sendResponse({ ok: false, error: "Open the Aslan popup to confirm pairing." });
+            return;
+          }
+          const pair = getActivePendingPair();
+          if (!pair || typeof msg.id !== "string" || msg.id !== pair.id) {
+            sendResponse({
+              ok: false,
+              error: "This pairing request is no longer active. Click Connect Chrome in the control panel to try again.",
+            });
+            return;
+          }
+          if (pair.confirming) {
+            sendResponse({ ok: false, error: "Pairing is already in progress." });
+            return;
+          }
+          if (pair.shownEpoch === null) {
+            sendResponse({
+              ok: false,
+              error: "Review the pairing prompt in the Aslan popup before connecting.",
+            });
+            return;
+          }
+          if (Date.now() >= pair.expiresAt) {
+            clearPendingPair({ notify: true });
+            sendResponse({
+              ok: false,
+              error: "This Chrome link has expired. Click Connect Chrome in the control panel for a new link.",
+            });
+            return;
+          }
+          if (connectionEpoch !== pair.shownEpoch) {
+            clearPendingPair({ notify: true });
+            sendResponse({
+              ok: false,
+              error: "Connection state changed before confirmation. Click Connect Chrome in the control panel to try again.",
+            });
+            return;
+          }
+
+          const startEpoch = pair.shownEpoch;
+          const baseUrl = pair.baseUrl;
+          const token = pair.token;
+          pair.confirming = true;
+          pair.token = "";
+
+          try {
+            const result = await completePairingExchange({
+              baseUrl,
+              token,
+              expectEpoch: startEpoch,
+              checkStillActive: () => pendingPair === pair,
+            });
+            if (pendingPair === pair) {
+              clearPendingPair({ notify: false });
+            }
+            sendResponse(result);
+          } catch (err) {
+            if (pendingPair === pair) {
+              clearPendingPair({ notify: true });
+            }
+            sendResponse({ ok: false, error: redactTokenText(err?.message || err) });
+          }
+          return;
+        }
+
+        case "pair:cancel": {
+          if (!isPopupSender(_sender)) {
+            sendResponse({ ok: false, error: "Open the Aslan popup to cancel pairing." });
+            return;
+          }
+          if (pendingPair && (!msg.id || msg.id === pendingPair.id)) {
+            clearPendingPair({ closeFallbackWindow: false, notify: false });
+          }
+          sendResponse({ ok: true });
           return;
         }
 
         case "disconnect": {
+          connectionEpoch += 1;
+          clearPendingPair();
           reviews.cancelIf(() => true, "disconnected");
           const stored = await chrome.storage.local.get([STORAGE_KEYS.baseUrl, STORAGE_KEYS.token]);
           const prevBaseUrl = stored?.[STORAGE_KEYS.baseUrl] || DEFAULT_BASE_URL;
@@ -1830,13 +2236,17 @@ async function bootstrapViaNativeMessaging() {
   if (await isManuallyDisconnected()) {
     return false;
   }
+  if (getActivePendingPair()) {
+    return false;
+  }
   if (nativeBootstrapInFlight) {
     return nativeBootstrapInFlight;
   }
+  const startEpoch = connectionEpoch;
   nativeBootstrapInFlight = (async () => {
     try {
       const resp = await chrome.runtime.sendNativeMessage(NATIVE_HOST_NAME, { type: "bootstrap" });
-      if (await isManuallyDisconnected()) {
+      if (await isManuallyDisconnected() || getActivePendingPair() || connectionEpoch !== startEpoch) {
         return false;
       }
       if (!resp || resp.ok !== true || !resp.baseUrl || !resp.token) {
@@ -1862,9 +2272,10 @@ async function bootstrapViaNativeMessaging() {
         config: { baseUrl, token },
         skipRevocationHandling: true,
       });
-      if (await isManuallyDisconnected()) {
+      if (await isManuallyDisconnected() || getActivePendingPair() || connectionEpoch !== startEpoch) {
         return false;
       }
+      connectionEpoch += 1;
       cachedOverview = overview;
       await saveConfig({ connected: true, baseUrl, token });
       ensureRpcClient({ connected: true, baseUrl, token }).catch(() => {});

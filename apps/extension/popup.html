@@ -30,6 +30,19 @@
         <strong id="auto-label"></strong>
         <button id="stop-auto" class="btn btn-danger-soft btn-xs" type="button">Stop auto-approval</button>
       </div>
+      <section id="pair-confirm-bar" class="pair-confirm-bar" hidden aria-live="polite">
+        <div class="pair-confirm-title">Connect Chrome to Aslan?</div>
+        <div id="pair-confirm-origin" class="pair-confirm-origin"></div>
+        <div id="pair-confirm-note" class="muted-text">
+          Connect this Chrome profile to Aslan on your computer. You can disconnect at any time.
+        </div>
+        <div id="pair-confirm-warning" class="inline-feedback is-error" hidden></div>
+        <div id="pair-confirm-feedback" class="inline-feedback" hidden></div>
+        <div class="form-actions">
+          <button id="btn-pair-cancel" class="btn btn-ghost btn-xs" type="button">Cancel</button>
+          <button id="btn-pair-connect" class="btn btn-primary btn-xs" type="button">Connect</button>
+        </div>
+      </section>
       <section id="connect-bar" class="connect-bar" hidden>
         <div class="muted-text">Aslan sends messages and shared page data to your local agent, which may use a cloud provider. <a href="https://minusxai.github.io/aslan/privacy.html" target="_blank" rel="noopener">Privacy</a></div>
         <form id="connect-form" class="connect-form">

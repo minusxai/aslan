@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
@@ -32,6 +33,8 @@ import {
   parseScriptDirectives,
   prepareTabScriptCode,
   redactTokenText,
+  validateExternalPairingLink,
+  validateExternalPanelSender,
   validateLoopbackWsUrl,
   validateManualPairingInput,
 } from "../lib/shim.js";
@@ -45,7 +48,7 @@ test("manifest.json has valid MV3 structure, permissions, and existing assets", 
 
   assert.equal(manifest.manifest_version, 3);
   assert.equal(manifest.name, "Aslan");
-  assert.equal(manifest.version, "0.1.6");
+  assert.equal(manifest.version, "0.1.7");
   assert.ok(manifest.description && manifest.description.length > 10);
 
   for (const perm of ["nativeMessaging", "userScripts", "tabCapture", "offscreen", "storage", "alarms", "activeTab", "scripting", "notifications"]) {
@@ -63,6 +66,23 @@ test("manifest.json has valid MV3 structure, permissions, and existing assets", 
   assert.equal(manifest.background.type, "module");
   assert.equal(manifest.action.default_popup, "popup.html");
   assert.equal(manifest.action.default_title, "Aslan");
+
+  assert.equal(typeof manifest.key, "string");
+  assert.match(manifest.key, /^[A-Za-z0-9+/]+=*$/);
+  const spkiDer = Buffer.from(manifest.key, "base64");
+  const pubKey = crypto.createPublicKey({ key: spkiDer, format: "der", type: "spki" });
+  assert.equal(pubKey.asymmetricKeyType, "rsa");
+  const idDigest = crypto.createHash("sha256").update(spkiDer).digest();
+  let computedExtId = "";
+  for (let i = 0; i < 16; i += 1) {
+    const byte = idDigest[i];
+    computedExtId += String.fromCharCode(97 + (byte >> 4));
+    computedExtId += String.fromCharCode(97 + (byte & 0xf));
+  }
+  assert.equal(computedExtId, "eokfaljfljfblmhdjnoonhfcjnfhknlh");
+  assert.deepEqual(manifest.externally_connectable, {
+    matches: ["http://127.0.0.1/*"],
+  });
 
   for (const rel of [
     manifest.background.service_worker,
@@ -3750,4 +3770,603 @@ test("popup recipe bar handles unsupported tabs, missing selected thread, and Al
   assert.equal(setupNeeded.getEl("recipe-status-pill").textContent, "Setup");
   assert.equal(setupNeeded.getEl("btn-recipe-action").textContent, "Open Settings");
   assert.equal(setupNeeded.getEl("btn-recipe-action").disabled, false);
+});
+
+// --- Automatic Detection & Connect Chrome Confirmation Popup (externally_connectable) ---
+
+test("validateExternalPanelSender and validateExternalPairingLink enforce top-level exact http://127.0.0.1 / and same-origin pair_ links", () => {
+  const validSender = {
+    frameId: 0,
+    origin: "http://127.0.0.1:4311",
+    url: "http://127.0.0.1:4311/?token=owner_secret",
+    tab: { id: 5, windowId: 2, url: "http://127.0.0.1:4311/?token=owner_secret" },
+  };
+  assert.deepEqual(validateExternalPanelSender(validSender), {
+    ok: true,
+    origin: "http://127.0.0.1:4311",
+    tabId: 5,
+    windowId: 2,
+  });
+
+  // Rejects non-top-level, extension senders, non-tab, wrong host/scheme/path/origin
+  const badSenders = [
+    null,
+    { ...validSender, id: "other-extension-id" },
+    { ...validSender, frameId: 1 },
+    { ...validSender, frameId: undefined },
+    { ...validSender, tab: null },
+    { ...validSender, tab: { id: -1, url: "http://127.0.0.1:4311/" } },
+    { ...validSender, url: "http://127.0.0.1:4311/other", tab: { id: 5, url: "http://127.0.0.1:4311/other" } },
+    { ...validSender, url: "http://127.0.0.1:4311/index.html", tab: { id: 5, url: "http://127.0.0.1:4311/index.html" } },
+    { ...validSender, url: "http://localhost:4311/", origin: "http://localhost:4311", tab: { id: 5, url: "http://localhost:4311/" } },
+    { ...validSender, url: "http://[::1]:4311/", origin: "http://[::1]:4311", tab: { id: 5, url: "http://[::1]:4311/" } },
+    { ...validSender, url: "http://127.0.0.2:4311/", origin: "http://127.0.0.2:4311", tab: { id: 5, url: "http://127.0.0.2:4311/" } },
+    { ...validSender, url: "https://127.0.0.1:4311/", origin: "https://127.0.0.1:4311", tab: { id: 5, url: "https://127.0.0.1:4311/" } },
+    { ...validSender, url: "http://user:pass@127.0.0.1:4311/", tab: { id: 5, url: "http://127.0.0.1:4311/" } },
+    { ...validSender, origin: "null" },
+    { ...validSender, tab: { id: 5, url: "http://127.0.0.1:4312/" } },
+    { ...validSender, tab: { id: 5, url: "http://127.0.0.1:4311/nested" } },
+  ];
+  for (const sender of badSenders) {
+    assert.equal(validateExternalPanelSender(sender).ok, false, `expected reject for ${JSON.stringify(sender)}`);
+  }
+
+  // Valid same-origin one-time link
+  assert.deepEqual(
+    validateExternalPairingLink("http://127.0.0.1:4311/?token=pair_once_abc", "http://127.0.0.1:4311"),
+    { ok: true, baseUrl: "http://127.0.0.1:4311", token: "pair_once_abc" },
+  );
+
+  // Rejects mismatched origin, non-root path, traversal, bare token, non-pair token, duplicate token
+  const badLinks = [
+    "",
+    "pair_bare_token",
+    "127.0.0.1:4311/?token=pair_no_scheme",
+    "http://127.0.0.1:4312/?token=pair_other_port",
+    "http://localhost:4311/?token=pair_localhost",
+    "https://127.0.0.1:4311/?token=pair_https",
+    "http://127.0.0.1:4311/other?token=pair_bad_path",
+    "http://127.0.0.1:4311/a/..?token=pair_traversal",
+    "http://127.0.0.1:4311//?token=pair_double_slash",
+    "http://user:pass@127.0.0.1:4311/?token=pair_creds",
+    "http://127.0.0.1:4311/?token=pair_one&token=pair_two",
+    "http://127.0.0.1:4311/?token=chrome_not_pair",
+    "http://127.0.0.1:4311/?token=0123456789abcdef",
+    "http://127.0.0.1:4311/",
+  ];
+  for (const link of badLinks) {
+    assert.equal(
+      validateExternalPairingLink(link, "http://127.0.0.1:4311").ok,
+      false,
+      `expected reject for link: ${link}`,
+    );
+  }
+});
+
+test("background.js handles externally_connectable aslan:detect, aslan:pair popup + fallback window, explicit Connect/Cancel, no long-term storage, no silent overwrite, and races", async (t) => {
+  const fetchCalls = [];
+  const openPopupCalls = [];
+  const createdWindows = [];
+  const removedWindows = [];
+  let openPopupMode = "ok"; // "ok" | "throw" | "defer"
+  let resolveDeferredOpenPopup = null;
+  let windowsCreateMode = "ok"; // "ok" | "throw"
+  let pairFetchDefer = false;
+  let resolvePairFetch = null;
+  let pairFetchShouldFail = false;
+  let pairCounter = 0;
+
+  let onExternalListener = null;
+  let onInternalListener = null;
+  let onWindowRemovedListener = null;
+  let onTabRemovedListener = null;
+
+  const harness = setupBackgroundHarness({
+    fetchHandler: async (url, init) => {
+      const u = String(url);
+      fetchCalls.push({ url: u, method: init?.method || "GET", headers: init?.headers || {}, redirect: init?.redirect });
+      if (u.endsWith("/api/ext/pair")) {
+        if (pairFetchDefer) {
+          await new Promise((resolve) => {
+            resolvePairFetch = resolve;
+          });
+        }
+        if (pairFetchShouldFail) {
+          return {
+            ok: false,
+            status: 410,
+            statusText: "Gone",
+            text: async () => JSON.stringify({ ok: false, error: "pairing_token_expired" }),
+          };
+        }
+        pairCounter += 1;
+        return {
+          ok: true,
+          status: 200,
+          statusText: "OK",
+          text: async () => JSON.stringify({ ok: true, token: `chrome_confirmed_${pairCounter}` }),
+        };
+      }
+      if (u.endsWith("/api/ext/disconnect")) {
+        return { ok: true, status: 200, statusText: "OK", text: async () => JSON.stringify({ ok: true }) };
+      }
+      if (u.endsWith("/api/overview")) {
+        return {
+          ok: true,
+          status: 200,
+          statusText: "OK",
+          text: async () => JSON.stringify({ ok: true, bridgeName: "Panel Bridge", pid: 4311 }),
+        };
+      }
+      return {
+        ok: true,
+        status: 200,
+        statusText: "OK",
+        text: async () => JSON.stringify({ ok: true, revision: 1, scripts: [], events: [] }),
+      };
+    },
+  });
+  t.after(harness.cleanup);
+
+  const sessionStore = new Map();
+  globalThis.chrome.storage.session = {
+    async get(key) { return sessionStore.has(key) ? { [key]: sessionStore.get(key) } : {}; },
+    async set(obj) { for (const [k, v] of Object.entries(obj)) sessionStore.set(k, v); },
+  };
+  globalThis.chrome.action.openPopup = async (opts) => {
+    openPopupCalls.push(opts ?? null);
+    if (openPopupMode === "throw") {
+      throw new Error("openPopup unavailable");
+    }
+    if (openPopupMode === "defer") {
+      await new Promise((resolve) => {
+        resolveDeferredOpenPopup = resolve;
+      });
+    }
+  };
+  globalThis.chrome.windows = {
+    async create(opts) {
+      if (windowsCreateMode === "throw") throw new Error("windows.create failed");
+      const winId = 500 + createdWindows.length;
+      const tabId = 900 + createdWindows.length;
+      const record = { id: winId, opts, tabs: [{ id: tabId }] };
+      createdWindows.push(record);
+      return record;
+    },
+    async remove(id) {
+      removedWindows.push(id);
+    },
+    onRemoved: { addListener(fn) { onWindowRemovedListener = fn; } },
+  };
+  globalThis.chrome.tabs.onRemoved = { addListener(fn) { onTabRemovedListener = fn; } };
+  globalThis.chrome.runtime.onMessage = { addListener(fn) { onInternalListener = fn; } };
+  globalThis.chrome.runtime.onMessageExternal = { addListener(fn) { onExternalListener = fn; } };
+
+  const sender4311 = {
+    frameId: 0,
+    origin: "http://127.0.0.1:4311",
+    url: "http://127.0.0.1:4311/",
+    tab: { id: 10, windowId: 7, url: "http://127.0.0.1:4311/" },
+  };
+  const sender4312 = {
+    frameId: 0,
+    origin: "http://127.0.0.1:4312",
+    url: "http://127.0.0.1:4312/",
+    tab: { id: 11, windowId: 7, url: "http://127.0.0.1:4312/" },
+  };
+  const popupSender = { id: "test-ext-id", url: "chrome-extension://test/popup.html", frameId: 0, tab: { id: 900 } };
+
+  const callExternal = (msg, sender = sender4311) =>
+    new Promise((resolve) => {
+      onExternalListener(msg, sender, (resp) => resolve(resp));
+    });
+  const callInternal = (msg, sender = popupSender) =>
+    new Promise((resolve) => {
+      onInternalListener(msg, sender, (resp) => resolve(resp));
+    });
+
+  await import(`../background.js?external_pair_test=${Date.now()}`);
+  await new Promise((r) => setTimeout(r, 25));
+  assert.equal(typeof onExternalListener, "function");
+
+  // 1. Unauthorized senders rejected on detect and pair
+  assert.equal((await callExternal({ type: "aslan:detect" }, { ...sender4311, frameId: 2 })).ok, false);
+  assert.equal((await callExternal({ type: "aslan:detect" }, { ...sender4311, url: "http://127.0.0.1:4311/sub", tab: { id: 10, url: "http://127.0.0.1:4311/sub" } })).ok, false);
+  assert.equal((await callExternal({ type: "aslan:detect" }, { ...sender4311, url: "http://localhost:4311/", origin: "http://localhost:4311", tab: { id: 10, url: "http://localhost:4311/" } })).ok, false);
+  assert.equal((await callExternal({ type: "aslan:pair", link: "http://127.0.0.1:4312/?token=pair_mismatch" }, sender4311)).ok, false);
+  assert.equal(openPopupCalls.length, 0);
+
+  // 2. Detect while disconnected -> { ok: true, connected: false }
+  assert.deepEqual(await callExternal({ type: "aslan:detect" }, sender4311), { ok: true, connected: false });
+
+  // 3. aslan:pair opens chrome.action.openPopup({ windowId }) and NEVER stores pair_ token or exchanges early
+  const pairRes = await callExternal({ type: "aslan:pair", link: "http://127.0.0.1:4311/?token=pair_secret_one" }, sender4311);
+  assert.deepEqual(pairRes, { ok: true });
+  assert.deepEqual(openPopupCalls, [{ windowId: 7 }]);
+  assert.equal(fetchCalls.length, 0, "must never exchange pair_ before explicit Connect click");
+  assert.equal(JSON.stringify([...harness.store.entries()]).includes("pair_secret_one"), false, "must never persist pair_ token to storage.local");
+  assert.equal(JSON.stringify([...sessionStore.entries()]).includes("pair_secret_one"), false, "must never persist pair_ token to storage.session");
+
+  // 4. Non-popup sender cannot read, confirm, or cancel pending pairing
+  assert.equal((await callInternal({ type: "pair:get" }, { id: "test-ext-id", url: "https://example.com/" })).ok, false);
+  assert.equal((await callInternal({ type: "pair:confirm", id: "any" }, { id: "other-ext", url: "chrome-extension://test/popup.html" })).ok, false);
+
+  // 5. No silent overwrite from another origin while pending
+  const secondOriginRes = await callExternal({ type: "aslan:pair", link: "http://127.0.0.1:4312/?token=pair_hijack" }, sender4312);
+  assert.equal(secondOriginRes.ok, false);
+  assert.equal(secondOriginRes.error, "pairing_already_pending");
+
+  // 6. pair:get returns safe metadata WITHOUT token; Cancel clears pending with zero exchange
+  const got1 = await callInternal({ type: "pair:get" });
+  assert.equal(got1.ok, true);
+  assert.equal(got1.pending.baseUrl, "http://127.0.0.1:4311");
+  assert.equal(got1.pending.alreadyConnected, false);
+  assert.equal("token" in got1.pending, false, "pair:get must never expose pair_ token");
+  assert.equal(JSON.stringify(got1).includes("pair_secret_one"), false);
+
+  // Confirm with wrong id fails
+  assert.equal((await callInternal({ type: "pair:confirm", id: "wrong-id" })).ok, false);
+
+  // Cancel clears pending with zero fetch calls
+  assert.deepEqual(await callInternal({ type: "pair:cancel", id: got1.pending.id }), { ok: true });
+  assert.equal((await callInternal({ type: "pair:get" })).pending, null);
+  assert.equal(fetchCalls.length, 0);
+
+  // 7. Fallback extension window when chrome.action.openPopup throws
+  openPopupMode = "throw";
+  const fbRes = await callExternal({ type: "aslan:pair", link: "http://127.0.0.1:4311/?token=pair_fallback_1" }, sender4311);
+  assert.deepEqual(fbRes, { ok: true });
+  assert.equal(createdWindows.length, 1);
+  assert.equal(createdWindows[0].opts.url, "chrome-extension://test/popup.html");
+  assert.equal(createdWindows[0].opts.type, "popup");
+  const fbGot = await callInternal({ type: "pair:get" }, { ...popupSender, tab: { id: createdWindows[0].tabs[0].id } });
+  assert.equal(fbGot.pending.isFallbackWindow, true);
+
+  // Closing fallback window clears pending request
+  onWindowRemovedListener(createdWindows[0].id);
+  assert.equal((await callInternal({ type: "pair:get" })).pending, null);
+
+  // Both openPopup and windows.create failing returns { ok: false } and leaves no pending state
+  windowsCreateMode = "throw";
+  const failOpenRes = await callExternal({ type: "aslan:pair", link: "http://127.0.0.1:4311/?token=pair_fail_open" }, sender4311);
+  assert.equal(failOpenRes.ok, false);
+  assert.equal((await callInternal({ type: "pair:get" })).pending, null);
+  windowsCreateMode = "ok";
+  openPopupMode = "ok";
+
+  // 8. Concurrent aslan:pair while openPopup is still pending is rejected cleanly
+  openPopupMode = "defer";
+  const slowPairPromise = callExternal({ type: "aslan:pair", link: "http://127.0.0.1:4311/?token=pair_slow_1" }, sender4311);
+  await new Promise((r) => setTimeout(r, 10));
+  const concurrentRes = await callExternal({ type: "aslan:pair", link: "http://127.0.0.1:4311/?token=pair_concurrent_2" }, sender4311);
+  assert.equal(concurrentRes.ok, false);
+  assert.equal(concurrentRes.error, "pairing_in_progress");
+  resolveDeferredOpenPopup();
+  assert.deepEqual(await slowPairPromise, { ok: true });
+  openPopupMode = "ok";
+
+  // 9. Confirm without prior pair:get fails closed; after pair:get, explicit Connect exchanges via POST /api/ext/pair
+  const preGetState = await callInternal({ type: "pair:get" });
+  const reqId = preGetState.pending.id;
+  const [confirmA, confirmB] = await Promise.all([
+    callInternal({ type: "pair:confirm", id: reqId }),
+    callInternal({ type: "pair:confirm", id: reqId }),
+  ]);
+  assert.equal(confirmA.ok, true);
+  assert.equal(confirmA.connected, true);
+  assert.equal(confirmB.ok, false, "double-submit pair:confirm must be rejected");
+  assert.equal(harness.store.get("aslan_token"), "chrome_confirmed_1");
+  assert.equal(harness.store.get("aslan_baseUrl"), "http://127.0.0.1:4311");
+  const firstPairCall = fetchCalls.find((c) => c.url === "http://127.0.0.1:4311/api/ext/pair");
+  assert.ok(firstPairCall);
+  assert.equal(firstPairCall.method, "POST");
+  assert.equal(firstPairCall.redirect, "error");
+  assert.equal(firstPairCall.headers["X-Aslan-Token"], "pair_slow_1");
+
+  // 10. Detect returns connected:true ONLY for exact same origin
+  assert.deepEqual(await callExternal({ type: "aslan:detect" }, sender4311), { ok: true, connected: true });
+  assert.deepEqual(await callExternal({ type: "aslan:detect" }, sender4312), { ok: true, connected: false });
+
+  // 11. Already connected to 4311: origin 4312 pair does NOT silently overwrite; failed exchange preserves 4311
+  assert.deepEqual(
+    await callExternal({ type: "aslan:pair", link: "http://127.0.0.1:4312/?token=pair_replace_fail" }, sender4312),
+    { ok: true },
+  );
+  assert.equal(harness.store.get("aslan_baseUrl"), "http://127.0.0.1:4311", "must not overwrite before confirm");
+  const replaceView = await callInternal({ type: "pair:get" });
+  assert.equal(replaceView.pending.alreadyConnected, true);
+  assert.equal(replaceView.pending.currentBaseUrl, "http://127.0.0.1:4311");
+  assert.equal(replaceView.pending.baseUrl, "http://127.0.0.1:4312");
+  pairFetchShouldFail = true;
+  const failedReplace = await callInternal({ type: "pair:confirm", id: replaceView.pending.id });
+  assert.equal(failedReplace.ok, false);
+  assert.equal(harness.store.get("aslan_baseUrl"), "http://127.0.0.1:4311", "failed replacement must preserve existing connection");
+  assert.equal(harness.store.get("aslan_token"), "chrome_confirmed_1");
+  pairFetchShouldFail = false;
+
+  // 12. Confirmed replacement revokes old 4311 token best-effort and switches to 4312
+  fetchCalls.length = 0;
+  assert.deepEqual(
+    await callExternal({ type: "aslan:pair", link: "http://127.0.0.1:4312/?token=pair_replace_ok" }, sender4312),
+    { ok: true },
+  );
+  const replaceView2 = await callInternal({ type: "pair:get" });
+  const okReplace = await callInternal({ type: "pair:confirm", id: replaceView2.pending.id });
+  assert.equal(okReplace.ok, true);
+  assert.equal(harness.store.get("aslan_baseUrl"), "http://127.0.0.1:4312");
+  assert.equal(harness.store.get("aslan_token"), "chrome_confirmed_2");
+  assert.ok(
+    fetchCalls.some((c) => c.url === "http://127.0.0.1:4311/api/ext/disconnect" && c.headers["X-Aslan-Token"] === "chrome_confirmed_1"),
+    "replacing connection should revoke prior chrome_ token best-effort",
+  );
+  assert.deepEqual(await callExternal({ type: "aslan:detect" }, sender4311), { ok: true, connected: false });
+  assert.deepEqual(await callExternal({ type: "aslan:detect" }, sender4312), { ok: true, connected: true });
+
+  // 13. Race check: connection state changes between pair:get and pair:confirm -> fails closed
+  assert.deepEqual(
+    await callExternal({ type: "aslan:pair", link: "http://127.0.0.1:4311/?token=pair_race_before" }, sender4311),
+    { ok: true },
+  );
+  const raceBeforeView = await callInternal({ type: "pair:get" });
+  await callInternal({ type: "disconnect" });
+  const raceBeforeRes = await callInternal({ type: "pair:confirm", id: raceBeforeView.pending.id });
+  assert.equal(raceBeforeRes.ok, false);
+  assert.equal(harness.store.get("aslan_connected"), undefined);
+
+  // 14. Race check: disconnect fires while POST /api/ext/pair is in flight -> revokes new token & stays disconnected
+  fetchCalls.length = 0;
+  assert.deepEqual(
+    await callExternal({ type: "aslan:pair", link: "http://127.0.0.1:4311/?token=pair_race_inflight" }, sender4311),
+    { ok: true },
+  );
+  const raceInflightView = await callInternal({ type: "pair:get" });
+  pairFetchDefer = true;
+  const confirmPromise = callInternal({ type: "pair:confirm", id: raceInflightView.pending.id });
+  await new Promise((r) => setTimeout(r, 15));
+  await callInternal({ type: "disconnect" });
+  resolvePairFetch();
+  pairFetchDefer = false;
+  const raceInflightRes = await confirmPromise;
+  assert.equal(raceInflightRes.ok, false);
+  assert.equal(harness.store.get("aslan_connected"), undefined);
+  assert.equal(harness.store.get("aslan_token"), undefined);
+  assert.ok(
+    fetchCalls.some((c) => c.url === "http://127.0.0.1:4311/api/ext/disconnect" && c.headers["X-Aslan-Token"] === "chrome_confirmed_3"),
+    "aborted in-flight exchange must revoke newly minted chrome_ token best-effort",
+  );
+
+  // 15. Expired pending pairing request fails closed on pair:confirm and clears itself
+  fetchCalls.length = 0;
+  assert.deepEqual(
+    await callExternal({ type: "aslan:pair", link: "http://127.0.0.1:4311/?token=pair_will_expire" }, sender4311),
+    { ok: true },
+  );
+  const expiringView = await callInternal({ type: "pair:get" });
+  const origDateNow = Date.now;
+  try {
+    Date.now = () => expiringView.pending.expiresAt + 1;
+    const expiredRes = await callInternal({ type: "pair:confirm", id: expiringView.pending.id });
+    assert.equal(expiredRes.ok, false);
+    assert.equal(fetchCalls.length, 0, "expired pending request must never call /api/ext/pair");
+    assert.equal((await callInternal({ type: "pair:get" })).pending, null);
+  } finally {
+    Date.now = origDateNow;
+  }
+
+  // Keep linter/static checks happy for tab removal listener reference
+  assert.equal(typeof onTabRemovedListener, "function");
+});
+
+test("popup renders Connect Chrome confirmation prompt with explicit Connect/Cancel, overwrite warning, and preserves manual fallback", async (t) => {
+  async function bootPopupWithPending({ pending, connected = false, confirmResult = { ok: true, connected: true, reachable: true, wsConnected: true, baseUrl: "http://127.0.0.1:4311", overview: { bridgeName: "Confirmed Bridge", pid: 42 } } }) {
+    const store = new Map(
+      connected
+        ? [
+            ["aslan_baseUrl", "http://127.0.0.1:4312"],
+            ["aslan_token", "chrome_existing_tok"],
+          ]
+        : [],
+    );
+    const mockDom = createMockPopupDom();
+    const listenersById = new Map();
+    const origGetEl = mockDom.getEl;
+    mockDom.getEl = (id) => {
+      const node = origGetEl(id);
+      if (!node._wrappedAddListener) {
+        node._wrappedAddListener = true;
+        const origAdd = node.addEventListener.bind(node);
+        node.addEventListener = (type, fn) => {
+          if (!listenersById.has(id)) listenersById.set(id, new Map());
+          const byType = listenersById.get(id);
+          if (!byType.has(type)) byType.set(type, []);
+          byType.get(type).push(fn);
+          origAdd(type, fn);
+        };
+      }
+      return node;
+    };
+    mockDom.document.getElementById = (id) => mockDom.getEl(id);
+
+    const bgCalls = [];
+    let currentPending = pending;
+    let windowClosed = false;
+
+    const origDocument = globalThis.document;
+    const origWindow = globalThis.window;
+    const origChrome = globalThis.chrome;
+    const origFetch = globalThis.fetch;
+    const origSetInterval = globalThis.setInterval;
+    const createdTimers = [];
+
+    const cleanup = () => {
+      for (const timer of createdTimers) clearInterval(timer);
+      globalThis.document = origDocument;
+      globalThis.window = origWindow;
+      globalThis.chrome = origChrome;
+      globalThis.fetch = origFetch;
+      globalThis.setInterval = origSetInterval;
+    };
+    t.after(cleanup);
+
+    globalThis.document = mockDom.document;
+    globalThis.window = {
+      close() {
+        windowClosed = true;
+      },
+    };
+    globalThis.setInterval = (fn, ms) => {
+      const timer = origSetInterval(fn, ms);
+      if (timer && typeof timer.unref === "function") timer.unref();
+      createdTimers.push(timer);
+      return timer;
+    };
+    globalThis.fetch = async (url) => {
+      const u = String(url);
+      if (u.endsWith("/api/ext/scripts")) return { ok: true, status: 200, statusText: "OK", text: async () => JSON.stringify({ ok: true, scripts: [] }) };
+      if (u.endsWith("/api/ext/events")) return { ok: true, status: 200, statusText: "OK", text: async () => JSON.stringify({ ok: true, events: [] }) };
+      return { ok: true, status: 200, statusText: "OK", text: async () => JSON.stringify({ ok: true }) };
+    };
+    globalThis.chrome = {
+      storage: {
+        local: {
+          async get(keys) {
+            const out = {};
+            for (const k of Array.isArray(keys) ? keys : [keys]) if (store.has(k)) out[k] = store.get(k);
+            return out;
+          },
+          async set(obj) { for (const [k, v] of Object.entries(obj)) store.set(k, v); },
+          async remove(keys) { for (const k of Array.isArray(keys) ? keys : [keys]) store.delete(k); },
+        },
+      },
+      tabs: { async query() { return []; }, async create() {} },
+      runtime: {
+        id: "test-ext-id",
+        onMessage: { addListener() {} },
+        async sendMessage(msg) {
+          bgCalls.push(msg);
+          if (msg.type === "pair:get") return { ok: true, pending: currentPending };
+          if (msg.type === "pair:cancel") {
+            currentPending = null;
+            return { ok: true };
+          }
+          if (msg.type === "pair:confirm") {
+            currentPending = null;
+            if (confirmResult.ok) {
+              connected = true;
+              store.set("aslan_baseUrl", "http://127.0.0.1:4311");
+              store.set("aslan_token", "chrome_popup_confirmed");
+            }
+            return confirmResult;
+          }
+          if (msg.type === "connect") {
+            connected = true;
+            store.set("aslan_baseUrl", "http://127.0.0.1:4311");
+            store.set("aslan_token", "chrome_manual_fallback");
+            return { ok: true, connected: true, reachable: true, wsConnected: true, baseUrl: "http://127.0.0.1:4311", overview: { bridgeName: "Manual Bridge", pid: 7 } };
+          }
+          if (msg.type === "getStatus") {
+            return {
+              ok: true,
+              connected,
+              reachable: connected,
+              wsConnected: connected,
+              baseUrl: store.get("aslan_baseUrl") || "http://127.0.0.1:4311",
+              userScriptsAvailable: true,
+              overview: connected ? { bridgeName: "Bridge", pid: 1 } : null,
+            };
+          }
+          if (msg.type === "pipeGetState") return { ok: true, activePipe: null, allPipes: [], recentMessages: [] };
+          if (msg.type === "recipeGetTabState") return { ok: true, active: null, watchedTabs: [] };
+          if (msg.type === "rpcCall") {
+            if (msg.method === "thread.list") return { ok: true, result: { threads: [] } };
+            if (msg.method === "bridge.providers") return { ok: true, result: { providers: [] } };
+          }
+          return { ok: true };
+        },
+      },
+    };
+
+    await import(`../popup.js?popup_pair_confirm_test=${Date.now()}_${Math.random()}`);
+    await new Promise((r) => setTimeout(r, 35));
+
+    const trigger = async (id, eventType, ev = { preventDefault() {} }) => {
+      for (const fn of listenersById.get(id)?.get(eventType) || []) {
+        await fn(ev);
+      }
+      await new Promise((r) => setTimeout(r, 20));
+    };
+
+    return {
+      dom: mockDom,
+      bgCalls,
+      trigger,
+      isWindowClosed: () => windowClosed,
+      cleanup,
+    };
+  }
+
+  // 1. Disconnected with pending request: shows origin + Connect/Cancel, keeps connect-bar hidden; clicking Connect confirms
+  const connectFlow = await bootPopupWithPending({
+    pending: {
+      id: "req_1",
+      baseUrl: "http://127.0.0.1:4311",
+      expiresAt: Date.now() + 300000,
+      confirming: false,
+      alreadyConnected: false,
+      currentBaseUrl: "",
+      isFallbackWindow: false,
+    },
+  });
+  assert.equal(connectFlow.dom.getEl("pair-confirm-bar").hidden, false);
+  assert.equal(connectFlow.dom.getEl("pair-confirm-origin").textContent, "http://127.0.0.1:4311");
+  assert.equal(connectFlow.dom.getEl("pair-confirm-warning").hidden, true);
+  assert.equal(connectFlow.dom.getEl("connect-bar").hidden, true);
+  await connectFlow.trigger("btn-pair-connect", "click");
+  assert.ok(connectFlow.bgCalls.some((c) => c.type === "pair:confirm" && c.id === "req_1"));
+  assert.equal(connectFlow.dom.getEl("pair-confirm-bar").hidden, true);
+  assert.equal(connectFlow.dom.getEl("status-label").textContent, "WS connected");
+  connectFlow.cleanup();
+
+  // 2. Already connected to another origin in fallback window: shows overwrite warning; clicking Cancel cancels & closes window
+  const cancelFlow = await bootPopupWithPending({
+    connected: true,
+    pending: {
+      id: "req_2",
+      baseUrl: "http://127.0.0.1:4311",
+      expiresAt: Date.now() + 300000,
+      confirming: false,
+      alreadyConnected: true,
+      currentBaseUrl: "http://127.0.0.1:4312",
+      isFallbackWindow: true,
+    },
+  });
+  assert.equal(cancelFlow.dom.getEl("pair-confirm-bar").hidden, false);
+  assert.equal(cancelFlow.dom.getEl("pair-confirm-warning").hidden, false);
+  assert.match(cancelFlow.dom.getEl("pair-confirm-warning").textContent, /127\.0\.0\.1:4312/);
+  await cancelFlow.trigger("btn-pair-cancel", "click");
+  assert.ok(cancelFlow.bgCalls.some((c) => c.type === "pair:cancel" && c.id === "req_2"));
+  assert.equal(cancelFlow.dom.getEl("pair-confirm-bar").hidden, true);
+  assert.equal(cancelFlow.isWindowClosed(), true);
+  cancelFlow.cleanup();
+
+  // 3. Cancel in regular popup while disconnected reveals manual fallback and manual connect works
+  const manualFlow = await bootPopupWithPending({
+    connected: false,
+    pending: {
+      id: "req_3",
+      baseUrl: "http://127.0.0.1:4311",
+      expiresAt: Date.now() + 300000,
+      confirming: false,
+      alreadyConnected: false,
+      currentBaseUrl: "",
+      isFallbackWindow: false,
+    },
+  });
+  await manualFlow.trigger("btn-pair-cancel", "click");
+  assert.equal(manualFlow.dom.getEl("connect-bar").hidden, false, "manual fallback connect bar should open after Cancel while disconnected");
+  manualFlow.dom.getEl("connect-input").value = "http://127.0.0.1:4311/?token=pair_manual_ok";
+  await manualFlow.trigger("connect-form", "submit");
+  assert.ok(manualFlow.bgCalls.some((c) => c.type === "connect" && c.input === "http://127.0.0.1:4311/?token=pair_manual_ok"));
+  assert.equal(manualFlow.dom.getEl("status-label").textContent, "WS connected");
+  manualFlow.cleanup();
 });

@@ -385,9 +385,83 @@
         }
     }
 
+    function Invoke-AslanServiceInstall([string]$ExePath, [string]$VersionTag, [string]$RunServiceHint, [string]$RunForegroundHint) {
+        $psi = New-Object System.Diagnostics.ProcessStartInfo
+        $psi.FileName = $ExePath
+        $psi.Arguments = 'service install'
+        $psi.UseShellExecute = $false
+        $psi.RedirectStandardOutput = $true
+        $psi.RedirectStandardError = $true
+        $psi.CreateNoWindow = $true
+
+        $proc = New-Object System.Diagnostics.Process
+        $proc.StartInfo = $psi
+        try {
+            if (-not $proc.Start()) {
+                $lines = @(
+                    "Aslan $VersionTag was installed at $ExePath, but could not start 'service install'."
+                    'To start Aslan in the foreground and open the control panel, run:'
+                    "  $RunForegroundHint"
+                    'To retry automatic startup at sign-in later, run:'
+                    "  $RunServiceHint"
+                )
+                throw ($lines -join "`n")
+            }
+            $stdoutTask = $proc.StandardOutput.ReadToEndAsync()
+            $stderrTask = $proc.StandardError.ReadToEndAsync()
+            if (-not $proc.WaitForExit(60000)) {
+                try { $proc.Kill() } catch {}
+                $lines = @(
+                    "Aslan $VersionTag was installed at $ExePath, but automatic startup setup timed out ('service install' did not finish within 60 seconds)."
+                    'Ensure Windows Startup access is available, or start Aslan in the foreground and open the control panel instead:'
+                    "  $RunForegroundHint"
+                    'To retry automatic startup at sign-in, run:'
+                    "  $RunServiceHint"
+                )
+                throw ($lines -join "`n")
+            }
+            $stdoutText = ''
+            if ($stdoutTask.Wait(5000)) {
+                $stdoutText = $stdoutTask.GetAwaiter().GetResult()
+            }
+            $stderrText = ''
+            if ($stderrTask.Wait(5000)) {
+                $stderrText = $stderrTask.GetAwaiter().GetResult()
+            }
+
+            if (-not [string]::IsNullOrWhiteSpace($stdoutText)) {
+                foreach ($line in ($stdoutText.TrimEnd("`r", "`n") -split "`r?`n")) {
+                    Write-Host $line
+                }
+            }
+
+            if ($proc.ExitCode -ne 0) {
+                $detailText = if (-not [string]::IsNullOrWhiteSpace($stderrText)) {
+                    $stderrText.Trim()
+                } elseif (-not [string]::IsNullOrWhiteSpace($stdoutText)) {
+                    $stdoutText.Trim()
+                } else {
+                    ''
+                }
+                $lines = New-Object System.Collections.Generic.List[string]
+                $lines.Add("Aslan $VersionTag was installed at $ExePath, but automatic startup could not be enabled ('service install' exited with code $($proc.ExitCode)).")
+                if (-not [string]::IsNullOrWhiteSpace($detailText)) {
+                    $lines.Add("Details: $detailText")
+                }
+                $lines.Add('Automatic startup on Windows requires access to your user Startup folder (%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup) and permission to launch background processes.')
+                $lines.Add('To start Aslan in the foreground and open the control panel instead, run:')
+                $lines.Add("  $RunForegroundHint")
+                $lines.Add('To retry automatic startup at sign-in, run:')
+                $lines.Add("  $RunServiceHint")
+                throw ($lines -join "`n")
+            }
+        } finally {
+            $proc.Dispose()
+        }
+    }
+
     function Get-BundleInventory([string]$BundleDir) {
         $files = New-Object 'System.Collections.Generic.SortedDictionary[string,string]' ([System.StringComparer]::OrdinalIgnoreCase)
-        $dirs = New-Object 'System.Collections.Generic.SortedSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
 
         foreach ($topFile in @('aslan.exe', 'LICENSE')) {
             $fullPath = Join-Path $BundleDir $topFile
@@ -400,43 +474,8 @@
             $files[$topFile] = Get-Sha256Hex $fullPath
         }
 
-        $extDir = Join-Path $BundleDir 'extension'
-        if (-not [System.IO.Directory]::Exists($extDir)) {
-            throw 'Expected directory missing in bundle: extension'
-        }
-        if (Test-IsReparsePoint $extDir) {
-            throw "Refusing symlink or reparse point: $extDir"
-        }
-
-        $extRootFull = [System.IO.Path]::GetFullPath($extDir)
-        if (-not $extRootFull.EndsWith([System.IO.Path]::DirectorySeparatorChar.ToString())) {
-            $extRootFull += [System.IO.Path]::DirectorySeparatorChar
-        }
-
-        $stack = New-Object System.Collections.Generic.Stack[string]
-        $stack.Push($extDir)
-        while ($stack.Count -gt 0) {
-            $current = $stack.Pop()
-            foreach ($file in [System.IO.Directory]::GetFiles($current)) {
-                if (Test-IsReparsePoint $file) {
-                    throw "Refusing symlink or reparse point: $file"
-                }
-                $rel = [System.IO.Path]::GetFullPath($file).Substring($extRootFull.Length).Replace('\', '/')
-                $files["extension/$rel"] = Get-Sha256Hex $file
-            }
-            foreach ($subDir in [System.IO.Directory]::GetDirectories($current)) {
-                if (Test-IsReparsePoint $subDir) {
-                    throw "Refusing symlink or reparse point: $subDir"
-                }
-                $relDir = [System.IO.Path]::GetFullPath($subDir).Substring($extRootFull.Length).Replace('\', '/')
-                $null = $dirs.Add("extension/$relDir")
-                $stack.Push($subDir)
-            }
-        }
-
         return @{
-            Files       = $files
-            Directories = $dirs
+            Files = $files
         }
     }
 
@@ -449,14 +488,6 @@
                 return $false
             }
             if ($InvA.Files[$key] -cne $InvB.Files[$key]) {
-                return $false
-            }
-        }
-        if ($InvA.Directories.Count -ne $InvB.Directories.Count) {
-            return $false
-        }
-        foreach ($dir in $InvA.Directories) {
-            if (-not $InvB.Directories.Contains($dir)) {
                 return $false
             }
         }
@@ -499,8 +530,9 @@
             throw "Invalid install metadata at $ManifestPath (missing file list). Move existing Aslan files aside and rerun."
         }
 
-        $expectedFiles = New-Object 'System.Collections.Generic.SortedDictionary[string,string]' ([System.StringComparer]::OrdinalIgnoreCase)
-        $expectedDirs = New-Object 'System.Collections.Generic.SortedSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
+        $cliFiles = New-Object 'System.Collections.Generic.SortedDictionary[string,string]' ([System.StringComparer]::OrdinalIgnoreCase)
+        $preservedExtFiles = New-Object 'System.Collections.Generic.SortedDictionary[string,string]' ([System.StringComparer]::OrdinalIgnoreCase)
+        $preservedExtDirs = New-Object 'System.Collections.Generic.SortedSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
 
         foreach ($prop in $manifest.files.PSObject.Properties) {
             $relKey = [string]$prop.Name
@@ -508,25 +540,29 @@
             if ($hashVal -notmatch '^[0-9a-fA-F]{64}$') {
                 throw "Invalid checksum in install metadata for $relKey. Move existing Aslan files aside and rerun."
             }
-            if ($relKey -ne 'aslan.exe' -and $relKey -ne 'LICENSE') {
+            if ($relKey -eq 'aslan.exe') {
+                $cliFiles['aslan.exe'] = $hashVal.ToLowerInvariant()
+            } elseif ($relKey -eq 'LICENSE') {
+                $cliFiles['LICENSE'] = $hashVal.ToLowerInvariant()
+            } else {
                 Assert-SafeExtensionRelPath $relKey
+                $preservedExtFiles[$relKey] = $hashVal.ToLowerInvariant()
                 $parts = $relKey.Split('/')
                 for ($i = 1; $i -lt ($parts.Length - 1); $i++) {
-                    $null = $expectedDirs.Add(($parts[0..$i] -join '/'))
+                    $null = $preservedExtDirs.Add(($parts[0..$i] -join '/'))
                 }
             }
-            $expectedFiles[$relKey] = $hashVal.ToLowerInvariant()
         }
 
         if ($null -ne $manifest.PSObject.Properties['directories'] -and $null -ne $manifest.directories) {
             foreach ($dirEntry in @($manifest.directories)) {
                 $relDir = [string]$dirEntry
                 Assert-SafeExtensionRelPath $relDir
-                $null = $expectedDirs.Add($relDir)
+                $null = $preservedExtDirs.Add($relDir)
             }
         }
 
-        if (-not $expectedFiles.ContainsKey('aslan.exe') -or -not $expectedFiles.ContainsKey('LICENSE') -or -not $expectedFiles.ContainsKey('extension/manifest.json')) {
+        if (-not $cliFiles.ContainsKey('aslan.exe') -or -not $cliFiles.ContainsKey('LICENSE')) {
             throw "Incomplete install metadata at $ManifestPath. Move existing Aslan files aside and rerun."
         }
 
@@ -542,76 +578,17 @@
                 throw "Existing installation is incomplete (missing $full). Move remaining files aside and rerun."
             }
             $actual = Get-Sha256Hex $full
-            if ($actual -cne $expectedFiles[$topFile]) {
+            if ($actual -cne $cliFiles[$topFile]) {
                 throw "Existing $full has local changes. Move it aside and rerun."
             }
         }
 
-        $extDir = Join-Path $RootDir 'extension'
-        if (Test-IsReparsePoint $extDir) {
-            throw "Existing $extDir is a symlink or reparse point. Move it aside and rerun."
-        }
-        if ([System.IO.File]::Exists($extDir)) {
-            throw "Existing $extDir is a file. Move it aside and rerun."
-        }
-        if (-not [System.IO.Directory]::Exists($extDir)) {
-            throw "Existing installation is incomplete (missing $extDir). Move remaining files aside and rerun."
-        }
-
-        $extRootFull = [System.IO.Path]::GetFullPath($extDir)
-        if (-not $extRootFull.EndsWith([System.IO.Path]::DirectorySeparatorChar.ToString())) {
-            $extRootFull += [System.IO.Path]::DirectorySeparatorChar
-        }
-
-        $actualExtFiles = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
-        $actualExtDirs = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
-        $stack = New-Object System.Collections.Generic.Stack[string]
-        $stack.Push($extDir)
-        while ($stack.Count -gt 0) {
-            $current = $stack.Pop()
-            foreach ($file in [System.IO.Directory]::GetFiles($current)) {
-                if (Test-IsReparsePoint $file) {
-                    throw "Existing $file is a symlink or reparse point. Move $extDir aside and rerun."
-                }
-                $rel = 'extension/' + [System.IO.Path]::GetFullPath($file).Substring($extRootFull.Length).Replace('\', '/')
-                if (-not $expectedFiles.ContainsKey($rel)) {
-                    throw "Existing $extDir contains untracked file $rel. Move $extDir aside first."
-                }
-                $actualHash = Get-Sha256Hex $file
-                if ($actualHash -cne $expectedFiles[$rel]) {
-                    throw "Existing $extDir has local changes in $rel. Move $extDir aside first."
-                }
-                $null = $actualExtFiles.Add($rel)
-            }
-            foreach ($subDir in [System.IO.Directory]::GetDirectories($current)) {
-                if (Test-IsReparsePoint $subDir) {
-                    throw "Existing $subDir is a symlink or reparse point. Move $extDir aside and rerun."
-                }
-                $relDir = 'extension/' + [System.IO.Path]::GetFullPath($subDir).Substring($extRootFull.Length).Replace('\', '/')
-                if (-not $expectedDirs.Contains($relDir)) {
-                    throw "Existing $extDir contains untracked folder $relDir. Move $extDir aside first."
-                }
-                $null = $actualExtDirs.Add($relDir)
-                $stack.Push($subDir)
-            }
-        }
-
-        foreach ($key in $expectedFiles.Keys) {
-            if ($key.StartsWith('extension/') -and (-not $actualExtFiles.Contains($key))) {
-                throw "Existing installation is incomplete (missing $key). Move existing Aslan files aside and rerun."
-            }
-        }
-        foreach ($dir in $expectedDirs) {
-            if (-not $actualExtDirs.Contains($dir)) {
-                throw "Existing installation is incomplete (missing folder $dir). Move existing Aslan files aside and rerun."
-            }
-        }
-
         return @{
-            Version     = [string]$manifest.version
-            Platform    = [string]$manifest.platform
-            Files       = $expectedFiles
-            Directories = $expectedDirs
+            Version                 = [string]$manifest.version
+            Platform                = [string]$manifest.platform
+            Files                   = $cliFiles
+            PreservedExtensionFiles = $preservedExtFiles
+            PreservedExtensionDirs  = $preservedExtDirs
         }
     }
 
@@ -623,7 +600,7 @@
             $stream = [System.IO.File]::Open($Path, [System.IO.FileMode]::Open, [System.IO.FileAccess]::ReadWrite, [System.IO.FileShare]::None)
             $stream.Dispose()
         } catch [System.IO.IOException] {
-            throw "Cannot replace $Path because it is currently in use. Stop Aslan and rerun the installer."
+            throw "Cannot replace $Path because it is currently in use. Stop Aslan (for example, run 'aslan.exe service uninstall' or stop any running aslan.exe process) and rerun the installer."
         } catch [System.UnauthorizedAccessException] {
             throw "Cannot replace $Path (access denied or file in use). Stop Aslan and rerun the installer."
         }
@@ -650,7 +627,7 @@
 
     $version = Get-EnvTrimmed 'ASLAN_INSTALL_VERSION'
     if ($null -eq $version) {
-        $version = 'v0.1.6'
+        $version = 'v0.1.7'
     }
     if ($version -notmatch '^v[0-9]+\.[0-9]+\.[0-9]+([-.][0-9A-Za-z.]+)?$') {
         throw "Invalid Aslan version: $version"
@@ -731,8 +708,6 @@
 
         $extractedExe = Join-Path $extractDir 'aslan.exe'
         $extractedLicense = Join-Path $extractDir 'LICENSE'
-        $extractedExt = Join-Path $extractDir 'extension'
-        $extractedExtManifest = Join-Path $extractedExt 'manifest.json'
 
         if (-not [System.IO.File]::Exists($extractedExe)) {
             throw "Downloaded archive $asset is missing aslan.exe."
@@ -740,14 +715,10 @@
         if (-not [System.IO.File]::Exists($extractedLicense)) {
             throw "Downloaded archive $asset is missing LICENSE."
         }
-        if (-not [System.IO.Directory]::Exists($extractedExt) -or -not [System.IO.File]::Exists($extractedExtManifest)) {
-            throw "Downloaded archive $asset is missing extension/manifest.json."
-        }
 
         $null = [System.IO.Directory]::CreateDirectory($bundleDir)
         [System.IO.File]::Move($extractedExe, (Join-Path $bundleDir 'aslan.exe'))
         [System.IO.File]::Move($extractedLicense, (Join-Path $bundleDir 'LICENSE'))
-        [System.IO.Directory]::Move($extractedExt, (Join-Path $bundleDir 'extension'))
 
         Test-AslanBinaryHealth -ExePath (Join-Path $bundleDir 'aslan.exe')
 
@@ -757,12 +728,8 @@
         if (Test-PathEntryExists $manifestPath) {
             $existingInstall = Read-AndVerifyInstalledManifest -RootDir $root -ManifestPath $manifestPath
         } else {
-            $existingExtPath = Join-Path $root 'extension'
             $existingExePath = Join-Path $root 'aslan.exe'
             $existingLicPath = Join-Path $root 'LICENSE'
-            if (Test-PathEntryExists $existingExtPath) {
-                throw "Move the existing $existingExtPath aside first."
-            }
             if (Test-PathEntryExists $existingExePath) {
                 throw "Existing $existingExePath left unchanged. Move it aside and rerun to switch."
             }
@@ -790,8 +757,14 @@
                 $filesOrdered[$key] = $stagedInventory.Files[$key]
             }
             $dirsArray = New-Object System.Collections.Generic.List[string]
-            foreach ($dir in $stagedInventory.Directories) {
-                $dirsArray.Add($dir)
+            $existingExtPath = Join-Path $root 'extension'
+            if ($null -ne $existingInstall -and [System.IO.Directory]::Exists($existingExtPath)) {
+                foreach ($extKey in $existingInstall.PreservedExtensionFiles.Keys) {
+                    $filesOrdered[$extKey] = $existingInstall.PreservedExtensionFiles[$extKey]
+                }
+                foreach ($extDir in $existingInstall.PreservedExtensionDirs) {
+                    $dirsArray.Add($extDir)
+                }
             }
             $newManifestObj = [ordered]@{
                 schemaVersion = 1
@@ -811,7 +784,6 @@
             $null = [System.IO.Directory]::CreateDirectory($discardDir)
 
             $targets = @(
-                @{ Name = 'extension'; IsDir = $true },
                 @{ Name = 'aslan.exe'; IsDir = $false },
                 @{ Name = 'LICENSE';   IsDir = $false }
             )
@@ -871,18 +843,30 @@
             }
         }
 
+        try {
+            Remove-DirectoryForce -Path $stageDir
+        } catch {}
+
         $installedExe = Join-Path $root 'aslan.exe'
-        $installedExt = Join-Path $root 'extension'
-        $runHint = if ($isDefaultRoot) {
-            '~\Aslan\aslan.exe service install'
+        if ($isDefaultRoot) {
+            $runBase = '~\Aslan\aslan.exe'
         } else {
             $escapedExe = $installedExe.Replace("'", "''")
-            "& '$escapedExe' service install"
+            $runBase = "& '$escapedExe'"
         }
+        $runServiceHint = "$runBase service install"
+        $runOpenHint = "$runBase service open"
+        $runUninstallHint = "$runBase service uninstall"
+        $runForegroundHint = "$runBase --web"
 
-        Write-Host 'Aslan is installed. To start it, run:'
-        Write-Host "  $runHint"
-        Write-Host "This enables automatic startup at sign-in. In Chrome, load the extension from $installedExt."
+        Write-Host "Aslan $version is installed at $installedExe."
+        Write-Host 'Starting Aslan and enabling automatic startup at sign-in...'
+        Invoke-AslanServiceInstall -ExePath $installedExe -VersionTag $version -RunServiceHint $runServiceHint -RunForegroundHint $runForegroundHint
+
+        Write-Host 'Aslan is running. To reopen the control panel, run:'
+        Write-Host "  $runOpenHint"
+        Write-Host 'To stop Aslan and disable automatic startup at sign-in, run:'
+        Write-Host "  $runUninstallHint"
     } finally {
         if ($null -ne $prevSecurityProtocol) {
             try { [Net.ServicePointManager]::SecurityProtocol = $prevSecurityProtocol } catch {}

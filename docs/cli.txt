@@ -1,13 +1,14 @@
 Use Aslan in Chrome
-  1. Check aslan providers for a ready tools_only provider (Codex, Claude Code or Ollama).
+  1. Download aslan-chrome.zip from https://minusxai.github.io/aslan/#quick-start
+     and extract it to a folder you can keep. Open chrome://extensions,
+     enable Developer mode and click Load unpacked. Select the aslan-chrome folder.
+  2. Install Aslan using the command in the guide. If you installed from source,
+     run aslan service install. Use aslan service open to reopen the control panel.
+  3. Check aslan providers for a ready tools_only provider (Codex, Claude Code or Ollama).
      Need one? Install and start Ollama from https://ollama.com/download
      Run ollama pull llama3.2 (about 2 GB), then aslan providers.
-  2. Run aslan service install to open setup and start Aslan at sign-in.
-  3. Open chrome://extensions, enable Developer mode and click Load unpacked.
-     Select ~/Aslan/extension (from source, select apps/extension in the checkout).
-  4. Click Copy Chrome link in the control panel. Open Aslan on an HTTPS
-     page, paste this private URL and click Connect. It works once for five minutes.
-     Use aslan service open to return to the control panel.
+  4. Click Connect Chrome in the panel and Connect in the extension.
+     For manual setup, use Troubleshooting > Copy Chrome link. Keep this private URL safe.
      Choose Threads > + New Thread. Use Revoke browser in the panel to unpair.
   Guide: https://minusxai.github.io/aslan/#quick-start
 

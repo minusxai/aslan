@@ -124,7 +124,8 @@ test("installed aslan --demo opens a loopback Notes example", { timeout: isWin ?
   const intro = execFileSync(cli, ["init"], { cwd: dir, env: cleanEnv, encoding: "utf8" });
   assert.match(intro, /No ready provider/);
   assert.match(intro, /ollama pull llama3\.2/);
-  assert.match(intro, isWin ? /Aslan[\\/]extension/ : /~\/Aslan\/extension/);
+  assert.match(intro, /aslan-chrome\.zip/);
+  assert.match(intro, /Connect Chrome/);
   assert.match(intro, /private URL/);
   assert.doesNotMatch(intro, /--demo|install-host/);
   const child = run("--demo");

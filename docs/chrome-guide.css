@@ -16,9 +16,12 @@
 .cg-tab { display: flex; justify-content: space-between; align-items: center; gap: 8px; width: 146px; height: 30px; padding: 0 11px; border-radius: 9px 9px 0 0; background: white; white-space: nowrap }
 .cg-tab small { font-size: 13px; color: #5f6368 }
 .cg-newtab { padding: 0 11px; line-height: 30px; font-size: 16px; color: #474b55 }
-.cg-bar { flex: none; display: flex; align-items: center; gap: 10px; height: 38px; padding: 0 9px 0 12px; border-bottom: 1px solid #dfe1e5; color: #474b55 }
+.cg-bar { flex: none; display: flex; align-items: center; gap: 9px; height: 38px; padding: 0 9px 0 12px; border-bottom: 1px solid #dfe1e5; color: #474b55 }
 .cg-address { flex: 1; min-width: 0; height: 26px; padding: 0 12px; border: 2px solid transparent; border-radius: 20px; background: #edf1f8; color: #202124; line-height: 22px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
-.cg-puzzle { display: grid; place-items: center; flex: none; width: 27px; height: 27px; border-radius: 50% }
+.cg-puzzle, .cg-dl-badge, .cg-ext-pin { display: grid; place-items: center; flex: none; width: 27px; height: 27px; border-radius: 50% }
+.cg-dl-badge { background: #e8f0fe; color: #0b57d0 }
+.cg-ext-pin .cg-logo { width: 18px; height: 18px }
+.cg-is-popup .cg-ext-pin { background: #d9e2f5 }
 .cg-body { position: relative; flex: 1; min-height: 0; overflow: hidden }
 .cg-pressed:not(.cg-cursor) { filter: brightness(.86) }
 .cg-cursor { position: absolute; z-index: 9; left: 62%; top: 82%; width: 19px; height: 23px; margin: -2px 0 0 -2px; overflow: visible; fill: #111; stroke: white; stroke-width: 2; stroke-linejoin: round; filter: drop-shadow(0 1px 2px #0006); pointer-events: none }
@@ -27,6 +30,42 @@
 .cg-switch::before { content: ""; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%; background: white; box-shadow: 0 1px 2px #0004 }
 .cg-is-developer .cg-dev .cg-switch, .cg-switch-on { background: #0b57d0 }
 .cg-is-developer .cg-dev .cg-switch::before, .cg-switch-on::before { transform: translateX(12px) }
+
+/* Download & unzip into permanent aslan-chrome folder */
+.cg-site-dl { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 18px; background: #f8faff; border-bottom: 1px solid #e4e8f5 }
+.cg-site-dl b { font: 700 16px "DM Sans", sans-serif }
+.cg-dl-chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; background: #e8f0fe; color: #0b57d0; font-weight: 600; font-size: 11.5px; white-space: nowrap }
+.cg-dl-chip .cg-icon { width: 13px; height: 13px }
+.cg-dl-win {
+  position: absolute; inset: 54px 5% 18px; display: flex; flex-direction: column; overflow: hidden;
+  border: 1px solid #b9bdc7; border-radius: 10px; background: white; box-shadow: 0 14px 36px #15204424;
+}
+.cg-dl-win .cg-place-down { background: #d2d4da }
+.cg-is-moved .cg-dl-win .cg-place-down { background: transparent }
+.cg-is-moved .cg-dl-win .cg-place-home { background: #d2d4da }
+.cg-path-home, .cg-dl-home { display: none }
+.cg-is-moved .cg-path-down, .cg-is-moved .cg-dl-downloads { display: none }
+.cg-is-moved .cg-path-home { display: inline; font-weight: 600; color: #1f1f1f }
+.cg-is-moved .cg-dl-home { display: block }
+.cg-file-name { overflow: hidden; text-overflow: ellipsis }
+.cg-tag { margin-left: auto; padding: 2px 7px; border-radius: 999px; background: #eef2fa; color: #4a5774; font-size: 10.5px; font-weight: 600; white-space: nowrap }
+.cg-tag-manifest { background: #e8f0fe; color: #0b57d0; font-family: ui-monospace, Menlo, Consolas, monospace }
+.cg-extracted { display: none; margin-top: 8px; padding: 8px; border: 1px solid #c9d5f4; border-radius: 8px; background: #f5f8ff }
+.cg-is-unzipped .cg-extracted { display: grid; gap: 8px }
+.cg-is-unzipped .cg-zip-row { opacity: .55 }
+.cg-is-unzipped .cg-zip-row .cg-tag { display: none }
+.cg-folder-ready, .cg-folder-kept { height: 30px }
+.cg-move-btn {
+  justify-self: end; padding: 4px 11px; border-radius: 6px;
+  background: #364dea; color: white; font-size: 11.5px; font-weight: 600; white-space: nowrap;
+}
+.cg-keep-pill {
+  margin-left: auto; display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px;
+  border-radius: 999px; background: #d8f3e9; color: #06765e; font-size: 10.5px; font-weight: 650; white-space: nowrap;
+}
+.cg-keep-pill .cg-icon { width: 12px; height: 12px; stroke-width: 2.5 }
+.cg-sub-manifest { padding-left: 34px; height: 22px; color: #5f6368; font-size: 11px }
+.cg-sub-manifest code { font-family: ui-monospace, Menlo, Consolas, monospace; color: #152044 }
 
 /* New tab, then chrome://extensions */
 .cg-new { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; gap: 18px; padding: 48px 28px; background: white }
@@ -77,8 +116,8 @@
 .cg-path b { font-weight: 600; color: #1f1f1f }
 .cg-file { white-space: nowrap; overflow: hidden; display: flex; align-items: center; gap: 9px; height: 28px; padding: 0 8px; border-radius: 6px; font-size: 13px }
 .cg-folder { flex: none; width: 19px; height: 16px }
-.cg-stage:not(.cg-is-in-aslan) :is(.cg-aslan, .cg-in-aslan), .cg-is-in-aslan .cg-home { display: none }
 .cg-file.cg-pressed, .cg-is-chosen [data-cg=extension] { background: #0a64d8; color: white; filter: none }
+.cg-is-chosen [data-cg=extension] .cg-tag-manifest { background: #ffffff30; color: white }
 .cg-picker-foot { flex: none; display: flex; justify-content: end; gap: 8px; padding: 9px 11px; border-top: 1px solid #dcdde1; background: #f8f8fa }
 .cg-choice { padding: 3px 14px; border-radius: 6px; background: white; box-shadow: 0 0 0 1px #c9cbd1, 0 1px 1px #0002 }
 .cg-confirm { opacity: .45 }
@@ -104,9 +143,23 @@
 .cg-panel-card b { font-size: 13.5px; font-weight: 650 }
 .cg-panel-card small { margin-left: 4px; padding: 1px 8px; border-radius: 20px; background: #94a3b824; color: #94a3b8 }
 .cg-panel-card p { margin-top: 3px; color: #94a3b8 }
+.cg-card-title { display: flex; flex-wrap: wrap; align-items: center; gap: 8px }
+.cg-detected {
+  display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px;
+  border: 1px solid #22c55e44; border-radius: 999px; background: #22c55e1a; color: #86efac;
+  font-size: 10.5px; font-weight: 600; opacity: 0; transition: opacity .25s ease;
+}
+.cg-detected u { width: 6px; height: 6px; border-radius: 50%; background: #22c55e }
+.cg-is-detected .cg-detected { opacity: 1 }
 .cg-copy { padding: 8px 13px; border-radius: 8px; background: #f59e0b; color: #14100a; font-weight: 650; white-space: nowrap }
 .cg-panel-card .cg-copied { flex: 1 0 100%; margin: 0; color: #86efac; visibility: hidden }
 .cg-is-copied .cg-copied { visibility: visible }
+.cg-panel-card .cg-connected-note {
+  display: flex; align-items: center; gap: 5px; flex: 1 0 100%; margin: 0; color: #86efac; visibility: hidden;
+}
+.cg-connected-note .cg-icon { width: 13px; height: 13px; stroke-width: 2.5 }
+.cg-is-connected .cg-connected-note { visibility: visible }
+.cg-is-connected .cg-panel-card small { background: #22c55e28; color: #86efac }
 
 /* Puzzle piece menu and the Aslan extension */
 .cg-site { padding: 26px 24px; color: #152044 }
@@ -132,15 +185,18 @@
 .cg-status i { width: 6px; height: 6px; border-radius: 50%; background: #576687 }
 .cg-is-connected .cg-status { border-color: #10b98159; background: #d8f3e9; color: #06765e }
 .cg-is-connected .cg-status i { background: #06765e; box-shadow: 0 0 8px #10b981 }
-.cg-connect { padding: 13px 12px; background: #f6f8ff; border-bottom: 1px solid #d9deef; color: #4a5774 }
+.cg-connect, .cg-approve { padding: 13px 12px; background: #f6f8ff; border-bottom: 1px solid #d9deef; color: #4a5774 }
 .cg-connect > div { display: flex; gap: 7px; margin-top: 9px }
+.cg-approve b { display: block; color: #152044; font-size: 13px; margin-bottom: 4px }
+.cg-approve-actions { display: flex; justify-content: end; gap: 8px; margin-top: 12px }
+.cg-btn-ghost { padding: 0 12px; border: 1px solid #bcc8e4; border-radius: 6px; background: white; color: #4a5774; font-weight: 600; line-height: 30px }
 .cg-input { flex: 1; min-width: 0; height: 32px; padding: 0 9px; border: 1px solid #bcc8e4; border-radius: 6px; background: white; color: #152044; line-height: 30px; white-space: nowrap; overflow: hidden }
 .cg-hint { color: #69779a }
 .cg-dots, .cg-is-pasted .cg-hint { display: none }
 .cg-is-pasted .cg-dots { display: inline; letter-spacing: 1px }
 .cg-is-pasted .cg-input { border-color: #364dea; box-shadow: 0 0 0 2px #364dea29 }
 .cg-submit, .cg-threads > span { padding: 0 13px; border-radius: 6px; background: #364dea; color: white; font-weight: 600; line-height: 32px }
-.cg-is-connected .cg-connect { display: none }
+.cg-is-connected .cg-connect, .cg-is-connected .cg-approve { display: none }
 .cg-popup-tabs { display: flex; background: white; border-bottom: 1px solid #d9deef; color: #4a5774; font-weight: 600 }
 .cg-popup-tabs > * { flex: 1; padding: 8px 0 7px; text-align: center; border-bottom: 2px solid transparent }
 .cg-popup-tabs b { color: #152044; border-color: #364dea; font-weight: 650 }
@@ -155,21 +211,22 @@
 .cg-replay[hidden], .cg-still .cg-cursor { display: none }
 /* Keep the thing to click marked when nothing moves. */
 .cg-still .cg-dev, .cg-still .cg-copy, .cg-still.cg-is-picking [data-cg=load] { outline: 2px solid #ed7826; outline-offset: 4px; border-radius: 8px }
-.cg-still.cg-is-picking .cg-dev, .cg-still.cg-is-installed .cg-dev { outline: 0 }
+.cg-still.cg-is-picking .cg-dev, .cg-still.cg-is-installed .cg-dev, .cg-still.cg-is-connected .cg-copy { outline: 0 }
 
 @media (prefers-reduced-motion: no-preference) {
   .cg-cursor { transition: left .6s cubic-bezier(.4, 0, .2, 1), top .6s cubic-bezier(.4, 0, .2, 1), transform .12s, opacity .4s }
   .cg-is-finished .cg-cursor { opacity: 0 }
   .cg-switch, .cg-switch::before { transition: .18s }
   .cg-dev-row { transition: height .22s }
-  .cg-is-picking .cg-picker, .cg-is-menu .cg-menu, .cg-is-popup .cg-popup { animation: cg-open .18s ease-out }
-  .cg-is-installed .cg-card, .cg-is-copied .cg-copied, .cg-is-connected .cg-status { animation: cg-arrive .35s ease-out }
+  .cg-is-picking .cg-picker, .cg-is-menu .cg-menu, .cg-is-popup .cg-popup, .cg-is-unzipped .cg-extracted { animation: cg-open .18s ease-out }
+  .cg-is-installed .cg-card, .cg-is-copied .cg-copied, .cg-is-connected .cg-status, .cg-is-moved .cg-folder-kept { animation: cg-arrive .35s ease-out }
   @keyframes cg-open { from { opacity: 0; transform: translateY(-6px) scale(.98) } }
   @keyframes cg-arrive { from { opacity: 0; transform: scale(.94) } }
 }
 @container cg (max-width: 430px) {
   .cg-search { display: none }
   .cg-tab { width: 124px }
+  .cg-site-dl b { display: none }
 }
 @container cg (max-width: 340px) {
   .cg-ext-head, .cg-dev-row { padding-inline: 10px }
@@ -178,7 +235,7 @@
   .cg-dev-row span:last-child, .cg-bar .cg-icon:nth-child(2), .cg-popup-head small { display: none }
   .cg-bar { gap: 6px; padding-inline: 8px 5px }
   .cg-address { padding: 0 9px }
-  .cg-picker { inset-inline: 7px }
+  .cg-picker, .cg-dl-win { inset-inline: 7px }
   .cg-places { width: 90px; padding-inline: 4px }
   .cg-places span { padding-inline: 5px; gap: 5px; font-size: 11px }
   .cg-linux .cg-picker-title { font-size: 11px }
@@ -186,4 +243,5 @@
   .cg-panel-card { margin-inline: 10px; padding: 12px }
   .cg-panel-head { padding-inline: 10px }
   .cg-popup-head { padding-inline: 10px }
+  .cg-tag { display: none }
 }
