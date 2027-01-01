@@ -879,11 +879,11 @@ function getActiveTabRecipeContext() {
   }
   const recipe = matchRecipeForUrl(tab.url);
   if (!recipe) return null;
-  const boundScript = state.scripts.find((s) => s && s.id === recipe.scriptId) || null;
+  const boundScript = state.scripts.find((s) => s && s.id === state.recipeWatch?.scriptId) || null;
   const isWatching = Boolean(
     state.recipeWatch &&
       state.recipeWatch.tabId === tab.id &&
-      state.recipeWatch.scriptId === recipe.scriptId,
+      state.recipeWatch.recipeId === recipe.id,
   );
   return { tab, recipe, boundScript, isWatching };
 }
@@ -1660,7 +1660,7 @@ dom.btnRecipeAction.addEventListener("click", async () => {
       return;
     }
 
-    const payload = buildRecipeScriptPayload(recipe, selectedThread);
+    const payload = await buildRecipeScriptPayload(recipe, selectedThread);
     const savedRes = await daemonFetch("/api/ext/scripts", { method: "POST", body: payload });
     const savedScript = savedRes?.script || payload;
     const approval = await sendBgMessage({

@@ -2489,7 +2489,7 @@ test("UI and README document control panel -> Copy Chrome link (5 minutes, singl
 
 // --- Built-in Recipes (Slack, WhatsApp Web, Google Meet Captions) ---
 
-test("lib/recipes.js matches only exact HTTPS supported origins, uses USER_SCRIPT + autoSend:false, and contains zero mic/network/external-send APIs", () => {
+test("lib/recipes.js matches only exact HTTPS supported origins, uses USER_SCRIPT + autoSend:false, and contains zero mic/network/external-send APIs", async () => {
   const source = fs.readFileSync(path.join(EXT_DIR, "lib/recipes.js"), "utf8");
   for (const forbidden of [
     /\bgetUserMedia\b/,
@@ -2530,13 +2530,16 @@ test("lib/recipes.js matches only exact HTTPS supported origins, uses USER_SCRIP
 
   for (const recipe of BUILTIN_RECIPES) {
     assert.equal(isBuiltinRecipeScriptId(recipe.scriptId), true);
-    const payload = buildRecipeScriptPayload(recipe, {
+    const payload = await buildRecipeScriptPayload(recipe, {
       id: "thr_demo",
       source: "aslan",
       providerId: "codex",
       model: "gpt-5",
     });
-    assert.equal(payload.id, recipe.scriptId);
+    assert(isBuiltinRecipeScriptId(payload.id));
+    const other = await buildRecipeScriptPayload(recipe, {id:"thr_other", source:"aslan"});
+    assert.notEqual(other.id, payload.id);
+    assert.equal((await buildRecipeScriptPayload(recipe, {id:"thr_demo", source:"aslan"})).id, payload.id);
     assert.equal(payload.world, "USER_SCRIPT");
     assert.equal(payload.enabled, true);
     assert.equal(payload.autoSend, false);
@@ -2545,12 +2548,12 @@ test("lib/recipes.js matches only exact HTTPS supported origins, uses USER_SCRIP
     assert.equal(payload.threadId, "thr_demo");
   }
 
-  const existingPayload = buildRecipeScriptPayload(BUILTIN_RECIPES[0], {
+  const existingPayload = await buildRecipeScriptPayload(BUILTIN_RECIPES[0], {
     id: "ext_99",
     source: "existing",
   });
   assert.equal(existingPayload.targetKind, "existing");
-  assert.throws(() => buildRecipeScriptPayload(BUILTIN_RECIPES[0], {}), /Select a thread/i);
+  await assert.rejects(() => buildRecipeScriptPayload(BUILTIN_RECIPES[0], {}), /Select a thread/i);
   assert.equal(isBuiltinRecipeScriptId("scr_custom"), false);
 });
 
@@ -3218,7 +3221,7 @@ test("Google Meet captions built-in recipe DOM fixture: debounces streaming capt
 
 test("background.js enforces permissions, approval, active-tab scoping, and cleanup for built-in recipes", async (t) => {
   const recipe = matchRecipeForUrl("https://app.slack.com/client/T1/C1");
-  const scriptRecord = buildRecipeScriptPayload(recipe, { id: "thr_1", source: "aslan" });
+  const scriptRecord = await buildRecipeScriptPayload(recipe, { id: "thr_1", source: "aslan" });
   const executedCalls = [];
   const notifyPosts = [];
   const togglePosts = [];
@@ -3309,7 +3312,7 @@ test("background.js enforces permissions, approval, active-tab scoping, and clea
 
   // 1. Rejects non-popup sender
   const badSender = await callBgFrom(
-    { type: "recipeActivateTab", tabId: 10, scriptId: recipe.scriptId, recipeId: recipe.id },
+    { type: "recipeActivateTab", tabId: 10, scriptId: scriptRecord.id, recipeId: recipe.id },
     { id: "test-ext-id", url: "https://app.slack.com/" },
   );
   assert.equal(badSender.ok, false);
@@ -3318,7 +3321,7 @@ test("background.js enforces permissions, approval, active-tab scoping, and clea
   const unapproved = await callBgFrom({
     type: "recipeActivateTab",
     tabId: 10,
-    scriptId: recipe.scriptId,
+    scriptId: scriptRecord.id,
     recipeId: recipe.id,
   });
   assert.equal(unapproved.ok, false);
@@ -3332,7 +3335,7 @@ test("background.js enforces permissions, approval, active-tab scoping, and clea
   const wrongTab = await callBgFrom({
     type: "recipeActivateTab",
     tabId: 20,
-    scriptId: recipe.scriptId,
+    scriptId: scriptRecord.id,
     recipeId: recipe.id,
   });
   assert.equal(wrongTab.ok, false);
@@ -3343,7 +3346,7 @@ test("background.js enforces permissions, approval, active-tab scoping, and clea
   const noPerm = await callBgFrom({
     type: "recipeActivateTab",
     tabId: 10,
-    scriptId: recipe.scriptId,
+    scriptId: scriptRecord.id,
     recipeId: recipe.id,
   });
   assert.equal(noPerm.ok, false);
@@ -3353,7 +3356,7 @@ test("background.js enforces permissions, approval, active-tab scoping, and clea
   const actRes = await callBgFrom({
     type: "recipeActivateTab",
     tabId: 10,
-    scriptId: recipe.scriptId,
+    scriptId: scriptRecord.id,
     recipeId: recipe.id,
   });
   assert.equal(actRes.ok, true);
@@ -3364,19 +3367,19 @@ test("background.js enforces permissions, approval, active-tab scoping, and clea
 
   // 7. recipe:check and notify allow tab 10, fail closed for unwatched tab 11
   const check10 = await callUserScriptMsg(
-    { __aslan: true, kind: "recipe:check", scriptId: recipe.scriptId },
+    { __aslan: true, kind: "recipe:check", scriptId: scriptRecord.id },
     { tab: tabsById.get(10) },
   );
   assert.equal(check10.active, true);
 
   const check11 = await callUserScriptMsg(
-    { __aslan: true, kind: "recipe:check", scriptId: recipe.scriptId },
+    { __aslan: true, kind: "recipe:check", scriptId: scriptRecord.id },
     { tab: tabsById.get(11) },
   );
   assert.equal(check11.active, false);
 
   const notify11 = await callUserScriptMsg(
-    { __aslan: true, kind: "notify", scriptId: recipe.scriptId, event: "slack_mention", payload: { text: "@aslan" } },
+    { __aslan: true, kind: "notify", scriptId: scriptRecord.id, event: "slack_mention", payload: { text: "@aslan" } },
     { tab: tabsById.get(11) },
   );
   assert.equal(notify11.ok, false);
@@ -3384,7 +3387,7 @@ test("background.js enforces permissions, approval, active-tab scoping, and clea
   assert.equal(notifyPosts.length, 0);
 
   const notify10 = await callUserScriptMsg(
-    { __aslan: true, kind: "notify", scriptId: recipe.scriptId, event: "slack_mention", payload: { text: "@aslan hi" } },
+    { __aslan: true, kind: "notify", scriptId: scriptRecord.id, event: "slack_mention", payload: { text: "@aslan hi" } },
     { tab: tabsById.get(10) },
   );
   assert.equal(notify10.ok, true);
@@ -3398,7 +3401,7 @@ test("background.js enforces permissions, approval, active-tab scoping, and clea
   assert.equal(togglePosts.at(-1)?.enabled, false);
 
   const notifyAfterStop = await callUserScriptMsg(
-    { __aslan: true, kind: "notify", scriptId: recipe.scriptId, event: "slack_mention", payload: { text: "@aslan late" } },
+    { __aslan: true, kind: "notify", scriptId: scriptRecord.id, event: "slack_mention", payload: { text: "@aslan late" } },
     { tab: tabsById.get(10) },
   );
   assert.equal(notifyAfterStop.ok, false);
@@ -3406,7 +3409,7 @@ test("background.js enforces permissions, approval, active-tab scoping, and clea
 
   // 9. Re-activate tab 10, then simulate navigation away -> automatically stops
   scriptRecord.enabled = true;
-  await callBgFrom({ type: "recipeActivateTab", tabId: 10, scriptId: recipe.scriptId, recipeId: recipe.id });
+  await callBgFrom({ type: "recipeActivateTab", tabId: 10, scriptId: scriptRecord.id, recipeId: recipe.id });
   onTabUpdated(10, { url: "https://example.com/other" });
   await new Promise((r) => setTimeout(r, 25));
   const stateAfterNav = await callBgFrom({ type: "recipeGetTabState", tabId: 10 });
@@ -3414,7 +3417,7 @@ test("background.js enforces permissions, approval, active-tab scoping, and clea
 
   // 10. Re-activate tab 10, then simulate site permission removal -> automatically stops
   scriptRecord.enabled = true;
-  await callBgFrom({ type: "recipeActivateTab", tabId: 10, scriptId: recipe.scriptId, recipeId: recipe.id });
+  await callBgFrom({ type: "recipeActivateTab", tabId: 10, scriptId: scriptRecord.id, recipeId: recipe.id });
   grantedOrigins = new Set();
   onPermRemoved({ origins: ["https://app.slack.com/*"] });
   await new Promise((r) => setTimeout(r, 25));
@@ -3424,7 +3427,7 @@ test("background.js enforces permissions, approval, active-tab scoping, and clea
   // 11. Re-activate tab 10, then close tab -> automatically stops
   grantedOrigins = new Set(["https://app.slack.com/*"]);
   scriptRecord.enabled = true;
-  await callBgFrom({ type: "recipeActivateTab", tabId: 10, scriptId: recipe.scriptId, recipeId: recipe.id });
+  await callBgFrom({ type: "recipeActivateTab", tabId: 10, scriptId: scriptRecord.id, recipeId: recipe.id });
   onTabRemoved(10);
   await new Promise((r) => setTimeout(r, 25));
   const stateAfterClose = await callBgFrom({ type: "recipeGetTabState", tabId: 10 });
@@ -3432,7 +3435,7 @@ test("background.js enforces permissions, approval, active-tab scoping, and clea
 
   // 12. Re-activate tab 10, then disable script via daemon sync -> prunes watched tab and injects stop code
   scriptRecord.enabled = true;
-  await callBgFrom({ type: "recipeActivateTab", tabId: 10, scriptId: recipe.scriptId, recipeId: recipe.id });
+  await callBgFrom({ type: "recipeActivateTab", tabId: 10, scriptId: scriptRecord.id, recipeId: recipe.id });
   const execCountBeforeSync = executedCalls.length;
   scriptRecord.enabled = false;
   await callBgFrom({ type: "syncNow" });
@@ -3443,7 +3446,7 @@ test("background.js enforces permissions, approval, active-tab scoping, and clea
 
   // 13. Re-activate tab 10, then disconnect -> stops watched tab and clears watched state
   scriptRecord.enabled = true;
-  await callBgFrom({ type: "recipeActivateTab", tabId: 10, scriptId: recipe.scriptId, recipeId: recipe.id });
+  await callBgFrom({ type: "recipeActivateTab", tabId: 10, scriptId: scriptRecord.id, recipeId: recipe.id });
   await callBgFrom({ type: "disconnect" });
   const stateAfterDisc = await callBgFrom({ type: "recipeGetTabState", tabId: 10 });
   assert.equal(stateAfterDisc.active, null);
@@ -3610,7 +3613,7 @@ test("popup one-click recipe bar shows on supported active tabs, gates on Chrome
   permGrantResult = true;
   await clickAction();
   assert.equal(savedScripts.length, 1);
-  assert.equal(savedScripts[0].id, "builtin_slack_mentions");
+  assert.match(savedScripts[0].id, /^builtin_slack_mentions_[a-f0-9]{64}$/);
   assert.equal(savedScripts[0].world, "USER_SCRIPT");
   assert.equal(savedScripts[0].autoSend, false);
   assert.deepEqual(savedScripts[0].matches, ["https://app.slack.com/*"]);

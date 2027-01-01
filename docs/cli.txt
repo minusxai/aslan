@@ -6,7 +6,7 @@ Use Aslan in Chrome
   3. Open chrome://extensions, enable Developer mode and click Load unpacked.
      Select ~/Aslan/extension (from source, select apps/extension in the checkout).
   4. Click Copy Chrome link in the control panel. Open Aslan on an HTTPS
-     page, paste the link and click Connect. It works once for five minutes.
+     page, paste this private URL and click Connect. It works once for five minutes.
      Use aslan service open to return to the control panel.
      Choose Threads > + New Thread. Use Revoke browser in the panel to unpair.
   Guide: https://minusxai.github.io/aslan/#quick-start

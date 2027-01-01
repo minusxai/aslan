@@ -50,7 +50,7 @@ When the popup is **connected** and your active tab is on a supported site, Asla
 - **DOM-dependent:** Recipes rely on Slack, WhatsApp Web, and Google Meet web DOM structures (`data-qa`, `data-id`, `data-pre-plain-text`, and ARIA caption regions). Major upstream web UI rewrites may require updating selectors in `lib/recipes.js`.
 - **Google Meet requires Live Captions (CC) enabled:** If captions are off or unavailable for a call, no caption events are detected. Because live captions stream incrementally, the watcher waits ~1.4 seconds for an utterance to settle before emitting.
 - **Slack host scope:** Only `https://app.slack.com/*` is matched (not legacy workspace subdomains unless redirected to `app.slack.com`).
-- **One target thread per site recipe:** Each built-in recipe uses one saved script record (`builtin_slack_mentions`, `builtin_whatsapp_mentions`, `builtin_meet_captions`). To change target threads while watching, click **Stop**, select the new thread, and click **Watch tab**.
+- **One target per watched tab.** Each recipe saves a separate record per thread so starting a second tab leaves earlier mentions in their original thread. To change target threads while watching, click **Stop**, select the new thread, and click **Watch tab**.
 - **Per-event approval by default:** Built-in recipes default to `autoSend: false` so every captured snippet is reviewed in **Events** before being sent to your local/cloud model. You can opt into automatic drafting to the Aslan thread by reviewing and enabling **Auto-send** on the script in the **Scripts** tab (external sites are still never auto-sent).
 
 ## Three Workflows You Can Try Right Away

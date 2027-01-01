@@ -551,7 +551,7 @@ export function getRecipeById(recipeId) {
  * @param {string | undefined | null} scriptId
  */
 export function getRecipeByScriptId(scriptId) {
-  return BUILTIN_RECIPES.find((r) => r.scriptId === scriptId) || null;
+  return BUILTIN_RECIPES.find((r) => r.scriptId === scriptId || scriptId?.startsWith(r.scriptId + "_")) || null;
 }
 
 /**
@@ -559,7 +559,7 @@ export function getRecipeByScriptId(scriptId) {
  * @returns {boolean}
  */
 export function isBuiltinRecipeScriptId(scriptId) {
-  return typeof scriptId === "string" && BUILTIN_RECIPES.some((r) => r.scriptId === scriptId);
+  return typeof scriptId === "string" && Boolean(getRecipeByScriptId(scriptId));
 }
 
 /**
@@ -569,7 +569,7 @@ export function isBuiltinRecipeScriptId(scriptId) {
  * @param {(typeof BUILTIN_RECIPES)[number]} recipe
  * @param {{ id?: string, threadId?: string, source?: string, providerId?: string, model?: string }} thread
  */
-export function buildRecipeScriptPayload(recipe, thread) {
+export async function buildRecipeScriptPayload(recipe, thread) {
   if (!recipe || !recipe.scriptId) {
     throw new Error("Invalid built-in recipe.");
   }
@@ -578,8 +578,13 @@ export function buildRecipeScriptPayload(recipe, thread) {
     throw new Error("Select a thread before starting this watcher.");
   }
   const targetKind = thread?.source === "aslan" ? "aslan" : "existing";
+  // Pending events resolve their destination by script ID when approved. Keep it
+  // stable per thread without exposing thread names in page storage keys.
+  const key = new TextEncoder().encode(JSON.stringify([targetKind, threadId]));
+  const bytes = new Uint8Array(await crypto.subtle.digest("SHA-256", key));
+  const suffix = Array.from(bytes, b => b.toString(16).padStart(2, "0")).join("");
   return {
-    id: recipe.scriptId,
+    id: recipe.scriptId + "_" + suffix,
     name: recipe.scriptName,
     matches: [...recipe.matches],
     world: "USER_SCRIPT",
