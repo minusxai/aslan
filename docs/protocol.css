@@ -196,9 +196,8 @@ figure img { width: 100%; height: auto; display: block; border: 1px solid #bcc8e
 .substeps [data-done="true"] { background: #f3f6ff; border-color: #c5d0f1; color: var(--ink) }
 .substeps [aria-current="step"] { background: #e9edff; border-color: var(--blue); color: var(--blue) }
 
-.download-action { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin: 16px 0 4px }
-.download-btn { min-height: 46px; padding: 10px 18px; gap: 9px }
-.download-meta { font: 550 13px/1.4 var(--mono); color: var(--body) }
+.download-action { display: flex; margin: 16px 0 4px }
+.download-btn { min-height: 46px; padding: 10px clamp(8px, 2.5vw, 18px); gap: 7px }
 
 .mini-steps { margin: 16px 0 0; padding: 0; list-style: none; counter-reset: mini; display: grid; gap: 10px }
 .mini-steps li {

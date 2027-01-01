@@ -31,7 +31,7 @@
 .cg-is-developer .cg-dev .cg-switch, .cg-switch-on { background: #0b57d0 }
 .cg-is-developer .cg-dev .cg-switch::before, .cg-switch-on::before { transform: translateX(12px) }
 
-/* Download & unzip into permanent aslan-chrome folder */
+/* Download & unzip in place */
 .cg-site-dl { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 18px; background: #f8faff; border-bottom: 1px solid #e4e8f5 }
 .cg-site-dl b { font: 700 16px "DM Sans", sans-serif }
 .cg-dl-chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; background: #e8f0fe; color: #0b57d0; font-weight: 600; font-size: 11.5px; white-space: nowrap }
@@ -41,32 +41,13 @@
   border: 1px solid #b9bdc7; border-radius: 10px; background: white; box-shadow: 0 14px 36px #15204424;
 }
 .cg-dl-win .cg-place-down { background: #d2d4da }
-.cg-is-moved .cg-dl-win .cg-place-down { background: transparent }
-.cg-is-moved .cg-dl-win .cg-place-home { background: #d2d4da }
-.cg-path-home, .cg-dl-home { display: none }
-.cg-is-moved .cg-path-down, .cg-is-moved .cg-dl-downloads { display: none }
-.cg-is-moved .cg-path-home { display: inline; font-weight: 600; color: #1f1f1f }
-.cg-is-moved .cg-dl-home { display: block }
 .cg-file-name { overflow: hidden; text-overflow: ellipsis }
 .cg-tag { margin-left: auto; padding: 2px 7px; border-radius: 999px; background: #eef2fa; color: #4a5774; font-size: 10.5px; font-weight: 600; white-space: nowrap }
-.cg-tag-manifest { background: #e8f0fe; color: #0b57d0; font-family: ui-monospace, Menlo, Consolas, monospace }
 .cg-extracted { display: none; margin-top: 8px; padding: 8px; border: 1px solid #c9d5f4; border-radius: 8px; background: #f5f8ff }
 .cg-is-unzipped .cg-extracted { display: grid; gap: 8px }
 .cg-is-unzipped .cg-zip-row { opacity: .55 }
 .cg-is-unzipped .cg-zip-row .cg-tag { display: none }
-.cg-folder-ready, .cg-folder-kept { height: 30px }
-.cg-move-btn {
-  justify-self: end; padding: 4px 11px; border-radius: 6px;
-  background: #364dea; color: white; font-size: 11.5px; font-weight: 600; white-space: nowrap;
-}
-.cg-keep-pill {
-  margin-left: auto; display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px;
-  border-radius: 999px; background: #d8f3e9; color: #06765e; font-size: 10.5px; font-weight: 650; white-space: nowrap;
-}
-.cg-keep-pill .cg-icon { width: 12px; height: 12px; stroke-width: 2.5 }
-.cg-sub-manifest { padding-left: 34px; height: 22px; color: #5f6368; font-size: 11px }
-.cg-sub-manifest code { font-family: ui-monospace, Menlo, Consolas, monospace; color: #152044 }
-
+.cg-folder-ready { height: 30px }
 /* New tab, then chrome://extensions */
 .cg-new { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; gap: 18px; padding: 48px 28px; background: white }
 .cg-new b { font: 500 42px/1 "Product Sans", "Google Sans", Futura, sans-serif; letter-spacing: -2px }
@@ -117,7 +98,6 @@
 .cg-file { white-space: nowrap; overflow: hidden; display: flex; align-items: center; gap: 9px; height: 28px; padding: 0 8px; border-radius: 6px; font-size: 13px }
 .cg-folder { flex: none; width: 19px; height: 16px }
 .cg-file.cg-pressed, .cg-is-chosen [data-cg=extension] { background: #0a64d8; color: white; filter: none }
-.cg-is-chosen [data-cg=extension] .cg-tag-manifest { background: #ffffff30; color: white }
 .cg-picker-foot { flex: none; display: flex; justify-content: end; gap: 8px; padding: 9px 11px; border-top: 1px solid #dcdde1; background: #f8f8fa }
 .cg-choice { padding: 3px 14px; border-radius: 6px; background: white; box-shadow: 0 0 0 1px #c9cbd1, 0 1px 1px #0002 }
 .cg-confirm { opacity: .45 }
@@ -219,7 +199,7 @@
   .cg-switch, .cg-switch::before { transition: .18s }
   .cg-dev-row { transition: height .22s }
   .cg-is-picking .cg-picker, .cg-is-menu .cg-menu, .cg-is-popup .cg-popup, .cg-is-unzipped .cg-extracted { animation: cg-open .18s ease-out }
-  .cg-is-installed .cg-card, .cg-is-copied .cg-copied, .cg-is-connected .cg-status, .cg-is-moved .cg-folder-kept { animation: cg-arrive .35s ease-out }
+  .cg-is-installed .cg-card, .cg-is-copied .cg-copied, .cg-is-connected .cg-status { animation: cg-arrive .35s ease-out }
   @keyframes cg-open { from { opacity: 0; transform: translateY(-6px) scale(.98) } }
   @keyframes cg-arrive { from { opacity: 0; transform: scale(.94) } }
 }
@@ -236,12 +216,9 @@
   .cg-bar { gap: 6px; padding-inline: 8px 5px }
   .cg-address { padding: 0 9px }
   .cg-picker, .cg-dl-win { inset-inline: 7px }
-  .cg-places { width: 82px; padding-inline: 4px }
-  .cg-places span { padding-inline: 5px; gap: 5px; font-size: 11px }
+  .cg-places { display: none }
   .cg-list { padding: 6px }
   .cg-file { gap: 6px; padding: 0 6px; font-size: 12px }
-  .cg-keep-pill { padding: 2px 6px; font-size: 10px }
-  .cg-sub-manifest { padding-left: 25px; font-size: 10.5px }
   .cg-linux .cg-picker-title { font-size: 11px }
   .cg-choice { padding-inline: 9px }
   .cg-panel-card { margin-inline: 10px; padding: 12px }

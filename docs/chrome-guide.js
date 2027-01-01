@@ -24,9 +24,7 @@
   }
 
   function downloadView(os) {
-    const homeLabel = "Documents";
     const extractLabel = os === "windows" ? "Extract All…" : os === "linux" ? "Extract here" : "Double-click to unzip";
-    const moveLabel = "Move to Documents";
     return `<div class="cg-site cg-site-dl">
       <b>Quick start</b>
       <span class="cg-dl-chip">${icon("down")}aslan-chrome.zip · Downloaded</span>
@@ -35,23 +33,16 @@
       <div class="cg-picker-title"><b>${os === "windows" ? "File Explorer" : os === "mac" ? "Finder" : "Files"}</b></div>
       <div class="cg-files">
         <div class="cg-places">
-          <span class="cg-place-home">${icon("doc")}Documents</span>
           <span>${icon("home")}Home</span>
           <span class="cg-place-down">${icon("down")}Downloads</span>
         </div>
         <div class="cg-list">
-          <span class="cg-path"><span class="cg-path-down">Downloads</span><span class="cg-path-home">${homeLabel}</span></span>
+          <span class="cg-path">Downloads</span>
           <div class="cg-dl-downloads">
             <span class="cg-file cg-zip-row" data-cg="zip">${zipIcon}<span class="cg-file-name">aslan-chrome.zip</span><em class="cg-tag">${extractLabel}</em></span>
             <div class="cg-extracted" data-cg="extracted">
-              <span class="cg-file cg-folder-ready">${folder}<span class="cg-file-name"><b>aslan-chrome</b></span><em class="cg-tag cg-tag-manifest">manifest.json</em></span>
-              <span class="cg-move-btn" data-cg="move">${moveLabel} →</span>
+              <span class="cg-file cg-folder-ready">${folder}<span class="cg-file-name"><b>aslan-chrome</b></span></span>
             </div>
-          </div>
-          <div class="cg-dl-home">
-            <span class="cg-file cg-folder-kept">${folder}<span class="cg-file-name"><b>aslan-chrome</b></span><em class="cg-keep-pill">${icon("check")}Keep here</em></span>
-            <span class="cg-file cg-sub-manifest"><code>manifest.json</code> · <code>popup.html</code> · <code>icons/</code></span>
-            <span class="cg-file">${folder}<span class="cg-file-name">Projects</span></span>
           </div>
         </div>
       </div>
@@ -72,14 +63,14 @@
   const newTab = `<div class="cg-new"><b><i>G</i><i>o</i><i>o</i><i>g</i><i>l</i><i>e</i></b><span>${icon("search")}Search Google or type a URL</span></div>`;
 
   function picker(os) {
-    const row = (name, target = "", badge = "") =>
-      `<span class="cg-file"${target ? ` data-cg="${target}"` : ""}>${folder}<span class="cg-file-name">${name}</span>${badge}</span>`;
+    const row = (name, target = "") =>
+      `<span class="cg-file"${target ? ` data-cg="${target}"` : ""}>${folder}<span class="cg-file-name">${name}</span></span>`;
     const buttons = `<span class="cg-choice">Cancel</span><span class="cg-choice cg-confirm" data-cg="confirm">${os === "windows" ? "Select Folder" : os === "linux" ? "Open" : "Select"}</span>`;
     return `<div class="cg-picker">
       <div class="cg-picker-title"><b>Select the extension directory</b>${os === "linux" ? buttons : ""}</div>
-      <div class="cg-files"><div class="cg-places"><span class="cg-here">${icon("doc")}Documents</span><span>${icon("desk")}Desktop</span><span>${icon("home")}Home</span><span>${icon("down")}Downloads</span></div>
-        <div class="cg-list"><span class="cg-path">Documents</span>
-          <div class="cg-home">${row("aslan-chrome", "extension", `<em class="cg-tag cg-tag-manifest">manifest.json</em>`)}${row("Invoices")}${row("Projects")}</div>
+      <div class="cg-files"><div class="cg-places"><span class="cg-here">${icon("down")}Downloads</span><span>${icon("desk")}Desktop</span><span>${icon("home")}Home</span></div>
+        <div class="cg-list"><span class="cg-path">Downloads</span>
+          <div class="cg-home">${row("aslan-chrome", "extension")}</div>
         </div></div>
       ${os === "linux" ? "" : `<div class="cg-picker-foot">${buttons}</div>`}
     </div>`;
@@ -125,12 +116,11 @@
   // Every step is [delay before it, what it does]. Reduced motion applies them all at once.
   const stages = {
     download: {
-      label: "aslan-chrome.zip unzipped into a folder named aslan-chrome containing manifest.json, then kept in a permanent folder.",
-      caption: (os) => os === "windows" ? "Extract All… → keep aslan-chrome folder" : "Unzip aslan-chrome.zip → keep aslan-chrome folder",
+      label: "The downloaded ZIP expands into the aslan-chrome folder.",
+      caption: () => "Look for the aslan-chrome folder.",
       view: (os) => chrome(os, "Aslan", "minusxai.github.io/aslan", downloadView(os), `<span class="cg-dl-badge">${icon("down")}</span>`),
       steps: (s) => [
         [550, s.move("zip")], [700, s.click("zip")], [180, s.click("zip")], [320, () => s.add("unzipped")],
-        [750, s.move("move")], [750, s.click("move")], [300, () => s.add("moved")],
       ],
     },
     developer: {

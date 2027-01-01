@@ -58,10 +58,10 @@ function updateSetup() {
     hints.join(" ") || "Aslan finds supported AI tools automatically.";
   byId("terminal-help").textContent = windows ? "Open Start, type “PowerShell” and press Enter." : mac ? "Press Command + Space, type “Terminal” and press Return." : "Search your apps for “Terminal”.";
   byId("extract-help").textContent = windows ?
-    "Right-click aslan-chrome.zip and choose Extract All. Save the aslan-chrome folder in Documents." : mac ?
-    "Double-click aslan-chrome.zip in Downloads. Move the aslan-chrome folder to Documents." :
-    "Extract aslan-chrome.zip into a folder called aslan-chrome in Documents.";
-  byId("folder-help").textContent = "Open Documents, select the aslan-chrome folder and click " + (windows ? "Select Folder." : mac ? "Select." : "Open.");
+    "Right-click the downloaded ZIP file and choose Extract All." : mac ?
+    "Double-click the downloaded ZIP file to unzip it." :
+    "Extract the downloaded ZIP file into its own folder.";
+  byId("folder-help").textContent = "Choose the unzipped aslan-chrome folder and click " + (windows ? "Select Folder." : mac ? "Select." : "Open.");
   const ready = supported && selected.length > 0 && byId("chrome-ready").checked && byId("signed").checked;
   byId("next").disabled = current === 0 && !ready;
   buttons.forEach((button, index) => {
