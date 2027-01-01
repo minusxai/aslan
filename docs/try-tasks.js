@@ -276,7 +276,7 @@
             ".",
           ],
         ],
-        promptLabel: "Say aloud with Captions (CC) on",
+        promptLabel: "Say this aloud with captions on",
         prompt: "Aslan, make a checklist. Sam will call the supplier today. I’ll send the quote tomorrow.",
         permsTitle: "Permissions & privacy",
         permsParagraphs: [
@@ -525,7 +525,7 @@
               "div",
               { className: "tt-event-top" },
               el("strong", null, p.eventTitle),
-              el("span", { className: "tt-pill tt-pill-pending" }, "Pending")
+              el("span", { className: "tt-pill tt-pill-pending" }, "Needs approval")
             ),
             el("div", { className: "tt-event-meta" }, p.eventMeta),
             el("div", { className: "tt-event-snippet" }, `“${p.eventSnippet}”`),
@@ -705,15 +705,10 @@
     function renderLeft(focusSelector) {
       const cfg = getTaskConfig(state.task);
 
-      const setupEl = el(
-        "p",
-        { className: "tt-setup" },
-        "Use ",
-        el("strong", null, "Watch tab"),
-        " for mentions or paste a prompt into Aslan’s ",
-        el("strong", null, "Chat"),
-        " tab."
-      );
+      const setupEl = el("h3", null, "Try a recipe");
+      const intro = el("p", { className: "tt-setup" },
+        "Use a shared chat or choose a recipe in ", el("strong", null, "New chat"),
+        " if available.");
 
       const tabsEl = el(
         "div",
@@ -800,9 +795,13 @@
         "div",
         { className: "tt-left" },
         setupEl,
+        intro,
         tabsEl,
         guideEl,
         promptCard,
+        cfg.mode === "watch" ? el("p", { className: "tt-settings-tip" },
+          "See ", el("strong", null, "Open Settings"), "? Click it and turn on ",
+          el("strong", null, "Allow User Scripts"), ".") : null,
         footerEl
       );
       left.replaceChildren(leftRoot);
