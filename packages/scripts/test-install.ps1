@@ -394,9 +394,15 @@ function New-LegacyV016Install([string]$RootDir, [string]$ExeSourcePath) {
 
 function Read-ServiceLogLines([string]$LogPath) {
     if (-not [System.IO.File]::Exists($LogPath)) {
-        return @()
+        return ,([string[]]@())
     }
-    return @([System.IO.File]::ReadAllLines($LogPath) | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
+    $lines = New-Object System.Collections.Generic.List[string]
+    foreach ($line in [System.IO.File]::ReadAllLines($LogPath)) {
+        if (-not [string]::IsNullOrWhiteSpace($line)) {
+            $lines.Add($line)
+        }
+    }
+    return ,$lines.ToArray()
 }
 
 $passed = 0
@@ -808,6 +814,7 @@ Write-Host 'IEX_SHELL_SURVIVED'
         Assert-Equal $v9Res.ExitCode 0 "Upgrade after manually deleting legacy extension should succeed`n$($v9Res.Combined)"
         $v9Manifest = ([System.IO.File]::ReadAllText($manifestPath)) | ConvertFrom-Json
         Assert-Equal @($v9Manifest.files.PSObject.Properties).Count 2 'Stale extension metadata pruned once extension folder is gone'
+        Assert-True ($null -ne $v9Manifest.directories) 'Manifest directories field remains an array'
         Assert-Equal @($v9Manifest.directories).Count 0 'Stale extension directories pruned once extension folder is gone'
     }
 

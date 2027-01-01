@@ -202,12 +202,13 @@ figure img { width: 100%; height: auto; display: block; border: 1px solid #bcc8e
 
 .mini-steps { margin: 16px 0 0; padding: 0; list-style: none; counter-reset: mini; display: grid; gap: 10px }
 .mini-steps li {
-  display: grid; grid-template-columns: 22px minmax(0, 1fr); align-items: start; gap: 10px;
-  padding: 0; font-weight: 400; color: var(--body); font-size: 15px; line-height: 1.5;
+  display: block; position: relative; padding: 0 0 0 32px;
+  font-weight: 400; color: var(--body); font-size: 15px; line-height: 1.5;
 }
 .mini-steps li::before {
   counter-increment: mini; content: counter(mini);
-  display: grid; place-items: center; width: 22px; height: 22px; margin-top: 2px;
+  position: absolute; left: 0; top: 1px;
+  display: grid; place-items: center; width: 22px; height: 22px;
   border-radius: 50%; background: var(--sky); border: 1px solid #c5d0f1;
   color: var(--blue); font-size: 12px; font-weight: 700;
 }

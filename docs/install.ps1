@@ -430,7 +430,7 @@
             }
 
             if (-not [string]::IsNullOrWhiteSpace($stdoutText)) {
-                foreach ($line in ($stdoutText.TrimEnd("`r", "`n") -split "`r?`n")) {
+                foreach ($line in ($stdoutText.TrimEnd([char[]]@([char]13, [char]10)) -split "`r?`n")) {
                     Write-Host $line
                 }
             }
@@ -453,7 +453,7 @@
                 $lines.Add("  $RunForegroundHint")
                 $lines.Add('To retry automatic startup at sign-in, run:')
                 $lines.Add("  $RunServiceHint")
-                throw ($lines -join "`n")
+                throw ($lines.ToArray() -join "`n")
             }
         } finally {
             $proc.Dispose()
@@ -771,7 +771,7 @@
                 version       = $version
                 platform      = $platform
                 asset         = $asset
-                directories   = @($dirsArray)
+                directories   = $dirsArray.ToArray()
                 files         = $filesOrdered
             }
             $stagedManifestPath = Join-Path $stageDir $manifestName

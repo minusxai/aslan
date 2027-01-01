@@ -236,8 +236,12 @@
   .cg-bar { gap: 6px; padding-inline: 8px 5px }
   .cg-address { padding: 0 9px }
   .cg-picker, .cg-dl-win { inset-inline: 7px }
-  .cg-places { width: 90px; padding-inline: 4px }
+  .cg-places { width: 82px; padding-inline: 4px }
   .cg-places span { padding-inline: 5px; gap: 5px; font-size: 11px }
+  .cg-list { padding: 6px }
+  .cg-file { gap: 6px; padding: 0 6px; font-size: 12px }
+  .cg-keep-pill { padding: 2px 6px; font-size: 10px }
+  .cg-sub-manifest { padding-left: 25px; font-size: 10.5px }
   .cg-linux .cg-picker-title { font-size: 11px }
   .cg-choice { padding-inline: 9px }
   .cg-panel-card { margin-inline: 10px; padding: 12px }

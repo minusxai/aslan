@@ -178,9 +178,22 @@ body {
   background: var(--danger);
 }
 
-/* Connect Bar */
+/* Keep the confirmation focused on one decision, including on reconnect. */
+html:has(#pair-confirm-bar:not([hidden])),
+body:has(#pair-confirm-bar:not([hidden])),
+.app-shell:has(#pair-confirm-bar:not([hidden])) {
+  min-height: 0;
+  height: auto;
+}
+.app-shell:has(#pair-confirm-bar:not([hidden])) .topbar-actions,
+.app-shell:has(#pair-confirm-bar:not([hidden])) > :not(.topbar, #pair-confirm-bar) {
+  display: none;
+}
+.pair-confirm-bar .form-actions { margin-top: 8px; gap: 10px; }
+.pair-confirm-bar .form-actions button { padding: 8px 18px; font-size: 13px; }
+.pair-confirm-bar .muted-text { font-size: 13px; margin-top: 4px; }
 .pair-confirm-bar {
-  padding: 10px 12px;
+  padding: 20px;
   background: var(--bg-elevated);
   border-bottom: 1px solid var(--accent-border);
   display: flex;
@@ -190,14 +203,14 @@ body {
 }
 
 .pair-confirm-title {
-  font-size: 12.5px;
+  font-size: 18px;
   font-weight: 650;
   color: var(--text);
 }
 
 .pair-confirm-origin {
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 12px;
   color: var(--accent);
   word-break: break-all;
 }
