@@ -126,46 +126,6 @@
   stroke-linejoin: round;
 }
 
-/* Concise numbered Watch-tab steps */
-.tt-left .tt-steps {
-  counter-reset: tt-step;
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
-}
-
-.tt-left .tt-steps li {
-  position: relative;
-  padding-left: 27px;
-  font-size: 13.5px;
-  line-height: 1.45;
-  color: var(--body, #4a5774);
-}
-
-.tt-left .tt-steps li::before {
-  counter-increment: tt-step;
-  content: counter(tt-step);
-  position: absolute;
-  left: 0;
-  top: 1px;
-  width: 19px;
-  height: 19px;
-  border-radius: 50%;
-  display: grid;
-  place-items: center;
-  background: var(--sky, #f3f6ff);
-  border: 1px solid #c5d0f1;
-  color: var(--blue, #364dea);
-  font-size: 11px;
-  font-weight: 700;
-}
-
-.tt-left .tt-steps strong {
-  color: var(--ink, #152044);
-  font-weight: 650;
-}
-
-.tt-left .tt-steps code,
 .tt-left .tt-summary code {
   padding: 0 4px;
   border-radius: 4px;
@@ -276,90 +236,6 @@
 .tt-left .tt-note-card strong {
   color: var(--ink, #152044);
   font-weight: 650;
-}
-
-/* Tucked permissions & privacy details (Watch-tab tasks) */
-.tt-left .tt-perms-details {
-  margin: 0;
-  padding: 0;
-  border: 1px solid var(--line, #d9deef);
-  border-radius: 9px;
-  background: #f8faff;
-}
-
-.tt-left .tt-perms-details[open] {
-  padding-bottom: 10px;
-}
-
-.tt-left .tt-perms-summary {
-  list-style: none;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 8px 11px;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--ink, #152044);
-}
-
-.tt-left .tt-perms-summary::-webkit-details-marker {
-  display: none;
-}
-
-.tt-left .tt-perms-summary::after {
-  content: "+";
-  color: var(--blue, #364dea);
-  font-weight: 700;
-  font-size: 15px;
-  line-height: 1;
-}
-
-.tt-left .tt-perms-details[open] .tt-perms-summary::after {
-  content: "−";
-}
-
-.tt-left .tt-perms-label {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-}
-
-.tt-left .tt-perms-label svg {
-  width: 15px;
-  height: 15px;
-  flex: none;
-  color: var(--mint, #097b67);
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 2;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
-.tt-left .tt-perms-body {
-  padding: 2px 11px 0;
-  font-size: 12.5px;
-  line-height: 1.48;
-  color: var(--body, #4a5774);
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.tt-left .tt-perms-body strong {
-  color: var(--ink, #152044);
-  font-weight: 650;
-}
-
-.tt-left .tt-perms-body code {
-  padding: 0 4px;
-  border-radius: 4px;
-  background: #edf1ff;
-  color: var(--ink, #152044);
-  font-family: var(--mono, ui-monospace, Menlo, Consolas, monospace);
-  font-size: 0.92em;
 }
 
 /* =========================================================
@@ -667,156 +543,43 @@
   box-shadow: inset 0 0 0 1px rgba(138, 180, 248, 0.45);
 }
 
-/* =========================================================
-   Interactive Aslan popup section (Activity -> Chat draft)
-   ========================================================= */
-
-.tt-right .tt-aslan-bar {
+/* Agent name and simulated in-app reply */
+.tt-left .tt-names {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 7px 12px;
-  background: #eef2fc;
-  border-top: 1px solid #d5ddf3;
-  border-bottom: 1px solid #d9e0f2;
-}
-
-.tt-right .tt-aslan-brand {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 12.5px;
-  color: var(--ink, #152044);
-}
-
-.tt-right .tt-mini-tabs {
-  display: inline-flex;
-  gap: 3px;
-  padding: 2px;
-  border-radius: 8px;
-  background: #dfe6fb;
-}
-
-.tt-right .tt-mini-tab {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 3px 9px;
-  border-radius: 6px;
-  border: 0;
-  background: transparent;
-  color: var(--body, #4a5774);
-  font: inherit;
-  font-size: 11.5px;
+  gap: 10px;
+  font-size: 14px;
   font-weight: 650;
-  cursor: pointer;
-  transition: background-color 0.14s ease, color 0.14s ease;
 }
-
-.tt-right .tt-mini-tab:hover {
-  color: var(--blue, #364dea);
+.tt-names select, .tt-names input {
+  font: inherit;
+  color: var(--ink);
+  background-color: white;
+  border: 1px solid #bdc9f2;
+  border-radius: 9px;
+  padding: 8px 10px;
+  min-width: 0;
+  max-width: 100%;
 }
-
-.tt-right .tt-mini-tab[aria-pressed="true"] {
-  background: #ffffff;
-  color: var(--blue, #364dea);
-  box-shadow: 0 1px 3px rgba(21, 32, 68, 0.12);
+.tt-names input { flex: 1 1 110px; width: 130px; }
+.tt-left .tt-copy:disabled { opacity: .55; cursor: default; }
+.tt-right .tt-reply {
+  background: #eef2ff;
+  color: #18254d;
+  font-size: 15px;
+  line-height: 1.55;
+  border-radius: 4px 14px 14px;
+  padding: 14px;
 }
-
-.tt-right .tt-badge-count {
-  display: inline-grid;
-  place-items: center;
-  min-width: 15px;
-  height: 15px;
-  padding: 0 4px;
-  border-radius: 999px;
-  background: var(--blue, #364dea);
-  color: #ffffff;
-  font-size: 10px;
-  font-weight: 700;
-  line-height: 1;
-}
-
+.tt-right .tt-reply strong { color: #2840c5; }
+.tt-right .tt-watch-card { overflow-wrap: anywhere; }
 .tt-right .tt-aslan-pane {
   padding: 11px 12px 12px;
   background: #ffffff;
   display: flex;
   flex-direction: column;
   gap: 9px;
-}
-
-.tt-right .tt-event-card {
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
-  padding: 10px 11px;
-  border-radius: 10px;
-  background: #f8faff;
-  border: 1px solid #d5ddf3;
-}
-
-.tt-right .tt-event-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  font-size: 12.5px;
-  color: var(--ink, #152044);
-}
-
-.tt-right .tt-event-meta {
-  font-size: 11px;
-  font-weight: 600;
-  color: #5c6a8d;
-}
-
-.tt-right .tt-event-snippet {
-  padding: 6px 8px;
-  border-radius: 7px;
-  background: #ffffff;
-  border: 1px solid #e2e8f7;
-  font-size: 11.5px;
-  line-height: 1.42;
-  color: #27324f;
-  overflow-wrap: anywhere;
-}
-
-.tt-right .tt-event-actions {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding-top: 2px;
-}
-
-.tt-right .tt-event-hint {
-  font-size: 11px;
-  color: var(--body, #4a5774);
-}
-
-.tt-right .tt-approve-btn {
-  flex: none;
-  padding: 6px 12px;
-  border: 0;
-  border-radius: 7px;
-  background: var(--mint, #097b67);
-  color: #ffffff;
-  font: inherit;
-  font-size: 12px;
-  font-weight: 650;
-  line-height: 1.2;
-  cursor: pointer;
-  box-shadow: inset 0 -2px #065749;
-  transition: background-color 0.14s ease, transform 0.08s ease;
-}
-
-.tt-right .tt-approve-btn:hover {
-  background: #076656;
-}
-
-.tt-right .tt-approve-btn:active {
-  transform: translateY(1px);
 }
 
 .tt-right .tt-pane-top {
@@ -842,20 +605,6 @@
   background: var(--sky, #f3f6ff);
 }
 
-.tt-right .tt-draft-bubble {
-  padding: 10px 11px;
-  border-radius: 10px;
-  background: var(--sky, #f3f6ff);
-  border: 1px solid #d5ddf3;
-  font-size: 12.5px;
-  line-height: 1.48;
-  color: var(--ink, #152044);
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-}
-
-.tt-right .tt-pane-foot,
 .tt-right .tt-email-foot {
   display: flex;
   align-items: center;
@@ -864,7 +613,6 @@
   color: var(--body, #4a5774);
 }
 
-.tt-right .tt-pane-foot svg,
 .tt-right .tt-email-foot svg {
   width: 14px;
   height: 14px;
@@ -1037,8 +785,7 @@
 
 /* Subtle motion */
 @media (prefers-reduced-motion: no-preference) {
-  .tt-right .tt-card,
-  .tt-right .tt-pane-anim {
+  .tt-right .tt-card:not(.tt-watch-card) {
     animation: tt-fade 0.18s ease-out;
   }
 
@@ -1085,7 +832,6 @@
   .tt-right .tt-winbar,
   .tt-right .tt-source-bar,
   .tt-right .tt-source-body,
-  .tt-right .tt-aslan-bar,
   .tt-right .tt-aslan-pane,
   .tt-right .tt-email-meta,
   .tt-right .tt-email-body,
@@ -1099,20 +845,10 @@
     display: none;
   }
 
-  .tt-right .tt-event-actions {
-    flex-wrap: wrap;
-  }
-
-  .tt-right .tt-approve-btn {
-    width: 100%;
-    text-align: center;
-  }
-
   .tt-right .tt-meet-nomic {
     margin-left: 0;
   }
 }
 
-.tt-left .tt-perms-body p,
 .tt-left .tt-note-card p { font-size: inherit; }
 .tt-left p.tt-settings-tip { font-size: 13px; color: var(--body); }
