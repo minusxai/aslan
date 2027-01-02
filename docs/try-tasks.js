@@ -103,61 +103,42 @@
     }, 1800);
   }
 
-  const ALERTS = {
+  const exchanges = {
     slack: {
       hostLabel: "app.slack.com", contextLabel: "#shop-floor", sender: "Sam", avatar: "SR", time: "10:12 AM",
-      prompt: "When someone mentions @coconut in this Slack channel, notify me with their message and the thread context. Suggest a reply for me to review.",
-      messageRest: " Can we promise Friday delivery or should we wait for the courier?",
-      draftLines: ["Sam needs a delivery date before replying to a customer.",
-        "“Let’s wait for the courier to confirm before we promise Friday.”"],
+      instruction: tag => `someone mentions ${tag} in this Slack channel, read the thread and reply in that same thread.`,
+      messageRest: " The courier hasn’t confirmed yet. Can we promise Friday delivery?",
+      destination: "Slack thread",
+      reply: "I’d wait for confirmation. For now, tell the customer we’re aiming for Friday.",
     },
     whatsapp: {
       hostLabel: "web.whatsapp.com", contextLabel: "Bakery team", sender: "Dario", time: "10:24",
-      prompt: "When someone tags @coconut in this WhatsApp group, notify me with who asked and what they need. Suggest a short reply.",
-      messageRest: " Can you cover the Saturday morning shift?",
-      draftLines: ["Dario needs cover on Saturday morning.",
-        "“What time does the shift start? I’ll check my calendar.”"],
+      instruction: tag => `someone tags ${tag} in this WhatsApp group, use the recent conversation to reply directly to that message in the group.`,
+      messageRest: " We have 24 cupcakes and boxes of six. How many boxes do we need?",
+      destination: "WhatsApp group",
+      reply: "Four boxes of six will fit all 24 cupcakes.",
     },
     meet: {
       hostLabel: "meet.google.com", contextLabel: "Launch sync", sender: "Maya",
-      prompt: "When someone says “coconut” in this Google Meet, notify me using the live captions. Summarize the question and suggest what I could say.",
+      instruction: name => `someone says “${name}” in this Google Meet, use the live captions to understand their question and reply in the meeting chat.`,
       messageRest: ", should we launch today if the payment tests are still running?",
-      draftLines: ["Maya wants a decision on launching before payment tests finish.",
-        "“Let’s wait for the results. When do we expect them?”"],
+      destination: "Meeting chat",
+      reply: "Wait for the payment tests to pass before launching. Who can confirm the results?",
     },
   };
 
-  function getTaskConfig(taskId) {
-    const alert = ALERTS[taskId];
-    if (alert) {
+  function getTaskConfig(taskId, name) {
+    const exchange = exchanges[taskId];
+    if (exchange) {
       const meet = taskId === "meet";
-      const trigger = meet ? "coconut" : "@coconut";
+      const mention = (meet ? "" : "@") + (name || "…");
       return {
         id: taskId,
         mode: "watch",
         promptLabel: "Paste into Aslan Chat",
-        prompt: "Draft a script for my review with Auto-send off. " + alert.prompt + " Never reply on my behalf.",
-        permsTitle: "Use the built-in trigger instead",
-        permsParagraphs: [
-          ["Open ", el("code", null, alert.hostLabel), meet ? " with captions on. " : ". ",
-            "Choose a shared chat in Aslan and click ", el("strong", null, "Watch tab"),
-            " to get alerts for ", el("code", null, meet ? "Aslan" : "@aslan"), "."],
-          ["If you see ", el("strong", null, "Open Settings"), ", turn on ",
-            el("strong", null, "Allow User Scripts"), " and approve access to this site when asked."],
-          [meet ? "Only visible captions are watched. Your microphone stays private. " :
-            "Only new visible messages in the watched tab are checked. ",
-            "Click ", el("strong", null, "Stop"), " anytime."],
-        ],
-        preview: {
-          ...alert,
-          theme: taskId,
-          watchBadge: meet ? "CC · Watching" : "Watching",
-          mention: trigger,
-          eventTitle: meet ? "“coconut” in captions" : "@coconut mention",
-          eventMeta: alert.contextLabel + " · " + alert.sender,
-          eventSnippet: trigger + alert.messageRest,
-          safetyNote: "Only you decide whether to reply",
-        },
+        prompt: name ? `Create a script that runs only after I approve it. When ${exchange.instruction(mention)} Start each reply with [${name}]. Reply once per new mention and ignore your own replies.` : "",
+        preview: { ...exchange, theme: taskId, mention, name,
+          watchBadge: meet ? "Live captions" : "Demo" },
       };
     }
 
@@ -283,120 +264,22 @@
     );
   }
 
-  function buildWatchPreview(cfg, stage, onStageChange) {
+  function buildWatchPreview(cfg) {
     const p = cfg.preview;
-    const isDrafted = stage === "drafted";
-
-    const activityBtn = el(
-      "button",
-      {
-        type: "button",
-        className: "tt-mini-tab",
-        "aria-pressed": String(!isDrafted),
-        "data-preview-stage": "pending",
-        onClick: () => onStageChange("pending", '.tt-mini-tab[data-preview-stage="pending"]'),
-      },
-      "Activity",
-      !isDrafted ? el("span", { className: "tt-badge-count", "aria-label": "1 pending" }, "1") : null
-    );
-
-    const chatBtn = el(
-      "button",
-      {
-        type: "button",
-        className: "tt-mini-tab",
-        "aria-pressed": String(isDrafted),
-        "data-preview-stage": "drafted",
-        onClick: () => onStageChange("drafted", '.tt-mini-tab[data-preview-stage="drafted"]'),
-      },
-      "Chat"
-    );
-
-    const aslanHeader = el(
-      "div",
-      { className: "tt-aslan-bar" },
-      el(
-        "span",
-        { className: "tt-aslan-brand" },
-        el("span", { className: "tt-aslan-mark", "aria-hidden": "true" }, "A"),
-        el("strong", null, "Aslan")
-      ),
-      el(
-        "div",
-        { className: "tt-mini-tabs", role: "group", "aria-label": "Aslan preview tab" },
-        activityBtn,
-        chatBtn
-      )
-    );
-
-    const pane = isDrafted
-      ? el(
-          "div",
-          { className: "tt-aslan-pane tt-pane-anim" },
-          el(
-            "div",
-            { className: "tt-pane-top" },
-            el("span", { className: "tt-pill tt-pill-mint" }, "Suggested reply"),
-            el(
-              "button",
-              {
-                type: "button",
-                className: "tt-reset-btn",
-                onClick: () => onStageChange("pending", ".tt-approve-btn"),
-              },
-              "↺ Replay"
-            )
-          ),
-          el(
-            "div",
-            { className: "tt-draft-bubble" },
-            ...p.draftLines.map((line) => el("p", null, line))
-          ),
-          el(
-            "div",
-            { className: "tt-pane-foot" },
-            icon("check"),
-            el("span", null, p.safetyNote)
-          )
-        )
-      : el(
-          "div",
-          { className: "tt-aslan-pane tt-pane-anim" },
-          el(
-            "div",
-            { className: "tt-event-card" },
-            el(
-              "div",
-              { className: "tt-event-top" },
-              el("strong", null, p.eventTitle),
-              el("span", { className: "tt-pill tt-pill-pending" }, "New alert")
-            ),
-            el("div", { className: "tt-event-meta" }, p.eventMeta),
-            el("div", { className: "tt-event-snippet" }, `“${p.eventSnippet}”`),
-            el(
-              "div",
-              { className: "tt-event-actions" },
-              el("span", { className: "tt-event-hint" }, "To your agent only"),
-              el(
-                "button",
-                {
-                  type: "button",
-                  className: "tt-approve-btn",
-                  onClick: () => onStageChange("drafted", ".tt-reset-btn"),
-                },
-                "Approve & Send"
-              )
-            )
-          )
-        );
-
-    return el(
-      "div",
-      { className: "tt-card tt-watch-card" },
+    const reply = el("div", { className: "tt-reply" },
+      el("strong", null, "[" + p.name + "]"), " " + p.reply);
+    return el("div", { className: "tt-card tt-watch-card" },
       buildWatchSource(p),
-      aslanHeader,
-      pane
-    );
+      el("div", { className: "tt-aslan-pane" },
+        el("div", { className: "tt-pane-top" },
+          el("strong", null, p.destination),
+          el("button", { className: "tt-reset-btn", type: "button",
+            onClick: () => {
+              if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+                reply.animate([{ opacity: 0 }, { opacity: 0, offset: 0.65 }, { opacity: 1 }], 900);
+              }
+            } }, "↻ Replay")),
+        reply));
   }
 
   function buildEmailPreview() {
@@ -505,28 +388,22 @@
 
     const state = {
       task: "slack",
-      previewStage: {
-        slack: "pending",
-        whatsapp: "pending",
-        meet: "pending",
-      },
+      choice: "coconut",
+      custom: "",
     };
 
-    function renderPreview(focusSelector) {
-      const cfg = getTaskConfig(state.task);
+    function agentName() {
+      return state.choice === "custom" ? state.custom.trim().replace(/^@+/, "").trim() : state.choice;
+    }
+
+    function renderPreview() {
+      const cfg = getTaskConfig(state.task, agentName());
       let previewCard;
       let previewNote;
 
       if (cfg.mode === "watch") {
-        const stage = state.previewStage[cfg.id] || "pending";
-        previewCard = buildWatchPreview(cfg, stage, (nextStage, nextFocus) => {
-          state.previewStage[cfg.id] = nextStage;
-          renderPreview(nextFocus);
-        });
-        previewNote =
-          stage === "pending"
-            ? "Demo only. Try the alert to see a suggested reply."
-            : "Demo only. Your draft stays in Aslan.";
+        previewCard = cfg.preview.name ? buildWatchPreview(cfg) : null;
+        previewNote = cfg.preview.name ? "Simulated conversation. Nothing is sent." : "Enter an agent name to see the preview.";
       } else {
         previewCard = cfg.id === "calendar" ? buildCalendarPreview() : buildEmailPreview();
         previewNote = "Simulated example with made-up details. Nothing is sent.";
@@ -540,18 +417,14 @@
       );
       right.replaceChildren(rightRoot);
 
-      if (focusSelector) {
-        const target = right.querySelector(focusSelector);
-        if (target) target.focus({ preventScroll: true });
-      }
     }
 
     function renderLeft(focusSelector) {
-      const cfg = getTaskConfig(state.task);
+      const cfg = getTaskConfig(state.task, agentName());
 
       const setupEl = el("h3", null, "Try a recipe");
       const intro = cfg.mode === "watch"
-        ? el("p", { className: "tt-setup" }, "Get notified when someone needs you. You write the final reply.")
+        ? el("p", { className: "tt-setup" }, "Choose a name. Your agent replies when someone mentions it.")
         : el("p", { className: "tt-setup" },
         "Use a shared chat or choose a recipe in ", el("strong", null, "New chat"),
         " if available.");
@@ -586,7 +459,7 @@
         {
           type: "button",
           className: "tt-copy",
-          onClick: (event) => copyText(cfg.prompt, promptPre, event.currentTarget),
+          onClick: (event) => copyText(promptPre.textContent, promptPre, event.currentTarget),
         },
         "Copy"
       );
@@ -607,30 +480,39 @@
       let footerEl = null;
 
       if (cfg.mode === "watch") {
-        guideEl = el(
-          "ol",
-          { className: "tt-steps" },
-          el("li", null, cfg.id === "meet" ? "Turn on Meet captions. " : "",
-            "Paste the prompt in Aslan Chat and change ", el("code", null, cfg.preview.mention), " if you like."),
-          el("li", null, "Review the script before enabling it. Leave Auto-send off."),
-          el("li", null, "When notified, open ", el("strong", null, "Activity"),
-            ". Approve & Send shares the alert with your agent only.")
-        );
-
-        footerEl = el(
-          "details",
-          { className: "tt-perms-details" },
-          el(
-            "summary",
-            { className: "tt-perms-summary" },
-            el("span", { className: "tt-perms-label" }, icon("shield"), cfg.permsTitle)
-          ),
-          el(
-            "div",
-            { className: "tt-perms-body" },
-            ...cfg.permsParagraphs.map((parts) => el("p", null, ...parts))
-          )
-        );
+        const picker = el("select", { id: "tt-name", className: "tt-agent-name" },
+          ...[["coconut", "🥥 Coconut"], ["mango", "🥭 Mango"], ["kiwi", "🥝 Kiwi"],
+            ["peach", "🍑 Peach"], ["custom", "Custom name…"]].map(([value, label]) =>
+              el("option", { value }, label)));
+        picker.value = state.choice;
+        const field = el("input", { type: "text", maxlength: "32", placeholder: "e.g. Nova",
+          "aria-label": "Custom agent name", autocomplete: "off", hidden: state.choice !== "custom" });
+        field.value = state.custom;
+        function updateName() {
+          const next = getTaskConfig(state.task, agentName());
+          promptPre.textContent = next.prompt || "Enter an agent name above.";
+          copyPromptBtn.disabled = !next.prompt;
+          copyPromptBtn.classList.remove("tt-copied");
+          copyPromptBtn.textContent = "Copy";
+          renderPreview();
+        }
+        picker.addEventListener("change", () => {
+          state.choice = picker.value;
+          field.hidden = state.choice !== "custom";
+          if (!field.hidden) field.focus();
+          updateName();
+        });
+        field.addEventListener("input", () => {
+          state.custom = field.value;
+          updateName();
+        });
+        copyPromptBtn.disabled = !cfg.prompt;
+        if (!cfg.prompt) promptPre.textContent = "Enter an agent name above.";
+        guideEl = el("div", { className: "tt-names" },
+          el("label", { for: "tt-name" }, "Agent name"), picker, field);
+        footerEl = el("p", { className: "tt-settings-tip" },
+          cfg.id === "meet" ? "Turn on Meet captions. " : "",
+          "This custom script would post from your account once approved. The built-in Watch tab only drafts.");
       } else {
         guideEl = el("p", { className: "tt-summary" }, ...cfg.summaryParts);
         footerEl = el(

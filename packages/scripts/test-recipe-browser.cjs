@@ -25,16 +25,29 @@ const { chromium } = require("playwright"),
       await site.click("#task-choices .tt-copy");
       assert.equal(await site.evaluate(() => window.copied), await site.textContent(".tt-prompt-text"));
       if (["slack", "whatsapp", "meet"].includes(id)) {
-        const trigger = id === "meet" ? "coconut" : "@coconut";
-        const prompt = await site.evaluate(() => window.copied);
-        assert(prompt.includes(trigger) && prompt.includes("notify me") && prompt.includes("Never reply"));
-        assert((await site.innerText(".tt-event-snippet")).includes(trigger));
-        await site.click(".tt-perms-summary");
-        assert.match(await site.innerText("#task-choices"), /Watch tab/);
-        await site.click(".tt-approve-btn");
-        assert(await site.isVisible(".tt-draft-bubble"));
+        const picker = site.getByLabel("Agent name", { exact: true });
+        assert.equal(await picker.inputValue(), id === "slack" ? "coconut" : "custom");
+        for (const name of ["coconut", "mango", "kiwi", "peach", "nova"]) {
+          await picker.selectOption(name === "nova" ? "custom" : name);
+          if (name === "nova") {
+            const field = site.getByLabel("Custom agent name");
+            await field.fill("   ");
+            assert(await site.isDisabled(".tt-copy"));
+            await field.fill("@nova");
+          }
+          const trigger = id === "meet" ? name : "@" + name;
+          await site.click(".tt-copy");
+          const prompt = await site.evaluate(() => window.copied);
+          assert(prompt.includes(trigger) && prompt.includes("[" + name + "]"));
+          assert.match(prompt, /after I approve/i);
+          assert.equal(await site.textContent(".tt-mention"), trigger);
+          assert.equal(await site.textContent(".tt-reply strong"), "[" + name + "]");
+          assert(!prompt.includes("notify me"));
+        }
         await site.click(".tt-reset-btn");
-        assert(await site.isVisible(".tt-approve-btn"));
+        assert(await site.isVisible(".tt-reply"));
+      } else {
+        assert.equal(await site.locator(".tt-agent-name").count(), 0);
       }
       assert(await site.evaluate(() => document.body.scrollWidth <= innerWidth));
     }
