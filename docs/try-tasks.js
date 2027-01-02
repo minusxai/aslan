@@ -136,7 +136,7 @@
         id: taskId,
         mode: "watch",
         promptLabel: "Paste into Aslan Chat",
-        prompt: name ? `Create a script that runs only after I approve it. When ${exchange.instruction(mention)} Start each reply with [${name}]. Reply once per new mention and ignore your own replies.` : "",
+        prompt: name ? `When ${exchange.instruction(mention)} Start each reply with [${name}]. Reply once per new mention and ignore your own replies.` : "",
         preview: { ...exchange, theme: taskId, mention, name,
           watchBadge: meet ? "Live captions" : "Demo" },
       };
@@ -512,7 +512,7 @@
           el("label", { for: "tt-name" }, "Agent name"), picker, field);
         footerEl = el("p", { className: "tt-settings-tip" },
           cfg.id === "meet" ? "Turn on Meet captions. " : "",
-          "This custom script would post from your account once approved. The built-in Watch tab only drafts.");
+          "Automatic replies come from your account. The built-in Watch tab only drafts.");
       } else {
         guideEl = el("p", { className: "tt-summary" }, ...cfg.summaryParts);
         footerEl = el(
