@@ -529,3 +529,16 @@ button.item:hover { background: #0000000f }
   .wa-head .tool, .wa-title .tool { min-width: 34px; height: 34px }
   .slack-tabs { gap: 11px }
 }
+
+/* Work samples stay inside the app that shared them. */
+.examples .work-preview { grid-template: minmax(0, 1fr) / minmax(0, 1fr) }
+.examples .work-preview .card { width: min(370px, 100%); gap: 4px; padding: 15px }
+.work-preview .card-head { font-size: 16px }
+.work-sample { display: grid; gap: 10px; line-height: 1.45; font-size: 13px; color: #434c62 }
+.work-date { color: #2854b5 }
+.work-row { display: grid; gap: 3px; border-top: 1px solid #e0e5ee; padding-top: 9px }
+.work-row b { color: #162442 }
+label.work-row { grid-template-columns: auto 1fr; align-items: start; gap: 8px; cursor: pointer }
+.work-row input { width: 16px; height: 16px; accent-color: #007a5a; margin: 1px }
+.work-row input:checked + div { text-decoration: line-through }
+.work-lobby { display: grid; gap: 7px; padding: 20px 12px; border-radius: 8px; background: #202124; color: white; text-align: center }

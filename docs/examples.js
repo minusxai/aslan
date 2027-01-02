@@ -43,9 +43,11 @@
     // Slack
     shop: {
       app: "slack", id: "shop-floor", members: 8,
-      asks: ["@aslan What should we tell customers?", "@aslan Summarize this channel."],
+      asks: ["@aslan Scope out the mug launch and share a plan.", "@aslan What’s the biggest risk?"],
       replies: [
-        [SUM, () => ({ text: "The last blue mug sold this morning. More arrive on Friday.", actions: [{ label: "See #deliveries", go: () => chats.deliveries }, remind("Remind me Friday", "Friday reminder set: check that the blue mugs arrived.")] })],
+        [/risk|bottleneck|blocker/i, { text: "Packaging is the tightest constraint. At $1.20 per box including freight, there’s no room for extras. Confirm the price before the first firing.", links: ["plan"] }],
+        [/scope|project|launch|plan|milestone|collection|timeline/i, { text: "I mapped out a Feb 26 launch for 500 mugs. First decision: approve packaging by Feb 4 so the studio can test the fit before production.", links: ["plan"] }],
+        [SUM, () => ({ text: "The last blue mug sold. The team wants to launch 500 mugs in two glazes on Feb 26 with $600 for packaging.", links: ["plan"], actions: [{ label: "See #deliveries", go: () => chats.deliveries }, remind("Remind me Friday", "Friday reminder set: check that the blue mugs arrived.")] })],
         [/tell|say|reply|write|draft|answer|customer/i, () => draft("We’re out of blue mugs until Friday. Want us to set one aside for you?", () => chats.shop, "Post here")],
         [/mug|stock|deliver|friday|when/i, "Blue mugs are sold out. The next delivery is on Friday."]
       ],
@@ -175,8 +177,18 @@
     },
 
     // WhatsApp
+    pottery: {
+      app: "whatsapp", name: "Juniper Pottery", group: true, info: "Sam, Elon, Dario, Aslan, You",
+      asks: ["@aslan Schedule a packaging call with Maya and Elon.", "@aslan What’s on the agenda?"],
+      replies: [
+        [/agenda|discuss|cover/i, { text: "Check the box size, confirm the total with shipping and agree on a delivery date.", links: ["invite"] }],
+        [/schedule|meeting|meet|invite|calendar|call|book|maya|slot|link/i, { text: "11 overlaps with your kiln shift. I booked Tuesday, Feb 2 at 3 PM and sent the invite to Maya and Elon.", links: ["invite"] }],
+        [SUM, "Maya offered 11 AM or 3 PM on Tuesday. You and Elon can both make 3 PM."]
+      ]
+    },
     bakery: {
       app: "whatsapp", name: "Bakery team", group: true, info: "Sam, Elon, Dario, Aslan, You",
+      messages: [["Dario", "10:21", "Demis would like a birthday cake for Saturday 🍰"], ["You", "10:22", "We have room for one more!"], ["Elon", "10:24", "Great. What should we ask?"]],
       asks: ["@aslan Write a reply to Demis.", "@aslan What do we still need to know?"],
       replies: [
         [/need|know|missing|question/i, () => facts.order ? `Nothing. Demis sent the details: ${cake}` : { text: "The number of guests, the flavor and the pickup time.", actions: [{ label: "Ask Demis", ask: "@aslan Write a reply to Demis." }] }],
@@ -230,6 +242,10 @@
       app: "meet", name: "this call",
       asks: ["@aslan What are the next steps?", "@aslan Summarize this call."],
       replies: [
+        [/next|step|action|to.?do|tasks\b|who[’']?s doing|review|calendar/i, () => ({
+          text: `I created two tasks and booked Thursday at 10 AM. Dario calls the supplier today for 500 boxes. ${quoteStep()}`,
+          links: ["tasks", "review"], actions: facts.quote === "You" ? [giveQuote] : []
+        })],
         [/screen|present/i, () => shared ? shared.about : "Nobody is sharing a screen. You can share a sample with the share button."],
         [/^(?!\W*(?:who|what|when|why|how|is|are|was|does|did|do|has|will|should)\b).*(?:\bsam\b.*\b(?:take|send|handle|own|do)\b.*|\b(?:give|assign|move)\b.*\bquote\b.*\bsam\b|\b(?:give|assign)\b.*\bsam\b.*\bquote\b)/i, () => facts.quote === "Sam" ? "Sam already has the quote." : {
           text: "Done. Sam will send the quote tomorrow.",
@@ -239,7 +255,6 @@
         [/\bsam\b/i, () => facts.quote === "Sam" ? quoteStep() : { text: "Sam doesn’t have a task yet.", actions: [giveQuote] }],
         [/\bdemis\b/i, "Demis doesn’t have a task yet."],
         [/\bdario\b|supplier/i, "Dario calls the supplier today."],
-        [/next|step|action|to.?do|tasks\b|who[’']?s doing/i, () => ({ text: `Dario calls the supplier today. ${quoteStep()}`, actions: facts.quote === "You" ? [giveQuote] : [] })],
         [/quote|\b(i|me|my)\b/i, (text) => facts.quote === "You" ? { text: quoteStep(), actions: [giveQuote] } : quoteStep() + (/\b(i|me|my)\b/i.test(text) ? " You don’t have a task." : "")],
         [/task|who/i, () => `Dario calls the supplier today. ${quoteStep()}`]
       ]
@@ -431,6 +446,73 @@
     if (pop) closePop(true);
     else if (layer) closeLayer();
   });
+
+  // In-app work samples. Opening a calendar link never leaves the fictional workspace.
+  const outcomes = {
+    plan: {
+      label: "Project plan", title: "Mug collection launch",
+      subtitle: "Feb 26 · 250 blue mugs and 250 moss mugs",
+      rows: () => [
+        ["Feb 4 · Dario", "Approve 500 boxes at $1.20 each or less, including delivery."],
+        ["Feb 8 · Sam", "Test both glazes and check a fired sample against the box insert."],
+        ["Feb 19 · Sam", "After the fit test, fire five batches of 100 mugs and inspect each batch."],
+        ["Feb 26 · Elon", "Publish photos and open orders once the stock count is confirmed."]
+      ]
+    },
+    invite: {
+      label: "Calendar invite", title: "Mug packaging call",
+      subtitle: "Tuesday, Feb 2 · 3:00–3:30 PM",
+      guests: "You, Maya (packaging supplier) and Elon",
+      agenda: "Confirm insert size, price for 500 boxes including delivery, and sample timing."
+    },
+    tasks: {
+      label: "View tasks", title: "Packaging tasks", subtitle: "Due before Thursday’s review",
+      rows: () => [
+        ["Today · Dario", "Call the supplier for a written quote on 500 boxes, including freight and sample delivery."],
+        [`Tomorrow · ${facts.quote}`, "Check the total against the $600 budget and send the quote to the team."]
+      ]
+    },
+    review: {
+      label: "Thursday review", title: "Packaging decision",
+      subtitle: "Thursday, Feb 4 · 10:00–10:20 AM",
+      guests: "You, Dario, Sam and Demis",
+      agenda: "Review the quote against $600. Approve the sample if it can arrive by Feb 8, or choose a backup supplier."
+    }
+  };
+  const completed = new Set();
+  function showOutcome(app, id) {
+    const detail = outcomes[id];
+    const content = make("div", "work-sample", make("b", "work-date", detail.subtitle));
+    if (detail.rows) {
+      detail.rows().forEach(([heading, text], index) => {
+        const line = make("div", "", make("b", "", heading), make("div", "", text));
+        if (id === "tasks") {
+          const check = make("input");
+          check.type = "checkbox";
+          check.checked = completed.has(index);
+          check.onchange = () => check.checked ? completed.add(index) : completed.delete(index);
+          content.append(make("label", "work-row", check, line));
+        } else content.append(make("div", "work-row", line));
+      });
+    } else {
+      const meeting = button("wide", () => {
+        const lobby = make("div", "work-lobby", make("b", "", "Google Meet · Demo"),
+          make("div", "", detail.title), make("div", "", detail.subtitle),
+          make("small", "", "Preview only. No camera or microphone is in use."));
+        const back = button("wide", () => {
+          content.replaceChildren(...eventNodes);
+          meeting.focus({ preventScroll: true });
+        }, "Back to event");
+        content.replaceChildren(lobby, back);
+        back.focus({ preventScroll: true });
+      }, "Open Meet link");
+      meeting.dataset.outcome = "meeting";
+      content.append(make("div", "work-row", make("b", "", "Guests"), detail.guests),
+        make("div", "work-row", make("b", "", "Agenda"), detail.agenda), meeting);
+      const eventNodes = [...content.children];
+    }
+    card(app, detail.title, content).classList.add("work-preview");
+  }
 
   // Files
   const glyph = (file) => hide(make("span", "glyph", file.art || (file.name.endsWith("xlsx") ? "📊" : "📄")));
@@ -626,6 +708,15 @@
       const result = answer(chat, text);
       body.replaceChildren(result.text);
       latest(chat, "Aslan", result.text);
+      if (result.links) {
+        const row = make("div", "acts");
+        for (const id of result.links) {
+          const link = button("", () => showOutcome(chat.app, id), outcomes[id].label);
+          link.dataset.outcome = id;
+          row.append(link);
+        }
+        body.parentElement.append(row);
+      }
       if (result.actions?.length) body.parentElement.append(actionRow(chat, result.actions));
       if (caption) {
         addCaption("Aslan", result.text);
@@ -1125,7 +1216,7 @@
     chat.clock = make("time");
     return chat.row = button("row", () => openChat(chat), chatAvatar(chat), make("span", "who", make("b", "", chat.name), chat.clock, chat.preview, chat.badge));
   }));
-  latest(chats.bakery, "Elon", "Great. What should we ask?", "10:24");
+  latest(chats.pottery, "Elon", "I can join at 3.", "10:24");
   for (const chat of apps.whatsapp.chats) {
     const [person, time, text] = chat.messages?.at(-1) || [];
     if (person) latest(chat, person, text, time);
@@ -1732,5 +1823,5 @@
   for (const app of Object.values(apps)) renderRows(app);
   showView();
   showWaView("chats");
-  play(!reducedMotion.matches);
+  play(false);
 })();

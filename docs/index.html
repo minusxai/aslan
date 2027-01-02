@@ -3,20 +3,20 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Aslan · A remote employee in 2 minutes</title>
-  <meta name="description" content="Bring your AI assistant into Chrome. Draft customer replies, compare quotes and turn notes into a to-do list with Aslan.">
+  <title>Aslan · A remote coworker in 2 minutes</title>
+  <meta name="description" content="Put your coding agent to work in Chrome. Explore how Aslan can turn conversations into project plans, calendar invites, and follow-up tasks.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://minusxai.github.io/aslan/">
-  <meta property="og:title" content="Aslan · A remote employee in 2 minutes">
-  <meta property="og:description" content="Bring your AI assistant into Chrome. Draft customer replies, compare quotes and turn notes into a to-do list with Aslan.">
+  <meta property="og:title" content="Aslan · A remote coworker in 2 minutes">
+  <meta property="og:description" content="Put your coding agent to work in Chrome. Explore how Aslan can turn conversations into project plans, calendar invites, and follow-up tasks.">
   <meta property="og:image" content="https://minusxai.github.io/aslan/aslan.png">
   <meta property="og:image:type" content="image/png">
   <meta property="og:image:width" content="576">
   <meta property="og:image:height" content="576">
   <meta property="og:image:alt" content="Aslan pixel lion logo">
   <meta name="twitter:card" content="summary">
-  <meta name="twitter:title" content="Aslan · A remote employee in 2 minutes">
-  <meta name="twitter:description" content="Bring your AI assistant into Chrome. Draft customer replies, compare quotes and turn notes into a to-do list with Aslan.">
+  <meta name="twitter:title" content="Aslan · A remote coworker in 2 minutes">
+  <meta name="twitter:description" content="Put your coding agent to work in Chrome. Explore how Aslan can turn conversations into project plans, calendar invites, and follow-up tasks.">
   <meta name="twitter:image" content="https://minusxai.github.io/aslan/aslan.png">
   <meta name="twitter:image:alt" content="Aslan pixel lion logo">
   <link rel="icon" type="image/png" sizes="576x576" href="./aslan.png">
@@ -28,7 +28,7 @@
   <link rel="stylesheet" href="./chrome-guide.css?v=20">
   <script src="./chrome-guide.js?v=20" defer></script>
   <link rel="stylesheet" href="./try-tasks.css?v=23">
-  <script src="./try-tasks.js?v=23" defer></script>
+  <script src="./try-tasks.js?v=24" defer></script>
   <script src="./speech.js" defer></script>
   <script src="./protocol.js?v=21" defer></script>
   <script src="./copy.js" defer></script>
@@ -46,8 +46,8 @@
       <div class="intro">
         <div>
           <div data-chrome id="extension">
-            <h1 class="chrome-hero">A remote employee in 2 minutes</h1>
-            <p>Chrome + your AI agent = a surprisingly effective remote employee!</p>
+            <h1 class="chrome-hero">A remote coworker in&nbsp;2&nbsp;minutes</h1>
+            <p>Put your existing coding agent to work across&nbsp;the&nbsp;web.</p>
             <div class="actions">
               <a class="primary" href="#quick-start">Set up Aslan →</a>
               <a class="secondary" href="#recipes">Explore recipes</a>
@@ -64,9 +64,9 @@
           </div>
         </div>
         <section class="examples" id="interactive-demo" tabindex="-1" data-chrome aria-label="Interactive examples of tasks for Aslan">
-          <link rel="stylesheet" href="./examples.css?v=9">
+          <link rel="stylesheet" href="./examples.css?v=10">
           <link rel="stylesheet" href="./examples-browser.css?v=1">
-          <script src="./examples.js?v=9" defer></script>
+          <script src="./examples.js?v=10" defer></script>
           <script src="./examples-browser.js?v=2" defer></script>
           <svg width="0" height="0" class="sprite" aria-hidden="true"><defs>
 <symbol id="i-home" viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/></symbol>
@@ -92,7 +92,7 @@
             <button class="example-tab" aria-pressed="true" data-url="app.slack.com/client/shop-floor"><svg viewBox="0 0 24 24" aria-hidden="true"><g><path fill="#e01e5a" d="M5.042 15.165a2.528 2.528 0 0 1-2.52 2.523A2.528 2.528 0 0 1 0 15.165a2.527 2.527 0 0 1 2.522-2.52h2.52zm1.271 0a2.527 2.527 0 0 1 5.042 0v6.313a2.528 2.528 0 0 1-5.042 0z"/><path fill="#36c5f0" d="M8.834 5.042a2.528 2.528 0 1 1 2.521-2.52v2.52zm0 1.271a2.528 2.528 0 0 1 0 5.042H2.522a2.528 2.528 0 0 1 0-5.042z"/></g><g transform="rotate(180 12 12)"><path fill="#2eb67d" d="M5.042 15.165a2.528 2.528 0 0 1-2.52 2.523A2.528 2.528 0 0 1 0 15.165a2.527 2.527 0 0 1 2.522-2.52h2.52zm1.271 0a2.527 2.527 0 0 1 5.042 0v6.313a2.528 2.528 0 0 1-5.042 0z"/><path fill="#ecb22e" d="M8.834 5.042a2.528 2.528 0 1 1 2.521-2.52v2.52zm0 1.271a2.528 2.528 0 0 1 0 5.042H2.522a2.528 2.528 0 0 1 0-5.042z"/></g></svg>Slack</button>
             <button class="example-tab" aria-pressed="false" data-url="web.whatsapp.com"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#25d366" d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.150-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413Z"/></svg>WhatsApp</button>
             <button class="example-tab" aria-pressed="false" data-url="meet.google.com/abc-defg-hij"><svg viewBox="0 0 87.5 72" aria-hidden="true"><path fill="#00832d" d="M49.5 36l8.53 9.75 11.47 7.33 2-17.02-2-16.64-11.69 6.44z"/><path fill="#0066da" d="M0 51.5V66c0 3.315 2.685 6 6 6h14.5l3-10.96-3-9.54-9.95-3z"/><path fill="#e94235" d="M20.5 0L0 20.5l10.55 3 9.95-3 2.95-9.41z"/><path fill="#2684fc" d="M20.5 20.5H0v31h20.5z"/><path fill="#00ac47" d="M82.6 8.68L69.5 19.42v33.66l13.16 10.79c1.97 1.54 4.85.135 4.85-2.37V11c0-2.535-2.945-3.925-4.91-2.32zM49.5 36v15.5h-29V72h43c3.315 0 6-2.685 6-6V53.08z"/><path fill="#ffba00" d="M63.5 0h-43v20.5h29V36l20-16.57V6c0-3.315-2.685-6-6-6z"/></svg>Meet</button>
-            <button id="rotate" aria-label="Pause examples">Ⅱ</button>
+            <button id="rotate" aria-label="Play examples">▶</button>
           </div>
           <div class="address"><span aria-hidden="true">←&ensp;→&ensp;↻</span><span id="example-url" aria-hidden="true">app.slack.com/client/shop-floor</span><strong>Fictional demo</strong></div>
           <div class="conversations">
@@ -112,8 +112,8 @@
                   <div class="slack-tabs" aria-hidden="true"><b>Messages</b><span>Files</span><span>+</span></div>
                   <div class="feed" role="log" tabindex="0" aria-label="Messages in shop-floor">
                     <div class="day"><span>Today ⌄</span></div>
-                    <div class="msg"><i class="av portrait sam" aria-hidden="true"></i><div><b>Sam</b> <time>9:41 AM</time><div>Last blue mug just sold! 🎉</div><div class="react"><span>🙌 4</span><span>💙 2</span></div></div></div>
-                    <div class="msg"><i class="av portrait elon" aria-hidden="true"></i><div><b>Elon</b> <time>9:43 AM</time><div>Nice! What should we tell people who ask? The next delivery is Friday.</div></div></div>
+                    <div class="msg"><i class="av portrait sam" aria-hidden="true"></i><div><b>Sam</b> <time>9:41 AM</time><div>The last blue mug sold! Let’s launch a new collection on Feb 26.</div><div class="react"><span>🙌 4</span><span>💙 2</span></div></div></div>
+                    <div class="msg"><i class="av portrait elon" aria-hidden="true"></i><div><b>Elon</b> <time>9:43 AM</time><div>500 mugs, two glazes. We have $600 for packaging. Can we pull it off?</div></div></div>
                   </div>
                   <form class="composer"><div class="format" aria-hidden="true"><b>B</b><i>I</i><s>S</s><span>🔗</span><span>≔</span></div><textarea rows="1" maxlength="300" aria-label="Message shop-floor" placeholder="Message #shop-floor" enterkeyhint="send" autocomplete="off"></textarea><div class="tools"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg><span aria-hidden="true">Aa</span><svg class="ic" aria-hidden="true"><use href="#i-smile"/></svg><button type="button" class="insert-mention" aria-label="Mention Aslan">@</button><button type="submit" class="send" aria-label="Send message"><svg class="ic" aria-hidden="true"><use href="#i-send"/></svg></button></div></form>
                 </div>
@@ -127,17 +127,17 @@
                   <div class="wa-title">WhatsApp <svg class="ic"><use href="#i-plus"/></svg><svg class="ic"><use href="#i-more"/></svg></div>
                   <div class="wa-search"><svg class="ic"><use href="#i-search"/></svg>Search or start a new chat</div>
                   <div class="pills"><span class="on">All</span><span>Unread</span><span>Groups</span></div>
-                  <div class="row on"><span class="av group"><svg class="ic" aria-hidden="true"><use href="#i-people"/></svg></span><div><b>Bakery team</b><time>10:24</time><span>Elon: What should we ask?</span></div></div><div class="row unread"><i class="av portrait sam" aria-hidden="true"></i><div><b>Sam</b><time>10:02</time><span>Flour is here</span><u>1</u></div></div><div class="row"><i class="av portrait demis" aria-hidden="true"></i><div><b>Demis</b><span>Could you make a cake…</span></div></div><div class="row"><i class="av portrait dario" aria-hidden="true"></i><div><b>Dario</b><span>See you Monday!</span></div></div>
+                  <div class="row on"><span class="av group"><svg class="ic" aria-hidden="true"><use href="#i-people"/></svg></span><div><b>Juniper Pottery</b><time>10:24</time><span>Elon: I can join at 3.</span></div></div><div class="row unread"><i class="av portrait sam" aria-hidden="true"></i><div><b>Sam</b><time>10:02</time><span>Flour is here</span><u>1</u></div></div><div class="row"><i class="av portrait demis" aria-hidden="true"></i><div><b>Demis</b><span>Could you make a cake…</span></div></div><div class="row"><i class="av portrait dario" aria-hidden="true"></i><div><b>Dario</b><span>See you Monday!</span></div></div>
                 </div>
                 <div class="wa-chat">
-                  <div class="wa-head"><span class="av group"><svg class="ic" aria-hidden="true"><use href="#i-people"/></svg></span><div><b>Bakery team</b><small>Sam, Elon, Dario, Aslan, You</small></div><svg class="ic"><use href="#i-cam"/></svg><svg class="ic"><use href="#i-phone"/></svg><svg class="ic"><use href="#i-more"/></svg></div>
-                  <div class="wall" role="log" tabindex="0" aria-label="Messages in Bakery team">
+                  <div class="wa-head"><span class="av group"><svg class="ic" aria-hidden="true"><use href="#i-people"/></svg></span><div><b>Juniper Pottery</b><small>Sam, Elon, Dario, Aslan, You</small></div><svg class="ic"><use href="#i-cam"/></svg><svg class="ic"><use href="#i-phone"/></svg><svg class="ic"><use href="#i-more"/></svg></div>
+                  <div class="wall" role="log" tabindex="0" aria-label="Messages in Juniper Pottery">
                     <div class="wa-day">Today</div>
-                    <div class="bubble in"><b class="from">Dario</b><div class="text">Demis would like a birthday cake for Saturday 🍰</div><time>10:21</time></div>
-                    <div class="bubble out"><span class="spoken">You: </span><div class="text">We have room for one more!</div><time>10:22 <i>✓✓</i></time></div>
-                    <div class="bubble in"><b class="from elon-name">Elon</b><div class="text">Great. What should we ask?</div><time>10:24</time></div>
+                    <div class="bubble in"><b class="from">Dario</b><div class="text">Maya can talk about the mug boxes on Tuesday at 11 or 3.</div><time>10:21</time></div>
+                    <div class="bubble out"><span class="spoken">You: </span><div class="text">I’m at the kiln until noon.</div><time>10:22 <i>✓✓</i></time></div>
+                    <div class="bubble in"><b class="from elon-name">Elon</b><div class="text">I can join at 3.</div><time>10:24</time></div>
                   </div>
-                  <form class="wa-compose"><div><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg><svg class="ic" aria-hidden="true"><use href="#i-smile"/></svg><textarea rows="1" maxlength="300" aria-label="Message Bakery team" placeholder="Type a message" enterkeyhint="send" autocomplete="off"></textarea><button type="submit" class="send" aria-label="Send message"><svg class="ic when-empty" aria-hidden="true"><use href="#i-mic"/></svg><svg class="ic when-draft" aria-hidden="true"><use href="#i-send"/></svg></button></div></form>
+                  <form class="wa-compose"><div><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg><svg class="ic" aria-hidden="true"><use href="#i-smile"/></svg><textarea rows="1" maxlength="300" aria-label="Message Juniper Pottery" placeholder="Type a message" enterkeyhint="send" autocomplete="off"></textarea><button type="submit" class="send" aria-label="Send message"><svg class="ic when-empty" aria-hidden="true"><use href="#i-mic"/></svg><svg class="ic when-draft" aria-hidden="true"><use href="#i-send"/></svg></button></div></form>
                 </div>
               </div>
               <span role="status"></span>
@@ -148,8 +148,8 @@
                 <div class="captions" role="group" aria-label="Live captions"><div class="lines" tabindex="0" aria-label="Caption text" role="group"><div><i class="av portrait dario" aria-hidden="true"></i><p><b>Dario</b><span>So, who’s doing what?</span></p></div></div><button type="button" class="sample" data-caption="Aslan, what are the next steps?"><span aria-hidden="true">▶</span> Try “Aslan, what are the next steps?”</button></div>
                 <div class="call-chat"><h4>In-call messages <span aria-hidden="true">×</span></h4>
                   <div class="call-log" role="log" tabindex="0" aria-label="In-call messages">
-                    <div><b>Dario</b> <time>2:14 PM</time><div class="text">I’ll call the supplier today.</div></div>
-                    <div><b>You</b> <time>2:15 PM</time><div class="text">I’ll send the quote tomorrow.</div></div>
+                    <div><b>Dario</b> <time>2:14 PM</time><div class="text">I’ll call the supplier today for a quote on 500 boxes.</div></div>
+                    <div><b>You</b> <time>2:15 PM</time><div class="text">I’ll check it against our $600 budget and send it tomorrow. Let’s decide Thursday.</div></div>
                   </div>
                   <form class="call-input"><textarea rows="1" maxlength="300" aria-label="Message everyone in the call" placeholder="Send a message" enterkeyhint="send" autocomplete="off"></textarea><button type="submit" class="send" aria-label="Send message"><svg class="ic" aria-hidden="true"><use href="#i-send"/></svg></button></form>
                 </div>
@@ -252,6 +252,7 @@
                 <li><span>Click <strong>Connect</strong> in the extension popup.</span></li>
               </ol>
               <p class="note">On the Aslan page, click <strong>Edit</strong> if shown, then <strong>New chat</strong>. Pick your AI and click <strong>Create and share</strong>.</p>
+              <p class="note">To auto-approve scripts, open <strong>Permissions</strong> in Aslan’s extension and choose <strong>Always allow on specific sites</strong>. Enter a site you trust and click <strong>Allow</strong>.</p>
               <details id="connect-troubleshoot"><summary>Troubleshooting</summary>
                 <p>Did Aslan open in another browser or miss your extension?</p>
                 <ol class="troubleshoot-steps">
